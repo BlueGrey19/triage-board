@@ -657,6 +657,19 @@ button.chip { border: 0; cursor: pointer; font-family: inherit; transition: back
   color: var(--text-2); background: var(--panel-3);
 }
 .stag:hover { color: var(--acc); }
+.ph-count {
+  padding: 1px 8px; border-radius: 6px; font-size: 11.5px; font-weight: 600;
+  color: var(--orange); background: color-mix(in srgb, var(--orange) 14%, transparent);
+}
+.ph {
+  font: inherit; color: var(--orange); border-radius: 4px; padding: 0 2px;
+  background: color-mix(in srgb, var(--orange) 16%, transparent);
+  outline: 1px solid color-mix(in srgb, var(--orange) 45%, transparent);
+}
+.fld-hint { margin: 5px 0 0; font-size: 12px; color: var(--text-3); }
+.modal.ph-modal { max-width: 420px; }
+.modal.ph-modal .macts { margin-top: 4px; }
+#phBg { z-index: 250; }
 .sd-acts { display: flex; gap: 6px; }
 .sd-links { flex: none; max-height: 210px; overflow-y: auto; margin: 0 20px 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2); }
 .sd-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }

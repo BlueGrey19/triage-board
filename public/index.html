@@ -392,7 +392,8 @@
     <div class="fld"><label for="sTags">Tags <span class="opt">(comma separated)</span></label><input id="sTags" placeholder="books, api, dates" autocomplete="off"></div>
     <div class="fld"><label for="sProjects">Projects <span class="opt">(optional, comma separated)</span></label><input id="sProjects" placeholder="Alpha, Beta" autocomplete="off"></div>
     <div class="fld"><label for="sDesc">Description <span class="opt">(optional)</span></label><textarea id="sDesc" placeholder="When to use it, gotchas, which clients" maxlength="4000"></textarea></div>
-    <div class="fld"><label for="sCode">Code</label><textarea id="sCode" class="code-in" spellcheck="false" placeholder="Paste the snippet here"></textarea></div>
+    <div class="fld"><label for="sCode">Code</label><textarea id="sCode" class="code-in" spellcheck="false" placeholder="Paste the snippet here"></textarea>
+      <p class="fld-hint">Tip: write {{name}} or {{name:default}} for values you fill in when copying.</p></div>
     <div class="macts">
       <button class="btn" id="sCancel">Cancel</button>
       <button class="btn primary" id="sSave">Save snippet</button>
@@ -412,6 +413,19 @@
       <span class="grow"></span>
       <button class="btn" id="longCancel">Keep running</button>
       <button class="btn primary" id="longOk">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- Copy a snippet that has {{placeholders}}: fill them in first -->
+<div class="modal-bg" id="phBg">
+  <div class="modal ph-modal" role="dialog" aria-modal="true" aria-labelledby="phTitle">
+    <h2 id="phTitle">Fill in placeholders</h2>
+    <div id="phFields"></div>
+    <div class="macts">
+      <button class="btn" id="phCancel">Cancel</button>
+      <button class="btn" id="phAsIs">Copy as-is</button>
+      <button class="btn primary" id="phOk">Copy</button>
     </div>
   </div>
 </div>
@@ -436,6 +450,7 @@
 
 <script src="mascot.js" defer></script>
 <script src="timeutil.js" defer></script>
+<script src="snipvars.js" defer></script>
 <script src="app.js" defer></script>
 </body>
 </html>

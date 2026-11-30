@@ -2726,6 +2726,25 @@
     return esc(code);
   }
 
+  /* Highlight code that may contain {{placeholders}}. Each one is swapped for a plain
+   * identifier before hljs runs (so it stays in one piece, even inside strings and
+   * comments), then swapped back as a styled span. Lines are never added or removed. */
+  function highlightSnip(code, lang) {
+    var segs = SnipVars.split(code);
+    if (!segs.some(function (g) { return g.ph; })) return highlight(code, lang);
+    var tag;
+    do { tag = 'tbph' + Math.random().toString(36).slice(2, 10).replace(/[^a-z0-9]/g, 'q'); } while (code.indexOf(tag) >= 0);
+    var phs = [];
+    var masked = segs.map(function (g) {
+      if (!g.ph) return g.text;
+      phs.push(g);
+      return tag + 'n' + (phs.length - 1) + 'x';
+    }).join('');
+    return highlight(masked, lang).replace(new RegExp(tag + 'n(\\d+)x', 'g'), function (_, i) {
+      return '<span class="ph" title="Placeholder: filled in when you copy">' + esc(phs[+i].raw) + '</span>';
+    });
+  }
+
   function loadSnippets() {
     snipsLoaded = true; // set up front so concurrent callers don't double-fetch
     return api('GET', '/api/snippets').then(function (list) {
@@ -2948,9 +2967,11 @@
     }
     var lines = s.code.split('\n').length;
     var gutter = ''; for (var i = 1; i <= lines; i++) gutter += i + (i < lines ? '\n' : '');
+    var nph = SnipVars.parse(s.code).length;
     var h = '<div class="sd-head">';
     h += '<button class="btn sm sd-back" data-act="back">' + ICON.back + 'All snippets</button>';
     h += '<div class="sd-title"><h2>' + esc(s.title) + '</h2><div class="sd-sub"><span class="lang">' + esc(LANG_LABEL[s.language] || s.language) + '</span>' +
+      (nph ? '<span class="ph-count">' + nph + (nph === 1 ? ' placeholder' : ' placeholders') + '</span>' : '') +
       (s.type ? '<button class="stype" data-act="type" data-type="' + esc(s.type) + '" title="Show only ' + esc(s.type) + ' snippets">' + esc(s.type) + '</button>' : '') +
       s.tags.map(function (t) { return '<button class="stag" data-act="tag" data-tag="' + esc(t) + '">#' + esc(t) + '</button>'; }).join('') + '</div></div>';
     h += '<div class="sd-acts"><button class="btn sm primary" data-act="copy">' + ICON.copy + 'Copy</button>' +
@@ -2958,7 +2979,7 @@
     h += '</div>';
     h += snipLinksHTML(s);
     if (s.description) h += '<p class="sd-desc">' + esc(s.description) + '</p>';
-    h += '<div class="codebox"><div class="gutter" aria-hidden="true">' + gutter + '</div><pre><code class="hljs">' + highlight(s.code, s.language) + '</code></pre></div>';
+    h += '<div class="codebox"><div class="gutter" aria-hidden="true">' + gutter + '</div><pre><code class="hljs">' + highlightSnip(s.code, s.language) + '</code></pre></div>';
     snipDetailEl.innerHTML = h;
   }
 
@@ -2973,6 +2994,71 @@
       document.body.removeChild(ta);
     });
   }
+
+  function copySnippet(s, text, values) {
+    return copyText(text).then(function () {
+      if (values) savePhValues(s.id, values);
+      Crew.react('blipo', 'cheer'); Crew.refresh(); toast('Copied “' + s.title + '”', true);
+      return true;
+    }, function () { toast('Could not copy. Select the code manually.'); return false; });
+  }
+
+  /* Placeholder values are remembered per snippet, in this browser only. */
+  function readPhValues(id) {
+    try {
+      var v = JSON.parse(localStorage.getItem('triage.ph.' + id));
+      return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+    } catch (_) { return {}; }
+  }
+  function savePhValues(id, values) {
+    try {
+      var out = {};
+      Object.keys(values).forEach(function (k) { if (values[k]) out[k] = String(values[k]).slice(0, 2000); });
+      localStorage.setItem('triage.ph.' + id, JSON.stringify(out));
+    } catch (_) {}
+  }
+
+  /* "Fill in placeholders" window shown when copying a snippet that has {{placeholders}}. */
+  var phBg = document.getElementById('phBg');
+  var phFields = document.getElementById('phFields');
+  var phSnip = null, phList = [], phReturnFocus = null;
+  function askPlaceholders(s) {
+    if (phSnip) closePh();
+    phSnip = s; phList = SnipVars.parse(s.code);
+    var saved = readPhValues(s.id);
+    phFields.innerHTML = phList.map(function (p, i) {
+      var v = typeof saved[p.name] === 'string' && saved[p.name] ? saved[p.name] : (p.def || '');
+      return '<div class="fld"><label for="phIn' + i + '">' + esc(p.name) + '</label>' +
+        '<input id="phIn' + i + '" autocomplete="off" maxlength="2000" value="' + esc(v) + '"' +
+        (p.def ? ' placeholder="' + esc(p.def) + '"' : '') + '></div>';
+    }).join('');
+    phReturnFocus = document.activeElement;
+    phBg.classList.add('open');
+    var first = phFields.querySelector('input');
+    if (first) { first.focus(); first.select(); }
+  }
+  function closePh() {
+    if (!phSnip) return false;
+    phSnip = null;
+    phBg.classList.remove('open');
+    if (phReturnFocus && document.contains(phReturnFocus)) phReturnFocus.focus({ preventScroll: true });
+    return true;
+  }
+  function submitPh(asIs) {
+    var s = phSnip; if (!s) return;
+    var values = {};
+    phList.forEach(function (p, i) { values[p.name] = phFields.querySelector('#phIn' + i).value; });
+    closePh();
+    if (asIs) copySnippet(s, s.code, null);
+    else copySnippet(s, SnipVars.fill(s.code, values), values);
+  }
+  document.getElementById('phOk').addEventListener('click', function () { submitPh(false); });
+  document.getElementById('phAsIs').addEventListener('click', function () { submitPh(true); });
+  document.getElementById('phCancel').addEventListener('click', closePh);
+  phBg.addEventListener('click', function (e) { if (e.target === phBg) closePh(); });
+  phFields.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); submitPh(false); }
+  });
 
   libEl.addEventListener('click', function (e) {
     var item = e.target.closest('.sitem');
@@ -2989,7 +3075,8 @@
     if (act === 'back') { libEl.classList.remove('show-detail'); return; }
     var s = snipById(selectedSnip); if (!s) return;
     if (act === 'copy') {
-      copyText(s.code).then(function () { Crew.react('blipo', 'cheer'); Crew.refresh(); toast('Copied “' + s.title + '”', true); }, function () { toast('Could not copy. Select the code manually.'); });
+      if (SnipVars.parse(s.code).length) askPlaceholders(s);
+      else copySnippet(s, s.code, null);
     } else if (act === 'tag') {
       snipFilter.tag = btn.dataset.tag; renderSnippets();
     } else if (act === 'type') {
@@ -3575,6 +3662,7 @@
       if (closePicker(true)) return;
       if (closeConfirm(false)) return;
       if (closeLong(null)) return;
+      if (closePh()) return;
       if (qaBg.classList.contains('open')) return qaClose();
       if (modalBg.classList.contains('open')) return closeModal();
       if (snipBg.classList.contains('open')) return closeSnip();

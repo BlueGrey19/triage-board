@@ -174,6 +174,20 @@ Every project moves through the same delivery stages:
   **More tags** to search every tag. Type `#tag` in the search box to filter by a tag
   (e.g. `#books invoice`). Active filters show as removable chips.
 
+### Placeholders
+
+- Write `{{name}}` or `{{name:default}}` in a snippet's code for a value you fill in when
+  copying. Names use letters, digits, `_`, `.` and `-` and can't start with a digit or
+  contain spaces; anything else in braces (JSON, `{{ x }}`) stays plain text. Placeholders
+  are highlighted in the snippet view, which also shows how many it has.
+- **Copy** on a snippet with placeholders opens **Fill in placeholders**: one field per
+  name (a name used several times is asked once), pre-filled with the value you used last
+  time, else the default. **Enter** copies, **Tab** moves between fields, **Esc** or a click
+  outside cancels. **Copy as-is** copies the code untouched.
+- A field left empty uses the placeholder's default; with no default the `{{name}}` text
+  stays in place so the gap is easy to spot.
+- Remembered values are stored in this browser only, never on the server.
+
 ### Linking snippets and the board
 
 - **From an item:** **Link snippet** in its popup opens a searchable picker. Linked
