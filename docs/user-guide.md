@@ -191,7 +191,9 @@ Every project moves through the same delivery stages:
 Small pixel-art characters keep you company. They are decoration only and never change your data.
 
 - **Blip** (purple) sits next to the board title and reacts to the whole board you are looking at.
-  An **orange Blip** looks after the Code library.
+  An **orange Blip** looks after the Code library, and **Hoot** the night owl looks after the
+  Timesheet: happy when the week has time logged, asleep on an empty week, worried while a timer has
+  run more than 10 hours, and cheering when you copy or download the week.
 - **Siren** (Critical), **Ember** (High), **Mint** (Medium) and **Drift** (Low) live in their priority
   columns. Drift is usually asleep, because low priority can wait.
 - **Moods:** calm while work is in progress; happy once more than 75% is done; cheering when everything

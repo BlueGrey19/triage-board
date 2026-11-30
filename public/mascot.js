@@ -27,7 +27,12 @@
     drift: { g: '#94a3b8', def: 'sleep', halfEyes: true,
       pal: { g: '#94a3b8', G: '#64748b', w: '#e2e8f0', k: '#1e293b' },
       rows: ['............', '............', '............', '............', '............', '....gggg....', '..gggggggg..', '.gwgggggggg.', 'gggggggggggg', 'gggggggggggg', 'GGGGGGGGGGGG', '............'],
-      eye: 'k', eyes: 7, mouth: 9 }
+      eye: 'k', eyes: 7, mouth: 9 },
+    // The Timesheet's night owl. No mouth: the beak does the job.
+    hoot: { g: '#d6a77a', def: 'idle',
+      pal: { b: '#b07d56', w: '#fff7ed', c: '#f5d0a9', y: '#f59e0b', k: '#2b1a0e' },
+      rows: ['.b........b.', '.bb......bb.', '.bbbbbbbbbb.', 'bbwwwbbwwwbb', 'bbwwwbbwwwbb', 'bbwwwbbwwwbb', '.bbbbyybbbb.', '.bbccccccbb.', '.bccccccccb.', '.bbccccccbb.', '...y....y...', '..yy....yy..'],
+      eye: 'k', eyes: 3, mouth: null }
   };
   CREW.blipo.rows = CREW.blip.rows;
 
@@ -62,11 +67,13 @@
       if (mood === 'worried') eyes.push(px(x - side, y - 1, ec));
     });
     var k = P.k;
-    if (mood === 'idle') mouth.push(px(5, my, k), px(6, my, k));
-    if (mood === 'happy') mouth.push(px(4, my, k), px(7, my, k), px(5, my + 1, k), px(6, my + 1, k));
-    if (mood === 'worried') mouth.push(px(5, my, k), px(6, my, k), px(4, my + 1, k), px(7, my + 1, k));
-    if (mood === 'cheer') mouth.push(px(4, my, k), px(5, my, k), px(6, my, k), px(7, my, k), px(5, my + 1, k), px(6, my + 1, k));
-    if (mood === 'gasp') mouth.push(px(5, my, k), px(6, my, k), px(5, my + 1, k), px(6, my + 1, k));
+    if (my != null) { // Hoot has no mouth
+      if (mood === 'idle') mouth.push(px(5, my, k), px(6, my, k));
+      if (mood === 'happy') mouth.push(px(4, my, k), px(7, my, k), px(5, my + 1, k), px(6, my + 1, k));
+      if (mood === 'worried') mouth.push(px(5, my, k), px(6, my, k), px(4, my + 1, k), px(7, my + 1, k));
+      if (mood === 'cheer') mouth.push(px(4, my, k), px(5, my, k), px(6, my, k), px(7, my, k), px(5, my + 1, k), px(6, my + 1, k));
+      if (mood === 'gasp') mouth.push(px(5, my, k), px(6, my, k), px(5, my + 1, k), px(6, my + 1, k));
+    }
     if (mood === 'worried') extra.push('<g class="drop">' + px(12, 2, '#60a5fa') + px(12, 3, '#60a5fa') + '</g>');
     if (mood === 'gasp') extra.push('<g class="bang">' + px(12, -3, '#f59e0b') + px(12, -2, '#f59e0b') + px(12, 0, '#f59e0b') + '</g>');
     if (mood === 'sleep') extra.push('<g class="zz">' + [[10, -3], [11, -3], [12, -3], [11, -2], [10, -1], [11, -1], [12, -1]].map(function (p) { return px(p[0], p[1], 'var(--zz)'); }).join('') + '</g>');
@@ -79,6 +86,13 @@
   /* ---------- mood rules (pure) ---------- */
   function allDone(items) { return items.length > 0 && items.every(function (i) { return i.status === 'done'; }); }
   function anyBlocked(items) { return items.some(function (i) { return i.status === 'blocked'; }); }
+
+  /* Hoot on the Timesheet: worried while a timer has run too long, happy when the
+     week shown has time logged, asleep on an empty week. */
+  Crew.timesheetMood = function (weekMins, longTimer) {
+    if (longTimer) return 'worried';
+    return weekMins > 0 ? 'happy' : 'sleep';
+  };
 
   Crew.boardMood = function (items) {
     items = items || [];

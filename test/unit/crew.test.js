@@ -94,3 +94,21 @@ test('reactions: overlapping reactions each settle to still on a timer', async (
   assert.equal(seen.rb, 'idle:still');
   Crew.ANIM = saved;
 });
+
+test('timesheetMood: Hoot', () => {
+  assert.equal(Crew.timesheetMood(0, false), 'sleep');
+  assert.equal(Crew.timesheetMood(45, false), 'happy');
+  assert.equal(Crew.timesheetMood(45, true), 'worried');
+  assert.equal(Crew.timesheetMood(0, true), 'worried');
+});
+
+test('svg: Hoot draws every mood and has no mouth pixels', () => {
+  for (const mood of Crew.MOODS) {
+    const s = Crew.svg('hoot', mood, 30, false);
+    assert.match(s, /data-who="hoot"/);
+    assert.doesNotMatch(s, /NaN|undefined/);
+  }
+  // The beak row stays as drawn: nothing dark painted over it in idle.
+  const idle = Crew.svg('hoot', 'idle', 30, false);
+  assert.doesNotMatch(idle, /x="5" y="null"/);
+});

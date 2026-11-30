@@ -768,17 +768,18 @@
     return h;
   }
 
-  function bandHTML(p, showProject) {
+  // solo: the board shows only this priority, so its crew member sits in the page header instead.
+  function bandHTML(p, showProject, solo) {
     var all = board.items.filter(function (i) { return (i.prio || 'medium') === p.k && inScope(i); });
     var open = all.filter(function (i) { return notDone(i) && matchesView(i); })
       .sort(function (a, b) { return SRANK[a.status || 'open'] - SRANK[b.status || 'open']; });
     var done = all.filter(function (i) { return i.status === 'done'; });
     var openCount = all.filter(notDone).length;
-    var hint = Crew.sprite(Crew.BAND[p.k], 'sleep', 22, true);
+    var hint = solo ? '' : Crew.sprite(Crew.BAND[p.k], 'sleep', 22, true);
 
     var h = '<section class="band ' + p.k + '" data-band="' + p.k + '">';
     var bwho = Crew.BAND[p.k];
-    h += '<div class="band-head"><span class="band-dot"></span>' + Crew.slotHTML(p.k, bwho, Crew.bandMood(all, bwho), 26) + '<h2 class="band-name">' + p.name + '</h2>';
+    h += '<div class="band-head"><span class="band-dot"></span>' + (solo ? '' : Crew.slotHTML(p.k, bwho, Crew.bandMood(all, bwho), 26)) + '<h2 class="band-name">' + p.name + '</h2>';
     if (openCount) h += '<span class="band-count" title="Not done">' + openCount + '</span>';
     h += '<button class="band-add" data-act="band-add" data-p="' + p.k + '" title="Add a ' + p.name + ' item" aria-label="Add a ' + p.name + ' item">' + ICON.plus + '</button></div>';
 
@@ -859,7 +860,11 @@
     else if (filters.project !== 'all') title = esc(filters.project);
     else if (filters.group !== 'all') title = esc(filters.group);
     document.getElementById('boardTitle').innerHTML = title;
-    document.getElementById('boardBlip').innerHTML = Crew.slotHTML('blip', 'blip', Crew.boardMood(scoped), 38);
+    // One priority on screen: its own crew member leads the page; otherwise Blip does.
+    var soloWho = filters.prio !== 'all' && Crew.BAND[filters.prio];
+    document.getElementById('boardBlip').innerHTML = soloWho
+      ? Crew.slotHTML(filters.prio, soloWho, Crew.bandMood(scoped.filter(function (i) { return (i.prio || 'medium') === filters.prio; }), soloWho), 38)
+      : Crew.slotHTML('blip', 'blip', Crew.boardMood(scoped), 38);
     var af = activeFiltersHTML(), afEl = document.getElementById('activeFilters');
     afEl.innerHTML = af; afEl.hidden = !af;
     var done = scoped.filter(function (i) { return i.status === 'done'; }).length;
@@ -888,7 +893,7 @@
     if (!board.items.length) {
       boardEl.innerHTML = Crew.bubble('blip', 'happy', 52, 'No items yet. Click <b>Add item</b> to create your first one.');
     } else {
-      boardEl.innerHTML = bands.map(function (p) { return bandHTML(p, showProject); }).join('');
+      boardEl.innerHTML = bands.map(function (p) { return bandHTML(p, showProject, !!soloWho); }).join('');
     }
 
     renderStageBar();
@@ -3464,9 +3469,13 @@
     tsThisBtn.disabled = tsWeek === TU.weekStart(new Date());
     tsExactBtn.setAttribute('aria-checked', String(tsExact));
     tsCopyBtn.disabled = tsCsvBtn.disabled = !d.entries.length;
+    // Hoot looks after the Timesheet
+    var weekMins = d.entries.reduce(function (n, e) { return n + e.mins; }, 0);
+    var longRun = !!board.timer && timerMins(board.timer, Date.now()) > LONG_TIMER_MINS;
+    document.getElementById('tsHoot').innerHTML = Crew.slotHTML('hoot', 'hoot', Crew.timesheetMood(weekMins, longRun), 38);
 
     if (!d.entries.length) {
-      tsBodyEl.innerHTML = Crew.bubble('blip', 'idle', 52, 'Nothing logged this week.<br>Start a timer on a card, or add time from an item’s popup.');
+      tsBodyEl.innerHTML = Crew.bubble('hoot', 'sleep', 52, 'Nothing logged this week.<br>Start a timer on a card, or add time from an item’s popup.');
       return;
     }
     var h = '<p class="ts-note">' + (tsExact ? 'Exact times, as logged.' : 'Each entry is rounded up to the next 15 minutes.') +
@@ -3541,7 +3550,7 @@
     var text = list.map(function (e) {
       return [e.day, tsNoProj(e.project), e.title, tsHours(e.mins), e.note].map(tsClean).join('\t');
     }).join('\n');
-    copyText(text).then(function () { toast('Copied ' + plural(list.length, 'entry', 'entries'), true); },
+    copyText(text).then(function () { Crew.react('hoot', 'cheer'); Crew.refresh(); toast('Copied ' + plural(list.length, 'entry', 'entries'), true); },
       function () { toast('Could not copy. Try Download CSV instead.'); });
   });
   tsCsvBtn.addEventListener('click', function () {
@@ -3554,6 +3563,7 @@
     var url = URL.createObjectURL(blob), a = document.createElement('a');
     a.href = url; a.download = 'timesheet-' + tsWeek + '.csv';
     document.body.appendChild(a); a.click(); a.remove();
+    Crew.react('hoot', 'cheer'); Crew.refresh();
     setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
     toast('Downloaded ' + a.download, true);
   });

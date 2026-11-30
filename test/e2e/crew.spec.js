@@ -76,6 +76,18 @@ test('crew', async ({ browser, app }, testInfo) => {
   await st();
   await settleAll();
 
+  // 4b. One priority on screen: its crew member leads the header, none in the band
+  await page.click('.nav-item[data-nav="prio"][data-v="critical"]');
+  await wait(150);
+  ok(await page.locator('#boardBlip svg.sp').getAttribute('data-who') === 'siren', 'Critical view: Siren in the header');
+  ok(await page.locator('#board .band-head svg.sp').count() === 0, 'Critical view: no sprite in the band head');
+  await page.click('.nav-item[data-nav="prio"][data-v="low"]');
+  await wait(150);
+  ok(await page.locator('#boardBlip svg.sp').getAttribute('data-who') === 'drift', 'Low view: Drift in the header');
+  await page.click('#navBoard'); await wait(150);
+  ok(await page.locator('#boardBlip svg.sp').getAttribute('data-who') === 'blip' && await page.locator('#board .band-head svg.sp').count() === 4, 'all priorities: Blip back, four band members');
+  await settleAll();
+
   // 5. Add item: Blip is happy
   await page.click('#addBtn'); await wait(150);
   await page.fill('#mTitleIn', 'Brand new');

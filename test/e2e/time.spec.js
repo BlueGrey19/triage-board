@@ -321,6 +321,7 @@ test.describe('timesheet', () => {
     ok((await txt(page.locator('#tsRange'))) === 'Mon 23 Nov – Sun 29 Nov 2026', 'week range: ' + await txt(page.locator('#tsRange')));
     ok(await page.locator('#tsThis').isDisabled(), 'This week is disabled on this week');
     ok((await page.evaluate(() => location.hash)) === '#timesheet', 'page is in the address');
+    ok((await page.getAttribute('#tsHoot svg.sp', 'data-who')) === 'hoot' && (await page.getAttribute('#tsHoot svg.sp', 'data-mood')) === 'happy', 'Hoot leads the Timesheet, happy with time logged');
 
     // 1. rounded up to 15 minutes per entry (sum of rounded entries)
     // Build report: Mon 20+10 -> 30+15 = 45; Wed 60; Sun 95 -> 105; total 210 = 3h 30m
@@ -388,6 +389,7 @@ test.describe('timesheet', () => {
     ].join('\n');
     ok(tsv === wantTsv, 'copied TSV:\n' + JSON.stringify(tsv));
     ok(/Copied 8 entries/.test(await txt(page.locator('.toast'))), 'toast says how many');
+    ok((await page.getAttribute('#tsHoot svg.sp', 'data-mood')) === 'cheer', 'copying makes Hoot cheer');
     await page.click('#tsExact');
     await page.click('#tsCopy');
     const exact = (await clip()).split('\n');
@@ -419,7 +421,9 @@ test.describe('timesheet', () => {
     ok((await txt(page.locator('#tsRange'))) === 'Mon 30 Nov – Sun 6 Dec 2026', 'next week crosses the month: ' + await txt(page.locator('#tsRange')));
     ok((await rowCells(page.locator('#tsBody tfoot tr'))).slice(-1)[0] === '15m', 'next week: 10m counts as 15m');
     await page.click('#tsNext');
-    ok(await page.locator('#tsBody .ts-table').count() === 0 && /Nothing logged this week/.test(await txt(page.locator('#tsBody'))) && await page.locator('#tsBody svg.sp').count() === 1, 'empty week: Blip and a friendly message');
+    ok(await page.locator('#tsBody .ts-table').count() === 0 && /Nothing logged this week/.test(await txt(page.locator('#tsBody'))) && (await page.getAttribute('#tsBody svg.sp', 'data-who')) === 'hoot', 'empty week: a sleeping Hoot and a friendly message');
+    await page.clock.runFor(7000); // let the cheer from copying finish
+    ok((await page.getAttribute('#tsHoot svg.sp', 'data-mood')) === 'sleep', 'empty week: Hoot in the header is asleep');
     ok(await page.locator('#tsCopy').isDisabled() && await page.locator('#tsCsv').isDisabled(), 'nothing to copy or download');
     await page.click('#tsThis');
     ok(await page.locator('#tsBody .ts-table').count() === 1, 'This week brings it back');
