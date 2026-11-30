@@ -61,10 +61,19 @@ test('crew', async ({ browser, app }, testInfo) => {
   ok(await mood('blip') === 'worried' && await isStill('blip'), 'Blip worried and still');
 
   // 4. Undo is not a reaction: no gasp or cheer
+  // Undo straight after a change, while its message (and Ctrl+Z) is still live:
+  // Doing -> undo -> back to Blocked must not make Mint gasp.
   await settleAll();
+  await page.locator('.card[data-id="i-crew-m1"] [data-act="status"]').click();
+  await page.click('#pop [data-s="doing"]');
   await page.keyboard.press('Control+z');
   await st(); await wait(200);
-  ok(await mood('medium') === 'idle', 'undo: Mint follows the board rule, no gasp');
+  ok(await page.evaluate(() => document.querySelector('.card[data-id="i-crew-m1"]').className.includes('s-blocked')), 'undo put the item back to Blocked');
+  ok(await mood('medium') === 'worried', 'undo: Mint follows the board rule (worried), no gasp');
+  // Back to Open (a plain change, not a reaction), so the steps below start from a calm board.
+  await page.locator('.card[data-id="i-crew-m1"] [data-act="status"]').click();
+  await page.click('#pop [data-s="open"]');
+  await st();
   await settleAll();
 
   // 5. Add item: Blip is happy

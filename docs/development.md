@@ -35,7 +35,8 @@ triage-board/
 │   ├── session.js         encrypted cookie sessions
 │   └── env.js             tiny .env loader
 ├── public/                the UI (index.html, styles.css, app.js); no build step
-│   └── mascot.js          the pixel-art crew: sprites, mood rules, animation timing
+│   ├── mascot.js          the pixel-art crew: sprites, mood rules, animation timing
+│   └── timeutil.js        duration parsing, 15-minute rounding, week helpers (browser and tests)
 ├── test/
 │   ├── unit/              fast Node tests (npm test)
 │   ├── e2e/               browser tests (npm run test:e2e)
@@ -85,6 +86,11 @@ triage-board/
 - **Moves between files** (archive, restore, close project, stage moves) always write
   `archive.json` first and `board.json` second. If the connection drops in between,
   the worst case is a duplicate that the retry cleans up, never a lost item.
+- **Time tracking** follows the same rules: entries live on the item (`item.time`) and the
+  one running timer on the board (`board.timer`). Entry and timer ids come from the
+  browser, so `/api/timer/start`, `/stop`, `/cancel` and the `/api/items/:id/time` routes
+  are safe to retry. Switching timers is one commit (`start` with a `stop` part), and
+  removing an item from the board (delete, archive, close project) clears its timer.
 - Network blips to GitHub are retried twice (`lib/github.js`), then reported as a
   503 with `code: "network"`, which the browser treats as "retry later".
 

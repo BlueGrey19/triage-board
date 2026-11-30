@@ -6,6 +6,7 @@ signing in with GitHub, see [GitHub setup](github-setup.md).
 - [The board](#the-board)
 - [Adding items](#adding-items)
 - [Checklists](#checklists)
+- [Time tracking](#time-tracking)
 - [Undo](#undo)
 - [Project stages](#project-stages)
 - [Archive](#archive)
@@ -76,10 +77,59 @@ Break an item into steps from its popup:
 - Cards show progress as `☑ 2/5`, green when every step is done. Search finds step text
   too. The item's status stays manual.
 
+## Time tracking
+
+Track how long each item takes, then use the **Timesheet** page to report it.
+
+**Timer**
+
+- Click the **▶** on a card (it shows when you hover, and is always there on a touch
+  screen), or **Start timer** in the item's popup. With an item's popup open, `T`
+  starts or stops it.
+- **One timer runs at a time.** Starting another stops the first and logs it, and the
+  message says so, e.g. *Stopped “A” (25m) · started “B”*.
+- A running timer shows as `● 0:42` on its card and in a bar at the top of **every
+  page**, with a **Stop** button. Click the item's name in the bar to open it.
+- Stopping logs the time since you started, rounded up to the next whole minute, on the
+  day you started. The timer keeps running if you close the browser, because it is saved
+  with your board.
+- **Over 10 hours?** You are asked first, in case you forgot to stop it: save the time as
+  measured, type a corrected time, or discard it. *Keep running* (or `Esc`) leaves it
+  running.
+- Archiving an item, closing a project or moving a project to a new stage logs a timer
+  running on an affected item first, so its time goes along. Deleting an item deletes its
+  time with it.
+
+**Entries**
+
+- An item's popup has a **Time** section: the total, the entries (newest first) and an
+  **Add time** row. Type how long, optionally pick another day and add a note, then press
+  **Enter**. These all work: `90`, `45m`, `2h`, `1h30`, `1h 30m`, `1.5h`, `1:30`.
+  An entry is between 1 minute and 24 hours.
+- Click an entry to **edit** its time, day or note (Enter saves, Esc cancels). **×**
+  removes it, with Undo. An item holds up to 500 entries.
+- Cards show the total next to a clock icon, e.g. 2h 15m.
+
+**Timesheet page** (in the sidebar, below Archive)
+
+- Shows one week, **Monday to Sunday**, with ← **This week** → to move around and a
+  project filter. Rows are grouped by project (with a subtotal), one row per item, one
+  column per day, and a total for each row, each day and the week.
+- Reports **round each entry up to 15 minutes** (20 minutes counts as 30, a 1-minute
+  entry as 15) and add up the rounded entries. Your exact times are always kept; switch
+  on **Exact times** to see them instead.
+- Entries of **archived items** count too and are marked *Archived*.
+- Click a time to see the entries behind it.
+- **Copy** puts one line per entry on the clipboard, tab-separated, ready to paste into a
+  spreadsheet: date, project, item, hours (like `1.75`) and note. **Download CSV** saves
+  the same with a header row and a minutes column, as `timesheet-<Monday's date>.csv`.
+  Both follow the Exact times switch.
+- On a phone the table scrolls sideways inside its own box.
+
 ## Undo
 
 After changing an item's status, priority, project or stage, saving an edit, or
-archiving one item, a message at the bottom offers **Undo** for about 6 seconds.
+archiving one item, or removing a time entry, a message at the bottom offers **Undo** for about 6 seconds.
 Hovering over it keeps it open. `Ctrl+Z` does the same while the message is showing
 (but not while you're typing in a field). Deletes ask first instead of offering Undo.
 
@@ -180,6 +230,7 @@ Small pixel-art characters keep you company. They are decoration only and never 
 |---|---|
 | `/` | Jump to search (board or snippets) |
 | `N` | Add a new board item |
+| `T` | Start or stop the timer on the item open in its popup |
 | `Q` | Quick add: paste a list of items |
 | `Ctrl+Z` | Undo the last change while its message is showing (not while typing) |
 | `Ctrl+Enter` | Add the items in Quick add |

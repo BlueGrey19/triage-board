@@ -66,6 +66,15 @@
         </div>
       </div>
 
+      <div class="nav-group board-acc">
+        <div class="nav-row">
+          <button class="nav-item" data-nav="timesheet" id="navTimesheet">
+            <svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
+            <span>Timesheet</span>
+          </button>
+        </div>
+      </div>
+
       <div class="nav-group snip-acc">
         <div class="nav-row">
           <button class="nav-item" data-nav="snippets" id="navSnips">
@@ -122,6 +131,9 @@
       </button>
       <span class="topbar-title" id="topTitle">Board</span>
     </header>
+
+    <!-- The running timer, on every page -->
+    <div class="timerbar" id="timerBar" hidden></div>
 
     <!-- Sign-in / first-run setup (GitHub mode) -->
     <section class="gate" id="gate" hidden></section>
@@ -201,6 +213,35 @@
       </div>
       <div id="archBanner"></div>
       <div id="archList" class="arch-list"><p class="empty">Loading…</p></div>
+    </section>
+
+    <!-- ---------- Timesheet ---------- -->
+    <section id="timesheetView" class="view" hidden>
+      <div class="hero">
+        <div class="hero-main">
+          <p class="kicker">Time</p>
+          <div class="title-row">
+            <h1>Timesheet</h1>
+            <button type="button" class="live" data-sync data-state="ok"><i aria-hidden="true"></i><span class="sync-txt">Saved locally</span></button>
+          </div>
+        </div>
+      </div>
+      <div class="ts-tools">
+        <div class="ts-week" role="group" aria-label="Week">
+          <button type="button" class="btn sm icon" id="tsPrev" aria-label="Previous week" title="Previous week"></button>
+          <button type="button" class="btn sm" id="tsThis" title="Go to this week">This week</button>
+          <button type="button" class="btn sm icon" id="tsNext" aria-label="Next week" title="Next week"></button>
+          <span class="ts-range" id="tsRange" aria-live="polite"></span>
+        </div>
+        <div class="arch-sel ts-proj-sel"><label class="sr-only" for="tsProj">Project</label><select id="tsProj"></select></div>
+        <button type="button" class="ts-toggle" id="tsExact" role="switch" aria-checked="false" title="Show the exact time logged instead of rounding each entry up to 15 minutes">
+          <span class="ts-toggle-lab">Exact times</span><i class="crew-sw-knob" aria-hidden="true"></i>
+        </button>
+        <span class="grow"></span>
+        <button type="button" class="btn sm" id="tsCopy" title="Copy one line per entry, to paste into a spreadsheet"></button>
+        <button type="button" class="btn sm" id="tsCsv" title="Download this week as a CSV file"></button>
+      </div>
+      <div id="tsBody" class="ts-body"><p class="empty">Loading…</p></div>
     </section>
 
     <!-- ---------- Snippets ---------- -->
@@ -358,6 +399,22 @@
   </div>
 </div>
 
+<!-- A timer that ran for a long time: save, change or discard -->
+<div class="modal-bg" id="longBg">
+  <div class="modal long" role="alertdialog" aria-modal="true" aria-labelledby="longTitle" aria-describedby="longMsg">
+    <h2 id="longTitle">Check this timer</h2>
+    <p class="c-msg" id="longMsg"></p>
+    <div class="fld"><label for="longIn">Time to log</label><input id="longIn" autocomplete="off" maxlength="12"></div>
+    <p class="merr" id="longErr" role="alert"></p>
+    <div class="macts">
+      <button class="btn danger" id="longDiscard">Discard</button>
+      <span class="grow"></span>
+      <button class="btn" id="longCancel">Keep running</button>
+      <button class="btn primary" id="longOk">Save</button>
+    </div>
+  </div>
+</div>
+
 <!-- Confirm dialog (replaces the browser's confirm()) -->
 <div class="modal-bg" id="confirmBg">
   <div class="modal confirm" role="alertdialog" aria-modal="true" aria-labelledby="cTitle" aria-describedby="cMsg">
@@ -377,6 +434,7 @@
 <div class="pop" id="pop" role="menu" hidden></div>
 
 <script src="mascot.js" defer></script>
+<script src="timeutil.js" defer></script>
 <script src="app.js" defer></script>
 </body>
 </html>

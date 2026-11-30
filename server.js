@@ -23,8 +23,10 @@ const express = require('express');
 if (process.env.TRIAGE_NO_DOTENV !== '1') require('./lib/env').loadEnv(path.join(__dirname, '.env'));
 
 const {
-  HttpError, SNIPPET_ID_RE, ITEM_ID_RE, SUBTASK_ID_RE, MAX_SUBTASKS, MAX_SNIPPET_LINKS, sanitizeSubtask, normalizeBoard, cleanProjectColor, STAGES, STAGE_KEYS, projectStage, effectiveStage, oneLine, sanitizeItem, sanitizeSnippet
+  HttpError, SNIPPET_ID_RE, ITEM_ID_RE, SUBTASK_ID_RE, MAX_SUBTASKS, MAX_SNIPPET_LINKS, sanitizeSubtask,
+  TIME_ID_RE, MAX_TIME_ENTRIES, MAX_ENTRY_MINS, cleanIso, sanitizeTimeEntry, normalizeBoard, cleanProjectColor, STAGES, STAGE_KEYS, projectStage, effectiveStage, oneLine, sanitizeItem, sanitizeSnippet
 } = require('./lib/model');
+const { fmtMins } = require('./public/timeutil');
 const { GitHubError, request, authorizeUrl, exchangeCode, refreshToken } = require('./lib/github');
 const { parseCookies, serializeCookie, createSealer } = require('./lib/session');
 const { createLocalStore } = require('./lib/store-local');
@@ -376,6 +378,146 @@ app.delete('/api/items/:id/subtasks/:sid', h(async (req, res) => {
   res.json({ ok: true });
 }));
 
+/* ---------- time tracking ---------- */
+
+// Time entries live on the item (item.time). The one running timer lives on the
+// board (board.timer). Ids come from the browser, so every route below can be
+// retried: an entry that already exists is left alone.
+
+function timeEntryId(v) {
+  const id = String(v || '');
+  if (!TIME_ID_RE.test(id)) throw new HttpError(400, 'Bad time entry id.');
+  return id;
+}
+
+const BAD_TIME = 'Enter a time between 1 minute and 24 hours, and a valid date.';
+
+function hasEntry(b, id) {
+  return b.items.some(i => Array.isArray(i.time) && i.time.some(e => e.id === id));
+}
+
+// Add an entry unless one with that id is already there.
+function addTimeEntry(it, entry) {
+  if (!Array.isArray(it.time)) it.time = [];
+  if (it.time.some(e => e.id === entry.id)) return;
+  if (it.time.length >= MAX_TIME_ENTRIES) throw new HttpError(400, 'This item already has ' + MAX_TIME_ENTRIES + ' time entries.');
+  it.time.push(entry);
+}
+
+// Turn the running timer into an entry on its item and clear it. mins/day are what
+// the browser measured; without them they are measured here, up to `until`.
+function logTimer(b, mins, day, note, until) {
+  const t = b.timer;
+  delete b.timer;
+  const it = b.items.find(i => i.id === t.item);
+  if (!it) return null;
+  if (!mins || !day) {
+    const ms = Math.max(0, Date.parse(until) - Date.parse(t.start));
+    mins = Math.min(MAX_ENTRY_MINS, Math.max(1, Math.ceil(ms / 60000)));
+    day = t.start.slice(0, 10);
+  }
+  const entry = sanitizeTimeEntry({ id: t.id, day, mins, note, start: t.start }, null);
+  if (!entry) throw new HttpError(400, BAD_TIME);
+  addTimeEntry(it, entry);
+  return { title: it.title, mins: entry.mins };
+}
+
+// Start a timer (one at a time). With `stop` ({ mins, day }), a timer already
+// running is logged on its own item first, in the same commit.
+app.post('/api/timer/start', h(async (req, res) => {
+  const body = req.body || {};
+  const id = timeEntryId(body.id);
+  const start = cleanIso(body.start);
+  if (typeof body.item !== 'string' || !body.item || !start) throw new HttpError(400, 'An item and a start time are required.');
+  const stop = body.stop && typeof body.stop === 'object' ? body.stop : {};
+  await req.store.mutateBoard(b => {
+    const it = b.items.find(i => i.id === body.item);
+    if (!it) throw new HttpError(404, 'Item not found.');
+    // Already running, or already stopped and logged (a retry): nothing to do.
+    if ((b.timer && b.timer.id === id) || hasEntry(b, id)) return { title: it.title, stopped: null };
+    const stopped = b.timer
+      ? logTimer(b, Number.isInteger(stop.mins) ? stop.mins : 0, typeof stop.day === 'string' ? stop.day : '', '', start)
+      : null;
+    b.timer = { item: it.id, start, id };
+    return { title: it.title, stopped };
+  }, r => 'Start timer: ' + r.title + (r.stopped ? ' (stopped ' + fmtMins(r.stopped.mins) + ' on ' + r.stopped.title + ')' : ''));
+  res.json({ ok: true });
+}));
+
+// Stop the timer and log it. A retry (timer gone, entry already there) succeeds.
+app.post('/api/timer/stop', h(async (req, res) => {
+  const body = req.body || {};
+  const id = timeEntryId(body.id);
+  const check = sanitizeTimeEntry({ id, day: body.day, mins: body.mins, note: body.note }, null);
+  if (!check) throw new HttpError(400, BAD_TIME);
+  await req.store.mutateBoard(b => {
+    if (b.timer && b.timer.id === id) return logTimer(b, check.mins, check.day, check.note, '');
+    if (hasEntry(b, id)) return null;
+    throw new HttpError(404, 'That timer is no longer running.');
+  }, r => r ? 'Log ' + fmtMins(r.mins) + ': ' + r.title : 'Stop timer');
+  res.json({ ok: true });
+}));
+
+// Throw the running timer away without logging it. Already gone counts as done.
+app.post('/api/timer/cancel', h(async (req, res) => {
+  const id = timeEntryId(req.body && req.body.id);
+  await req.store.mutateBoard(b => {
+    if (!b.timer || b.timer.id !== id) return null;
+    const it = b.items.find(i => i.id === b.timer.item);
+    delete b.timer;
+    return it ? it.title : '';
+  }, title => 'Discard timer' + (title ? ': ' + title : ''));
+  res.json({ ok: true });
+}));
+
+// A manual entry. A retried add (same entry id) returns the item unchanged.
+app.post('/api/items/:id/time', h(async (req, res) => {
+  const body = req.body || {};
+  timeEntryId(body.id);
+  const entry = sanitizeTimeEntry(body, null);
+  if (!entry) throw new HttpError(400, BAD_TIME);
+  const item = await req.store.mutateBoard(b => {
+    const it = b.items.find(i => i.id === req.params.id);
+    if (!it) throw new HttpError(404, 'Item not found.');
+    addTimeEntry(it, entry);
+    return it;
+  }, it => 'Log ' + fmtMins(entry.mins) + ': ' + it.title);
+  res.json(item);
+}));
+
+app.patch('/api/items/:id/time/:tid', h(async (req, res) => {
+  const tid = timeEntryId(req.params.tid);
+  const body = req.body || {};
+  const item = await req.store.mutateBoard(b => {
+    const it = b.items.find(i => i.id === req.params.id);
+    if (!it) throw new HttpError(404, 'Item not found.');
+    const idx = (it.time || []).findIndex(e => e.id === tid);
+    if (idx < 0) throw new HttpError(404, 'Time entry not found.');
+    // Only the fields that were sent change.
+    const patch = {};
+    ['day', 'mins', 'note'].forEach(k => { if (k in body) patch[k] = body[k]; });
+    const next = sanitizeTimeEntry(patch, it.time[idx]);
+    if (!next) throw new HttpError(400, BAD_TIME);
+    it.time[idx] = next;
+    return it;
+  }, it => 'Edit time: ' + it.title);
+  res.json(item);
+}));
+
+// Already gone (item or entry) counts as done, so a retried delete doesn't fail.
+app.delete('/api/items/:id/time/:tid', h(async (req, res) => {
+  const tid = timeEntryId(req.params.tid);
+  let title = '';
+  await req.store.mutateBoard(b => {
+    const it = b.items.find(i => i.id === req.params.id);
+    if (!it || !Array.isArray(it.time) || !it.time.some(e => e.id === tid)) return;
+    title = it.title;
+    it.time = it.time.filter(e => e.id !== tid);
+    if (!it.time.length) delete it.time;
+  }, () => 'Remove time: ' + title);
+  res.json({ ok: true });
+}));
+
 /* ---------- linked snippets ---------- */
 
 function linkSnippetId(v) {
@@ -430,6 +572,7 @@ app.delete('/api/items/:id/snippets/:sid', h(async (req, res) => {
 app.delete('/api/items/:id', h(async (req, res) => {
   await req.store.mutateBoard(b => {
     b.items = b.items.filter(i => i.id !== req.params.id);
+    if (b.timer && b.timer.item === req.params.id) delete b.timer; // no timer on an item that's gone
   }, 'Delete item');
   res.json({ ok: true });
 }));
@@ -469,6 +612,7 @@ async function archiveItems(store, items, message, closing, boardExtra) {
   const gone = new Set(items.map(i => i.id));
   await store.mutateBoard(b => {
     b.items = b.items.filter(i => !gone.has(i.id));
+    if (b.timer && gone.has(b.timer.item)) delete b.timer; // nor on items that left the board
     if (closing) {
       b.projects = b.projects.filter(p => p !== closing.name);
       delete b.projectColors[closing.name];

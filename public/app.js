@@ -47,6 +47,12 @@
     link:  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>',
     archive: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9M10 13h4"/></svg>',
     code:  '<svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>',
+    clock: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>',
+    play:  '<svg class="solid" viewBox="0 0 24 24" aria-hidden="true"><polygon points="8 5 19 12 8 19 8 5"/></svg>',
+    stop:  '<svg class="solid" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>',
+    chevl: '<svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>',
+    chevr: '<svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>',
+    down:  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>',
     active:  '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg>',
     doing:   '<svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="7 4 19 12 7 20 7 4"/></svg>',
     testing: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6M10 3v6L4.5 18.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3M7 15h10"/></svg>',
@@ -69,6 +75,7 @@
   var archLoaded = false;
   var archFilter = { q: '', project: 'all', group: 'all', stage: 'all' };
   var detailArchId = null; // archived item shown (read-only) in the popup
+  var TU = window.TimeUtil;  // parse / format / week helpers (timeutil.js)
 
   var appEl = document.getElementById('app');
   var boardEl = document.getElementById('board');
@@ -185,6 +192,7 @@
         break;
       case 'item.del':
         board.items = board.items.filter(function (i) { return i.id !== op.k; });
+        if (board.timer && board.timer.item === op.k) delete board.timer;
         break;
       case 'sub.add':
         var sit = itemById(op.k);
@@ -217,6 +225,39 @@
         if (uit && uit.snippets) {
           uit.snippets = uit.snippets.filter(function (x) { return x !== op.sid; });
           if (!uit.snippets.length) delete uit.snippets;
+        }
+        break;
+      case 'timer.start':
+        // Same as the server: already running (or already logged) means nothing to do.
+        if (!itemById(b.item) || (board.timer && board.timer.id === b.id) || timeEntryExists(b.id)) break;
+        if (board.timer && b.stop) addTimeLocal(itemById(board.timer.item), { id: board.timer.id, day: b.stop.day, mins: b.stop.mins, start: board.timer.start });
+        board.timer = { item: b.item, start: b.start, id: b.id };
+        break;
+      case 'timer.stop':
+        if (board.timer && board.timer.id === b.id) {
+          addTimeLocal(itemById(board.timer.item), { id: b.id, day: b.day, mins: b.mins, start: board.timer.start, note: b.note });
+          delete board.timer;
+        }
+        break;
+      case 'timer.cancel':
+        if (board.timer && board.timer.id === b.id) delete board.timer;
+        break;
+      case 'time.add':
+        addTimeLocal(itemById(op.k), b);
+        break;
+      case 'time.patch':
+        var tpe = timeEntryOf(itemById(op.k), op.tk);
+        if (tpe) {
+          if ('mins' in b) tpe.mins = b.mins;
+          if ('day' in b) tpe.day = b.day;
+          if ('note' in b) { if (b.note) tpe.note = b.note; else delete tpe.note; }
+        }
+        break;
+      case 'time.del':
+        var tdi = itemById(op.k);
+        if (tdi && tdi.time) {
+          tdi.time = tdi.time.filter(function (x) { return x.id !== op.tk; });
+          if (!tdi.time.length) delete tdi.time;
         }
         break;
       case 'proj.add':
@@ -270,6 +311,22 @@
   // scope: 'board' or 'archive' to touch only that side (used when re-applying
   // queued changes to a freshly loaded copy); otherwise both.
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
+  // Time entries (item.time). Idempotent: an entry id already there is left alone.
+  function addTimeLocal(it, e) {
+    if (!it) return;
+    if (!it.time) it.time = [];
+    if (it.time.some(function (x) { return x.id === e.id; })) return;
+    var n = { id: e.id, day: e.day, mins: e.mins };
+    if (e.note) n.note = e.note;
+    if (e.start) n.start = e.start;
+    it.time.push(n);
+  }
+  function timeEntryOf(it, tid) {
+    return it && (it.time || []).filter(function (x) { return x.id === tid; })[0] || null;
+  }
+  function timeEntryExists(id) {
+    return board.items.some(function (i) { return !!timeEntryOf(i, id); });
+  }
   function archItemById(id) {
     var list = archive ? archive.items : [];
     for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
@@ -283,6 +340,7 @@
     if (closing) board.items.forEach(function (it) { if (it.project === closing) gone[it.id] = true; });
     if (scope !== 'archive') {
       board.items = board.items.filter(function (it) { return !gone[it.id]; });
+      if (board.timer && gone[board.timer.item]) delete board.timer;
       if (closing) {
         board.projects = board.projects.filter(function (p) { return p !== closing; });
         if (board.projectColors) delete board.projectColors[closing];
@@ -361,6 +419,9 @@
     if (op.t === 'item.patch' && /not found/i.test(err)) return what + ' was deleted somewhere else, so your change wasn’t saved.';
     if (op.t.indexOf('link.') === 0 && /not found/i.test(err)) return what + ' wasn’t linked because its item or snippet was deleted somewhere else.';
     if (op.t.indexOf('sub.') === 0 && /not found/i.test(err)) return what + ' wasn’t saved because its item or step was deleted somewhere else.';
+    if (op.t.indexOf('time.') === 0 && /not found/i.test(err)) return what + ' wasn’t saved because its item or time entry was deleted somewhere else.';
+    if (op.t === 'timer.start' && /not found/i.test(err)) return 'The timer on ' + what + ' wasn’t started because the item was deleted somewhere else.';
+    if (op.t === 'timer.stop' && /no longer running/i.test(err)) return 'The timer on ' + what + ' had already stopped somewhere else, so its time wasn’t logged here.';
     if (op.t === 'snip.patch' && /not found/i.test(err)) return what + ' was deleted somewhere else, so your change wasn’t saved.';
     if (op.t === 'proj.close' && /no longer exists/i.test(err)) return 'Project ' + what + ' was removed somewhere else, so it wasn’t closed.';
     if (op.t === 'proj.reopen' && /not in the archive/i.test(err)) return 'Project ' + what + ' is no longer in the archive, so it wasn’t reopened.';
@@ -666,7 +727,8 @@
 
   function cardHTML(it, showProject) {
     var st = it.status || 'open';
-    var h = '<article class="card s-' + st + '" data-id="' + esc(it.id) + '" draggable="true" tabindex="0" aria-label="' + esc(it.title) + '">';
+    var running = !!board.timer && board.timer.item === it.id;
+    var h = '<article class="card s-' + st + (running ? ' timing' : '') + '" data-id="' + esc(it.id) + '" draggable="true" tabindex="0" aria-label="' + esc(it.title) + '">';
     h += '<button class="check" data-act="done" aria-label="' + (st === 'done' ? 'Mark not done' : 'Mark done') + '">' + ICON.check + '</button>';
     h += '<h3 class="ct">' + titleWithNote(it) + '</h3>';
     h += '<button class="more" data-act="more" aria-label="More actions" aria-haspopup="menu" aria-expanded="false">' + ICON.more + '</button>';
@@ -690,6 +752,17 @@
     if (links.length) {
       var llabel = plural(links.length, 'linked snippet', 'linked snippets');
       h += '<span class="links" title="' + llabel + '" aria-label="' + llabel + '">' + ICON.link + links.length + '</span>';
+    }
+    var tt = timeTotal(it);
+    if (tt) {
+      var tlabel = 'Time logged: ' + TU.fmtMins(tt);
+      h += '<span class="ttl" title="' + tlabel + '" aria-label="' + tlabel + '">' + ICON.clock + TU.fmtMins(tt) + '</span>';
+    }
+    if (running) {
+      h += '<button class="trun" data-act="timer-stop" title="Stop the timer" aria-label="Stop the timer"><i class="trun-dot" aria-hidden="true"></i>' +
+        '<span class="t-live">' + clockNow() + '</span>' + ICON.stop + '</button>';
+    } else {
+      h += '<button class="tstart" data-act="timer-start" title="Start a timer" aria-label="Start a timer on ' + esc(it.title) + '">' + ICON.play + '</button>';
     }
     h += '</div></article>';
     return h;
@@ -820,9 +893,11 @@
 
     renderStageBar();
     renderNav();
+    renderTimerBar();
     applyAccent();
     if (detailId) renderDetail();
     if (page === 'snippets') renderSnippets(); // "Used for" reads from the board
+    if (page === 'timesheet') renderTimesheet();
   }
 
   /* ---------- stage track (board filtered to one project) ---------- */
@@ -897,10 +972,12 @@
     }
     confirmDialog({ title: title, message: msg, ok: 'Move', plain: true }).then(function (ok) {
       if (!ok) return;
-      var now = new Date().toISOString();
-      change({ t: 'proj.stage', m: 'POST', u: '/api/projects/' + encodeURIComponent(name) + '/stage', b: { stage: key }, k: name, label: name,
-        snap: { from: projStage(name), colors: {}, items: toArchive.map(function (i) { var c = clone(i); c.archivedAt = now; c.stage = itemStage(i); return c; }) } });
-      toast(name + ' moved to ' + label, true);
+      withTimerStopped(toArchive.map(function (i) { return i.id; }), function () {
+        var now = new Date().toISOString();
+        change({ t: 'proj.stage', m: 'POST', u: '/api/projects/' + encodeURIComponent(name) + '/stage', b: { stage: key }, k: name, label: name,
+          snap: { from: projStage(name), colors: {}, items: toArchive.map(function (i) { var c = clone(i); c.archivedAt = now; c.stage = itemStage(i); return c; }) } });
+        toast(name + ' moved to ' + label, true);
+      });
     });
   }
 
@@ -939,13 +1016,14 @@
     setCurrent(document.getElementById('navBoard'), allBoard);
     setCurrent(document.getElementById('navSnips'), page === 'snippets');
     setCurrent(document.getElementById('navArchive'), page === 'archive');
+    setCurrent(document.getElementById('navTimesheet'), page === 'timesheet');
   }
   function setCurrent(el, on) { if (on) el.setAttribute('aria-current', 'page'); else el.removeAttribute('aria-current'); }
 
   document.getElementById('nav').addEventListener('click', function (e) {
     var b = e.target.closest('[data-nav]'); if (!b) return;
     var k = b.dataset.nav;
-    if (k === 'snippets' || k === 'archive') { showPage(k); }
+    if (k === 'snippets' || k === 'archive' || k === 'timesheet') { showPage(k); }
     else {
       filters.prio = k === 'prio' ? b.dataset.v : 'all';
       filters.project = k === 'project' ? b.dataset.v : 'all';
@@ -1090,6 +1168,132 @@
       .then(function (ok) { if (ok) { closeDetail(); deleteItem(id); } });
   }
 
+
+  /* ---------- time tracking: timer ---------- */
+  // One timer runs at a time (board.timer). Stopping logs it as an entry on the item.
+  var LONG_TIMER_MINS = 600;   // a timer running longer than 10 hours is checked before it's saved
+  var MAX_TIME = 500;          // entries per item (same as the server)
+  function timeTotal(it) {
+    var n = 0;
+    (it.time || []).forEach(function (e) { n += e.mins; });
+    return n;
+  }
+  function timerOn(id) { return !!board.timer && board.timer.item === id; }
+  function timerMins(t, now) { return Math.max(1, Math.ceil((now - Date.parse(t.start)) / 60000)); }
+  function clockNow() { return board.timer ? TU.fmtClock((Date.now() - Date.parse(board.timer.start)) / 1000) : ''; }
+  function todayStr() { return TU.localDay(new Date()); }
+
+  function startTimer(id) {
+    var it = itemById(id); if (!it || timerOn(id)) return;
+    var prev = board.timer, now = Date.now();
+    if (prev && timerMins(prev, now) > LONG_TIMER_MINS) {
+      // The old timer ran very long: check it first, then start this one.
+      stopTimer().then(function (done) { if (done) startTimer(id); });
+      return;
+    }
+    var b = { item: id, start: new Date(now).toISOString(), id: 't-' + rid() };
+    var msg = 'Timer started on “' + shortTitle(it.title) + '”';
+    if (prev) {
+      // Switching: the running timer is logged in the same change.
+      var pit = itemById(prev.item), mins = timerMins(prev, now);
+      b.stop = { mins: mins, day: TU.localDay(new Date(prev.start)) };
+      msg = 'Stopped “' + shortTitle(pit ? pit.title : 'another item') + '” (' + TU.fmtMins(mins) + ') · started “' + shortTitle(it.title) + '”';
+    }
+    change({ t: 'timer.start', m: 'POST', u: '/api/timer/start', b: b, k: id, label: it.title });
+    toast(msg, true);
+  }
+
+  // Resolves true when nothing is running any more, false if the user backed out.
+  function stopTimer() {
+    var t = board.timer; if (!t) return Promise.resolve(true);
+    var it = itemById(t.item), mins = timerMins(t, Date.now()), day = TU.localDay(new Date(t.start));
+    if (mins <= LONG_TIMER_MINS) { logStop(t, it, mins, day); return Promise.resolve(true); }
+    return askLongTimer(it, mins).then(function (r) {
+      if (!r) return false;
+      if (!board.timer || board.timer.id !== t.id) return true; // changed while the window was open
+      if (r.discard) {
+        change({ t: 'timer.cancel', m: 'POST', u: '/api/timer/cancel', b: { id: t.id }, k: t.item, label: it ? it.title : '' });
+        toast('Timer discarded', true);
+      } else {
+        logStop(t, it, r.mins, day);
+      }
+      return true;
+    });
+  }
+  function logStop(t, it, mins, day) {
+    change({ t: 'timer.stop', m: 'POST', u: '/api/timer/stop', b: { id: t.id, mins: mins, day: day }, k: t.item, label: it ? it.title : '' });
+    toast('Logged ' + TU.fmtMins(mins) + (it ? ' on “' + shortTitle(it.title) + '”' : ''), true);
+  }
+  function toggleTimer(id) { if (timerOn(id)) stopTimer(); else startTimer(id); }
+  // Runs fn now, or after the timer is logged when it's running on one of these items
+  // (used before they leave the board, so their time goes with them).
+  function withTimerStopped(ids, fn) {
+    if (!board.timer || ids.indexOf(board.timer.item) < 0) return fn();
+    stopTimer().then(function (done) { if (done) fn(); });
+  }
+
+  /* The "ran for a long time" window: log it as measured, change the time, or discard. */
+  var longBg = document.getElementById('longBg');
+  var longIn = document.getElementById('longIn');
+  var longErr = document.getElementById('longErr');
+  var longResolve = null, longReturnFocus = null;
+  function askLongTimer(it, mins) {
+    if (longResolve) closeLong(null);
+    var shown = Math.min(mins, TU.MAX_MINS);
+    document.getElementById('longMsg').textContent = '“' + (it ? it.title : 'The item') + '” has been timing for ' + TU.fmtMins(mins) +
+      '. Is that right? Save it, change the time, or discard it.';
+    longIn.value = TU.fmtMins(shown); longErr.textContent = '';
+    longReturnFocus = document.activeElement;
+    longBg.classList.add('open');
+    longIn.focus(); longIn.select();
+    return new Promise(function (resolve) { longResolve = resolve; });
+  }
+  function closeLong(result) {
+    if (!longResolve) return false;
+    var resolve = longResolve; longResolve = null;
+    longBg.classList.remove('open');
+    if (longReturnFocus && document.contains(longReturnFocus)) longReturnFocus.focus({ preventScroll: true });
+    resolve(result);
+    return true;
+  }
+  function saveLong() {
+    var m = TU.parseDuration(longIn.value);
+    if (!m) { longErr.textContent = 'Couldn’t read that time. Try 1h30, 1.5h or 45m (up to 24h).'; longIn.focus(); return; }
+    closeLong({ mins: m });
+  }
+  document.getElementById('longOk').addEventListener('click', saveLong);
+  document.getElementById('longDiscard').addEventListener('click', function () { closeLong({ discard: true }); });
+  document.getElementById('longCancel').addEventListener('click', function () { closeLong(null); });
+  longBg.addEventListener('click', function (e) { if (e.target === longBg) closeLong(null); });
+  longIn.addEventListener('input', function () { longErr.textContent = ''; });
+  longIn.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); saveLong(); } });
+
+  /* The running timer in the header, on every page. Only its text changes each second. */
+  var timerBarEl = document.getElementById('timerBar');
+  function renderTimerBar() {
+    var t = board.timer, it = t && itemById(t.item);
+    if (!t || !it) { timerBarEl.hidden = true; timerBarEl.innerHTML = ''; return; }
+    timerBarEl.innerHTML = '<span class="tb-dot" aria-hidden="true"></span>' +
+      '<button type="button" class="tb-title" data-tb="open" title="Open this item">' + esc(it.title) + '</button>' +
+      '<span class="tb-sep" aria-hidden="true">·</span><span class="t-live">' + clockNow() + '</span>' +
+      '<button type="button" class="tb-stop" data-tb="stop" aria-label="Stop the timer" title="Stop the timer">' + ICON.stop + '<span>Stop</span></button>';
+    timerBarEl.hidden = false;
+  }
+  timerBarEl.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-tb]'); if (!b || !board.timer) return;
+    if (b.dataset.tb === 'stop') { stopTimer(); return; }
+    var id = board.timer.item;
+    if (page !== 'board') showPage('board');
+    openDetail(id);
+  });
+  function tickTimer() {
+    if (!board.timer) return;
+    var txt = clockNow();
+    document.querySelectorAll('.t-live').forEach(function (el) { if (el.textContent !== txt) el.textContent = txt; });
+  }
+  setInterval(tickTimer, 1000);
+  document.addEventListener('visibilitychange', tickTimer);
+
   /* ---------- popover menu ---------- */
   var popEl = document.getElementById('pop');
   var popAnchor = null, popHandler = null;
@@ -1200,7 +1404,7 @@
     });
     syncSelect(sel);
   }
-  var SELECT_IDS = ['mProj', 'mStage', 'mPrio', 'qaProj', 'qaPrio', 'sLang', 'archProj', 'archStage', 'archGrp', 'snipType', 'snipProj'];
+  var SELECT_IDS = ['mProj', 'mStage', 'mPrio', 'qaProj', 'qaPrio', 'sLang', 'archProj', 'archStage', 'archGrp', 'snipType', 'snipProj', 'tsProj'];
   SELECT_IDS.forEach(function (id) { enhanceSelect(document.getElementById(id)); });
   function syncSelects() { SELECT_IDS.forEach(function (id) { syncSelect(document.getElementById(id)); }); }
 
@@ -1364,6 +1568,10 @@
       e.stopPropagation();
       if (act === 'done') {
         patchItem(id, { status: it.status === 'done' ? 'open' : 'done' });
+      } else if (act === 'timer-start') {
+        startTimer(id);
+      } else if (act === 'timer-stop') {
+        stopTimer();
       } else if (act === 'status') {
         if (popAnchor === btn) return closePop();
         openPop(btn, statusMenu(it.status || 'open'), function (d) { if (d.s && d.s !== it.status) patchItem(id, { status: d.s }); });
@@ -1665,6 +1873,112 @@
     return '/api/items/' + encodeURIComponent(itemId) + '/subtasks' + (sid ? '/' + encodeURIComponent(sid) : '');
   }
 
+  /* Time section of the popup: total, timer button, entries (newest first), add row.
+   * What's typed in the add row, and an entry being edited, live in these variables,
+   * so they survive the popup being rebuilt. */
+  var timeDraft = { d: '', y: '', n: '' };   // add row: duration, day, note
+  var timeEdit = null;                        // { tid, d, y, n } while an entry is being edited
+  var timeErr = { where: '', msg: '' };       // 'add' or 'edit' + the message under it
+  function resetTimeState() { timeDraft = { d: '', y: '', n: '' }; timeEdit = null; timeErr = { where: '', msg: '' }; }
+  function timeUrl(itemId, tid) {
+    return '/api/items/' + encodeURIComponent(itemId) + '/time' + (tid ? '/' + encodeURIComponent(tid) : '');
+  }
+  function sortedTime(it) {
+    return (it.time || []).map(function (e, i) { return { e: e, i: i }; }).sort(function (a, b) {
+      return b.e.day.localeCompare(a.e.day) || String(b.e.start || '').localeCompare(String(a.e.start || '')) || b.i - a.i;
+    }).map(function (x) { return x.e; });
+  }
+  function timeErrHTML(where) {
+    return '<p class="te-err" data-where="' + where + '" role="alert">' + (timeErr.where === where ? esc(timeErr.msg) : '') + '</p>';
+  }
+  function timeRowHTML(e) {
+    var label = TU.dayLabel(e.day) + ', ' + TU.fmtMins(e.mins) + (e.note ? ', ' + e.note : '');
+    if (timeEdit && timeEdit.tid === e.id) {
+      return '<li class="te editing" data-tid="' + esc(e.id) + '"><div class="te-edit">' +
+        '<input type="text" class="te-in" data-f="ed-dur" value="' + esc(timeEdit.d) + '" maxlength="12" autocomplete="off" aria-label="Duration">' +
+        '<input type="date" class="te-in" data-f="ed-day" value="' + esc(timeEdit.y) + '" aria-label="Date">' +
+        '<input type="text" class="te-in te-wide" data-f="ed-note" value="' + esc(timeEdit.n) + '" maxlength="200" autocomplete="off" placeholder="Note (optional)" aria-label="Note">' +
+        '<span class="te-btns"><button type="button" class="btn sm primary" data-dact="time-save">Save</button>' +
+        '<button type="button" class="btn sm" data-dact="time-cancel">Cancel</button></span></div>' + timeErrHTML('edit') + '</li>';
+    }
+    return '<li class="te" data-tid="' + esc(e.id) + '"><button type="button" class="te-main" title="Click to edit" aria-label="Edit time entry: ' + esc(label) + '">' +
+      '<span class="te-day">' + TU.dayLabel(e.day) + '</span><span class="te-dur">' + TU.fmtMins(e.mins) + '</span>' +
+      (e.note ? '<span class="te-note">' + esc(e.note) + '</span>' : '') + '</button>' +
+      '<button type="button" class="te-rm" aria-label="Remove time entry: ' + esc(label) + '" title="Remove">&times;</button></li>';
+  }
+  function timeSectionHTML(it) {
+    var total = timeTotal(it), on = timerOn(it.id), full = (it.time || []).length >= MAX_TIME;
+    var h = '<div class="d-section" id="timeSec"><div class="d-labelrow"><p class="d-label">Time</p>';
+    if (total) h += '<span class="sub-count">' + TU.fmtMins(total) + ' total</span>';
+    h += '<span class="grow"></span>';
+    h += on
+      ? '<button type="button" class="btn sm te-run on" data-dact="timer-stop" title="Stop the timer"><i class="trun-dot" aria-hidden="true"></i><span class="t-live">' + clockNow() + '</span>' + ICON.stop + 'Stop</button>'
+      : '<button type="button" class="btn sm te-run" data-dact="timer-start" title="' + (board.timer ? 'Stops the timer on the other item and starts this one' : 'Start a timer') + '">' + ICON.play + 'Start timer</button>';
+    h += '</div>';
+    var list = sortedTime(it);
+    if (list.length) h += '<ul class="te-list">' + list.map(timeRowHTML).join('') + '</ul>';
+    h += '<div class="te-add">' +
+      '<input type="text" class="te-in" data-f="add-dur" value="' + esc(timeDraft.d) + '" maxlength="12" autocomplete="off" aria-label="Time to add, for example 1h30, 1.5h, 1:30 or 45m" title="For example 1h30, 1.5h, 1:30 or 45m" placeholder="+ Add time"' + (full ? ' disabled' : '') + '>' +
+      '<input type="date" class="te-in" data-f="add-day" value="' + esc(timeDraft.y || todayStr()) + '" aria-label="Date"' + (full ? ' disabled' : '') + '>' +
+      '<input type="text" class="te-in te-wide" data-f="add-note" value="' + esc(timeDraft.n) + '" maxlength="200" autocomplete="off" aria-label="Note (optional)" placeholder="Note (optional)"' + (full ? ' disabled' : '') + '>' +
+      '<button type="button" class="btn sm" data-dact="time-add"' + (full ? ' disabled' : '') + '>Add</button></div>';
+    h += timeErrHTML('add');
+    return h + '</div>';
+  }
+  function setTimeErr(where, msg) {
+    timeErr = { where: where, msg: msg };
+    var el = detailEl.querySelector('.te-err[data-where="' + where + '"]');
+    if (el) el.textContent = msg;
+    var inp = detailEl.querySelector(where === 'add' ? '[data-f="add-dur"]' : '[data-f="ed-dur"]');
+    if (inp && msg) inp.focus();
+  }
+  var TIME_HELP = 'Couldn’t read that time. Try 1h30, 1.5h, 1:30 or 45m (up to 24h).';
+  function addTimeFromDraft() {
+    var it = itemById(detailId); if (!it) return;
+    var mins = TU.parseDuration(timeDraft.d), day = timeDraft.y || todayStr();
+    if (!mins) return setTimeErr('add', timeDraft.d.trim() ? TIME_HELP : 'Type how long, e.g. 1h30 or 45m.');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return setTimeErr('add', 'Pick a date.');
+    if ((it.time || []).length >= MAX_TIME) return setTimeErr('add', 'An item can have up to ' + MAX_TIME + ' time entries.');
+    var e = { id: 't-' + rid(), day: day, mins: mins };
+    var note = timeDraft.n.replace(/[\r\n]+/g, ' ').trim();
+    if (note) e.note = note;
+    timeDraft.d = ''; timeDraft.n = ''; timeErr = { where: '', msg: '' };
+    change({ t: 'time.add', m: 'POST', u: timeUrl(it.id), b: e, k: it.id, label: it.title });
+  }
+  function saveTimeEdit() {
+    var it = itemById(detailId), ed = timeEdit; if (!it || !ed) return;
+    var cur = timeEntryOf(it, ed.tid);
+    if (!cur) { timeEdit = null; return renderDetail(); }
+    var mins = TU.parseDuration(ed.d);
+    if (!mins) return setTimeErr('edit', ed.d.trim() ? TIME_HELP : 'Type how long, e.g. 1h30 or 45m.');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(ed.y)) return setTimeErr('edit', 'Pick a date.');
+    var note = ed.n.replace(/[\r\n]+/g, ' ').trim(), diff = {};
+    if (mins !== cur.mins) diff.mins = mins;
+    if (ed.y !== cur.day) diff.day = ed.y;
+    if (note !== (cur.note || '')) diff.note = note;
+    timeEdit = null; timeErr = { where: '', msg: '' };
+    if (!Object.keys(diff).length) { renderDetail(); focusTimeRow(ed.tid); return; }
+    change({ t: 'time.patch', m: 'PATCH', u: timeUrl(it.id, ed.tid), b: diff, k: it.id, tk: ed.tid, label: it.title });
+    focusTimeRow(ed.tid);
+  }
+  function focusTimeRow(tid) {
+    var rows = detailEl.querySelectorAll('.te');
+    for (var i = 0; i < rows.length; i++) {
+      if (rows[i].dataset.tid === tid) { var b = rows[i].querySelector('.te-main'); if (b) b.focus({ preventScroll: true }); return; }
+    }
+  }
+  function removeTime(tid) {
+    var it = itemById(detailId), e = it && timeEntryOf(it, tid); if (!e) return;
+    var copy = clone(e), itemId = it.id, title = it.title;
+    if (timeEdit && timeEdit.tid === tid) timeEdit = null;
+    change({ t: 'time.del', m: 'DELETE', u: timeUrl(itemId, tid), k: itemId, tk: tid, label: title });
+    toast('Removed ' + TU.fmtMins(copy.mins) + ' (' + TU.dayLabel(copy.day) + ')', false, function () {
+      if (!itemById(itemId)) return toast('That item no longer exists, so there’s nothing to undo.');
+      change({ t: 'time.add', m: 'POST', u: timeUrl(itemId), b: copy, k: itemId, label: title });
+      toast('Time entry restored', true);
+    });
+  }
+
   // Rebuilding the popup mid-click would swallow the click (e.g. finishing a
   // step edit on blur, then clicking another step's ×). So while a pointer is
   // down inside it, the rebuild waits until just after the click.
@@ -1706,6 +2020,7 @@
       else if (ae.closest('.sub')) keep.focus = { sid: ae.closest('.sub').dataset.sid, cls: ae.className };
       else if (ae.closest('.lk')) keep.focus = { lk: ae.closest('.lk').dataset.sid, cls: ae.className };
       else if (ae.dataset && ae.dataset.dact === 'linksnip') keep.focus = { linkBtn: true };
+      else if (ae.dataset && ae.dataset.f) keep.focus = { f: ae.dataset.f, s: ae.selectionStart, e: ae.selectionEnd };
     }
     var st = it.status || 'open', pr = it.prio || 'medium';
     detailEl.className = 'modal detail ' + pr;
@@ -1719,6 +2034,7 @@
     h += '<div class="d-section"><p class="d-label">Description</p>' +
       (it.note ? '<p class="d-note">' + esc(it.note) + '</p>' : '<p class="d-note muted">No description yet. Click Edit to add one.</p>') + '</div>';
     h += checklistHTML(it);
+    h += timeSectionHTML(it);
     h += snippetsSectionHTML(it);
     h += datesHTML(it);
     h += '</div>';
@@ -1754,9 +2070,14 @@
       var lrow = detailEl.querySelector('.lk[data-sid="' + keep.focus.lk + '"]');
       focusEl = (lrow && lrow.querySelector('.' + keep.focus.cls.split(' ')[0])) || detailEl.querySelector('[data-dact="linksnip"]');
     } else if (keep.focus && keep.focus.linkBtn) focusEl = detailEl.querySelector('[data-dact="linksnip"]');
+    else if (keep.focus && keep.focus.f) {
+      focusEl = detailEl.querySelector('[data-f="' + keep.focus.f + '"]');
+      try { if (focusEl && keep.focus.s != null) focusEl.setSelectionRange(keep.focus.s, keep.focus.e); } catch (_) { /* date fields have no selection */ }
+    }
     if (focusEl && !focusEl.disabled) focusEl.focus({ preventScroll: true });
   }
   function openDetail(id) {
+    if (detailId !== id) resetTimeState();
     detailId = id; renderDetail();
     detailBg.classList.add('open');
     setTimeout(function () { var b = detailEl.querySelector('[data-dact="close"]'); if (b) b.focus(); }, 30);
@@ -1766,6 +2087,7 @@
     detailBg.classList.remove('open');
     closePicker();
     var id = detailId, aid = detailArchId; detailId = null; detailArchId = null;
+    resetTimeState();
     var card = id && boardEl.querySelector('.card[data-id="' + id + '"]'); if (card) card.focus({ preventScroll: true });
     var row = aid && archListEl.querySelector('.arch-row[data-id="' + aid + '"] .arch-title'); if (row) row.focus({ preventScroll: true });
   }
@@ -1793,6 +2115,34 @@
       else if (e.target.closest('.lk-open')) openSnippetPage(lsid);
       return;
     }
+    var td = e.target.closest('[data-dact^="time"], [data-dact^="timer"]');
+    if (td && detailId) {
+      var tact = td.dataset.dact;
+      if (tact === 'timer-start') startTimer(detailId);
+      else if (tact === 'timer-stop') stopTimer();
+      else if (tact === 'time-add') addTimeFromDraft();
+      else if (tact === 'time-save') saveTimeEdit();
+      else if (tact === 'time-cancel') {
+        var cid = timeEdit && timeEdit.tid; timeEdit = null; timeErr = { where: '', msg: '' };
+        renderDetail(); if (cid) focusTimeRow(cid);
+      }
+      return;
+    }
+    var teRow = e.target.closest('.te');
+    if (teRow && detailId && !teRow.classList.contains('editing')) {
+      var tid = teRow.dataset.tid;
+      if (e.target.closest('.te-rm')) removeTime(tid);
+      else if (e.target.closest('.te-main')) {
+        var tit = itemById(detailId), te = tit && timeEntryOf(tit, tid);
+        if (te) {
+          timeEdit = { tid: tid, d: TU.fmtMins(te.mins), y: te.day, n: te.note || '' };
+          timeErr = { where: '', msg: '' };
+          renderDetail();
+          var edIn = detailEl.querySelector('[data-f="ed-dur"]'); if (edIn) { edIn.focus(); edIn.select(); }
+        }
+      }
+      return;
+    }
     var rm = e.target.closest('.sub-rm'), tx = e.target.closest('.sub-text');
     if ((rm || tx) && detailId) {
       var row = (rm || tx).closest('.sub'), sid = row.dataset.sid;
@@ -1807,6 +2157,14 @@
     else if (a.dataset.dact === 'edit') { closeDetail(); openEdit(id); }
     else if (a.dataset.dact === 'del') confirmDelete(id);
     else if (a.dataset.dact === 'archive') { closeDetail(); archiveOne(id); }
+  });
+  // What's typed in the Time section is kept in timeDraft / timeEdit.
+  detailBg.addEventListener('input', function (e) {
+    var f = e.target.dataset && e.target.dataset.f; if (!f) return;
+    var v = e.target.value;
+    if (f === 'add-dur') timeDraft.d = v; else if (f === 'add-day') timeDraft.y = v; else if (f === 'add-note') timeDraft.n = v;
+    else if (timeEdit && f === 'ed-dur') timeEdit.d = v; else if (timeEdit && f === 'ed-day') timeEdit.y = v; else if (timeEdit && f === 'ed-note') timeEdit.n = v;
+    if (timeErr.msg) { timeErr = { where: '', msg: '' }; detailEl.querySelectorAll('.te-err').forEach(function (el) { el.textContent = ''; }); }
   });
   detailBg.addEventListener('change', function (e) {
     var cb = e.target.closest('.sub-cb'); if (!cb || !detailId) return;
@@ -1825,6 +2183,18 @@
       endStepEdit(t, e.key === 'Enter');
       var r2 = sid && stepRow(sid), b = r2 && r2.querySelector('.sub-text');
       if (b) b.focus();
+    } else if (t.dataset && t.dataset.f) {
+      var tf = t.dataset.f, editing = tf.indexOf('ed-') === 0;
+      if (e.key === 'Enter' && !e.isComposing) {
+        e.preventDefault();
+        if (editing) saveTimeEdit(); else addTimeFromDraft();
+      } else if (e.key === 'Escape') {
+        if (editing) {
+          e.stopPropagation();
+          var eid = timeEdit && timeEdit.tid; timeEdit = null; timeErr = { where: '', msg: '' };
+          renderDetail(); if (eid) focusTimeRow(eid);
+        } else if (tf !== 'add-day' && t.value) { e.stopPropagation(); t.value = ''; if (tf === 'add-dur') timeDraft.d = ''; else timeDraft.n = ''; }
+      }
     } else if (t.classList.contains('sub-add')) {
       if (e.key === 'Escape' && t.value) { e.stopPropagation(); t.value = ''; return; }
       if (e.key !== 'Enter' || e.isComposing) return;
@@ -2241,9 +2611,11 @@
     confirmDialog({ title: 'Close ' + name + '?', message: msg, ok: 'Close project', plain: true }).then(function (ok) {
       if (!ok) return;
       if (filters.project === name) filters.project = 'all';
-      var now = new Date().toISOString();
-      change({ t: 'proj.close', m: 'POST', u: '/api/projects/' + encodeURIComponent(name) + '/close', k: name, label: name,
-        snap: { items: items.map(function (i) { var c = clone(i); c.archivedAt = now; return c; }), colors: oneColor(name, board.projectColors), stages: oneStage(name, projStage(name)) } });
+      withTimerStopped(items.map(function (i) { return i.id; }), function () {
+        var now = new Date().toISOString();
+        change({ t: 'proj.close', m: 'POST', u: '/api/projects/' + encodeURIComponent(name) + '/close', k: name, label: name,
+          snap: { items: items.map(function (i) { var c = clone(i); c.archivedAt = now; return c; }), colors: oneColor(name, board.projectColors), stages: oneStage(name, projStage(name)) } });
+      });
     });
   }
 
@@ -2767,13 +3139,14 @@
       archive = { items: a.items || [], projects: a.projects || [] };
       applyPending('arch'); // changes not saved yet stay on screen
       renderArchive();
+      if (page === 'timesheet') renderTimesheet();
     }).catch(function (e) {
       archLoaded = false; // try again next time the page is opened
       if (e.offline) {
         goOffline();
         if (archive) return; // keep what's on screen
         var copy = readCache('archive');
-        if (copy) { archive = { items: copy.items || [], projects: copy.projects || [] }; applyPending('arch'); renderArchive(); return; }
+        if (copy) { archive = { items: copy.items || [], projects: copy.projects || [] }; applyPending('arch'); renderArchive(); if (page === 'timesheet') renderTimesheet(); return; }
       }
       archListEl.innerHTML = '<p class="empty">Could not load the archive.<br><br>' + esc(e.message) + '</p>';
     });
@@ -2800,11 +3173,14 @@
     return copies;
   }
   function archiveOne(id) {
-    var it = itemById(id); if (!it) return;
-    var copy = archiveItemsNow([it])[0];
-    toast('“' + shortTitle(copy.title) + '” archived', false, function () {
-      sendRestore([copy]);
-      toast('Restored to the board', true);
+    // A timer running on it is logged first, so its time goes with it.
+    withTimerStopped([id], function () {
+      var it = itemById(id); if (!it) return;
+      var copy = archiveItemsNow([it])[0];
+      toast('“' + shortTitle(copy.title) + '” archived', false, function () {
+        sendRestore([copy]);
+        toast('Restored to the board', true);
+      });
     });
   }
   function sendRestore(items) {
@@ -2831,8 +3207,10 @@
     var msg = (parts.length ? 'Done items in ' + parts.join(' · ') : 'All done items') + ' will move to the Archive, where you can restore them.';
     confirmDialog({ title: 'Archive ' + n + ' done item' + (n === 1 ? '' : 's') + '?', message: msg, ok: 'Archive', plain: true }).then(function (ok) {
       if (!ok) return;
-      archiveItemsNow(items);
-      toast(n + ' item' + (n === 1 ? '' : 's') + ' archived', true);
+      withTimerStopped(items.map(function (i) { return i.id; }), function () {
+        archiveItemsNow(items);
+        toast(n + ' item' + (n === 1 ? '' : 's') + ' archived', true);
+      });
     });
   });
 
@@ -2985,6 +3363,13 @@
             ' aria-label="' + (x.done ? 'Done' : 'Not done') + ': ' + esc(x.text) + '"><span class="sub-ro">' + esc(x.text) + '</span></li>';
         }).join('') + '</ul></div>';
     }
+    if ((it.time || []).length) {
+      h += '<div class="d-section"><div class="d-labelrow"><p class="d-label">Time</p><span class="sub-count">' + TU.fmtMins(timeTotal(it)) + ' total</span></div>' +
+        '<ul class="te-list">' + sortedTime(it).map(function (x) {
+          return '<li class="te"><span class="te-main ro"><span class="te-day">' + TU.dayLabel(x.day) + '</span><span class="te-dur">' + TU.fmtMins(x.mins) + '</span>' +
+            (x.note ? '<span class="te-note">' + esc(x.note) + '</span>' : '') + '</span></li>';
+        }).join('') + '</ul></div>';
+    }
     h += datesHTML(it) + '</div>';
     h += '<div class="d-foot"><span class="grow"></span><button class="btn sm" data-dact="close">Close</button>' +
       '<button class="btn sm primary" data-dact="restore">Restore</button></div>';
@@ -2994,12 +3379,192 @@
     var body = detailEl.querySelector('.d-body'); if (body && scroll) body.scrollTop = scroll;
   }
 
+  /* ==========================================================
+   * Timesheet: one week (Mon-Sun) of logged time
+   * ========================================================== */
+  var tsWeek = TU.weekStart(new Date());   // Monday of the week shown
+  var tsProject = 'all';
+  var tsExact = pref('tb-ts-exact', '') === '1';   // false: each entry rounded up to 15 minutes
+  var tsBodyEl = document.getElementById('tsBody');
+  var tsProjSel = document.getElementById('tsProj');
+  var tsCopyBtn = document.getElementById('tsCopy');
+  var tsCsvBtn = document.getElementById('tsCsv');
+  var tsThisBtn = document.getElementById('tsThis');
+  var tsExactBtn = document.getElementById('tsExact');
+  document.getElementById('tsPrev').innerHTML = ICON.chevl;
+  document.getElementById('tsNext').innerHTML = ICON.chevr;
+  tsCopyBtn.innerHTML = ICON.copy + '<span>Copy</span>';
+  tsCsvBtn.innerHTML = ICON.down + '<span>Download CSV</span>';
+
+  function tsVal(mins) { return tsExact ? mins : TU.roundUp15(mins); }
+  function tsNoProj(p) { return p === '(no project)' ? '' : p; }
+
+  // Board items, then archived ones that aren't on the board (mid-move copies).
+  function tsItems() {
+    var seen = {}, out = [];
+    board.items.forEach(function (it) { seen[it.id] = 1; out.push({ it: it, archived: false }); });
+    if (archive) archive.items.forEach(function (it) { if (!seen[it.id]) { seen[it.id] = 1; out.push({ it: it, archived: true }); } });
+    return out;
+  }
+  function tsProjectNames() {
+    var names = [];
+    tsItems().forEach(function (x) { var n = x.it.project || '(no project)'; if (names.indexOf(n) < 0) names.push(n); });
+    return names.sort(function (a, b) { return a.localeCompare(b); });
+  }
+  // The week's rows (one per item with time that week, grouped by project) and the flat entry list.
+  function tsData() {
+    var days = [], i;
+    for (i = 0; i < 7; i++) days.push(TU.addDays(tsWeek, i));
+    var rows = [], entries = [];
+    tsItems().forEach(function (x) {
+      var proj = x.it.project || '(no project)';
+      if (tsProject !== 'all' && proj !== tsProject) return;
+      var row = null;
+      (x.it.time || []).forEach(function (e) {
+        var di = days.indexOf(e.day); if (di < 0) return;
+        if (!row) row = { it: x.it, archived: x.archived, project: proj, cells: [0, 0, 0, 0, 0, 0, 0], ents: [[], [], [], [], [], [], []], total: 0 };
+        var v = tsVal(e.mins);
+        row.cells[di] += v; row.total += v; row.ents[di].push(e);
+        entries.push({ day: e.day, project: proj, title: x.it.title || '', exact: e.mins, mins: v, note: e.note || '', start: e.start || '' });
+      });
+      if (row) rows.push(row);
+    });
+    var order = projectOrder();
+    function rank(n) { var k = order.indexOf(n); return k < 0 ? 1e6 : k; }
+    rows.sort(function (a, b) {
+      return rank(a.project) - rank(b.project) || a.project.localeCompare(b.project) || String(a.it.title).localeCompare(String(b.it.title));
+    });
+    entries.sort(function (a, b) {
+      return a.day.localeCompare(b.day) || a.project.localeCompare(b.project) || a.title.localeCompare(b.title) || a.start.localeCompare(b.start);
+    });
+    var groups = [];
+    rows.forEach(function (r) {
+      var g = groups[groups.length - 1];
+      if (!g || g.project !== r.project) { g = { project: r.project, rows: [], cells: [0, 0, 0, 0, 0, 0, 0], total: 0 }; groups.push(g); }
+      g.rows.push(r);
+      r.cells.forEach(function (v, k) { g.cells[k] += v; });
+      g.total += r.total;
+    });
+    var dayTotals = [0, 0, 0, 0, 0, 0, 0], week = 0;
+    groups.forEach(function (g) { g.cells.forEach(function (v, k) { dayTotals[k] += v; }); week += g.total; });
+    return { days: days, rows: rows, groups: groups, entries: entries, dayTotals: dayTotals, week: week };
+  }
+
+  function tsCell(v) { return v ? TU.fmtMins(v) : '<span class="ts-nil" aria-label="nothing">–</span>'; }
+
+  function renderTimesheet() {
+    var d = tsData(), today = todayStr();
+    // project filter
+    var names = tsProjectNames();
+    if (tsProject !== 'all' && names.indexOf(tsProject) < 0) tsProject = 'all';
+    setOptions(tsProjSel, [{ v: 'all', t: 'All projects' }].concat(names.map(function (n) { return { v: n, t: n }; })), tsProject);
+    // week controls
+    var sun = TU.addDays(tsWeek, 6);
+    document.getElementById('tsRange').textContent = TU.dayLabel(tsWeek) + ' – ' + TU.dayLabel(sun) + ' ' + sun.slice(0, 4);
+    tsThisBtn.disabled = tsWeek === TU.weekStart(new Date());
+    tsExactBtn.setAttribute('aria-checked', String(tsExact));
+    tsCopyBtn.disabled = tsCsvBtn.disabled = !d.entries.length;
+
+    if (!d.entries.length) {
+      tsBodyEl.innerHTML = Crew.bubble('blip', 'idle', 52, 'Nothing logged this week.<br>Start a timer on a card, or add time from an item’s popup.');
+      return;
+    }
+    var h = '<p class="ts-note">' + (tsExact ? 'Exact times, as logged.' : 'Each entry is rounded up to the next 15 minutes.') +
+      ' Click a time to see its entries.</p>';
+    h += '<div class="ts-scroll" tabindex="0" role="region" aria-label="Timesheet, ' + esc(document.getElementById('tsRange').textContent) + '"><table class="ts-table"><thead><tr><th scope="col" class="ts-name">Item</th>';
+    d.days.forEach(function (day) {
+      h += '<th scope="col" class="ts-day' + (day === today ? ' today' : '') + '"><span class="ts-dow">' + TU.dowShort(day) + '</span><span class="ts-dnum">' + (+day.slice(8)) + '</span></th>';
+    });
+    h += '<th scope="col" class="ts-tot">Total</th></tr></thead><tbody>';
+    d.groups.forEach(function (g) {
+      var k = projColor(g.project);
+      h += '<tr class="ts-proj"><th scope="row" class="ts-name"><span class="ts-pname"' + (k ? ' style="--pc:' + pcVar(k) + '"' : '') + '>' + esc(g.project) + '</span></th>';
+      g.cells.forEach(function (v) { h += '<td>' + (v ? TU.fmtMins(v) : '') + '</td>'; });
+      h += '<td class="ts-tot">' + TU.fmtMins(g.total) + '</td></tr>';
+      g.rows.forEach(function (r) {
+        h += '<tr class="ts-item' + (r.archived ? ' arch' : '') + '"><th scope="row" class="ts-name"><button type="button" class="ts-open" data-id="' + esc(r.it.id) + '" data-arch="' + (r.archived ? '1' : '') + '" title="Open this item">' + esc(r.it.title) + '</button>' +
+          (r.archived ? '<span class="uf-tag" title="This item is in the Archive">Archived</span>' : '') + '</th>';
+        r.cells.forEach(function (v, di) {
+          h += '<td>' + (v ? '<button type="button" class="ts-cell" data-id="' + esc(r.it.id) + '" data-di="' + di + '" aria-haspopup="true" aria-expanded="false" title="Show the entries">' + TU.fmtMins(v) + '</button>' : tsCell(0)) + '</td>';
+        });
+        h += '<td class="ts-tot">' + TU.fmtMins(r.total) + '</td></tr>';
+      });
+    });
+    h += '</tbody><tfoot><tr><th scope="row" class="ts-name">Total</th>';
+    d.dayTotals.forEach(function (v) { h += '<td>' + (v ? TU.fmtMins(v) : '') + '</td>'; });
+    h += '<td class="ts-tot">' + TU.fmtMins(d.week) + '</td></tr></tfoot></table></div>';
+    tsBodyEl.innerHTML = h;
+  }
+
+  function tsSetWeek(monday) { tsWeek = monday; closePop(); renderTimesheet(); }
+  document.getElementById('tsPrev').addEventListener('click', function () { tsSetWeek(TU.addDays(tsWeek, -7)); });
+  document.getElementById('tsNext').addEventListener('click', function () { tsSetWeek(TU.addDays(tsWeek, 7)); });
+  tsThisBtn.addEventListener('click', function () { tsSetWeek(TU.weekStart(new Date())); });
+  tsProjSel.addEventListener('change', function () { tsProject = tsProjSel.value; renderTimesheet(); });
+  tsExactBtn.addEventListener('click', function () {
+    tsExact = !tsExact; setPref('tb-ts-exact', tsExact ? '1' : '');
+    closePop(); renderTimesheet();
+  });
+
+  tsBodyEl.addEventListener('click', function (e) {
+    var cell = e.target.closest('.ts-cell');
+    if (cell) {
+      if (popAnchor === cell) return closePop(true);
+      var d = tsData(), row = null;
+      d.rows.forEach(function (r) { if (r.it.id === cell.dataset.id) row = r; });
+      if (!row) return;
+      var di = +cell.dataset.di, html = '<p class="pop-label">' + esc(shortTitle(row.it.title)) + ' · ' + TU.dayLabel(d.days[di]) + '</p>';
+      row.ents[di].slice().sort(function (a, b) { return String(a.start || '').localeCompare(String(b.start || '')); }).forEach(function (en) {
+        var shown = tsVal(en.mins);
+        html += '<div class="ts-ent"><b>' + TU.fmtMins(en.mins) + '</b>' +
+          (shown !== en.mins ? '<span class="ts-ent-r">counts as ' + TU.fmtMins(shown) + '</span>' : '') +
+          (en.note ? '<span class="ts-ent-n">' + esc(en.note) + '</span>' : '') + '</div>';
+      });
+      openPop(cell, html, function () {});
+      return;
+    }
+    var open = e.target.closest('.ts-open');
+    if (open) {
+      if (open.dataset.arch) openArchiveDetail(open.dataset.id); else openDetail(open.dataset.id);
+    }
+  });
+
+  function tsClean(v) { return String(v == null ? '' : v).replace(/[\t\r\n]+/g, ' '); }
+  function tsHours(mins) { return (mins / 60).toFixed(2); }
+  function csvField(v) {
+    v = String(v == null ? '' : v);
+    return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+  }
+  // One line per entry: Date, Project, Item, Hours, Note (tabs, so it pastes into cells).
+  tsCopyBtn.addEventListener('click', function () {
+    var list = tsData().entries; if (!list.length) return;
+    var text = list.map(function (e) {
+      return [e.day, tsNoProj(e.project), e.title, tsHours(e.mins), e.note].map(tsClean).join('\t');
+    }).join('\n');
+    copyText(text).then(function () { toast('Copied ' + plural(list.length, 'entry', 'entries'), true); },
+      function () { toast('Could not copy. Try Download CSV instead.'); });
+  });
+  tsCsvBtn.addEventListener('click', function () {
+    var list = tsData().entries; if (!list.length) return;
+    var lines = [['Date', 'Project', 'Item', 'Hours', 'Minutes', 'Note'].join(',')];
+    list.forEach(function (e) {
+      lines.push([e.day, tsNoProj(e.project), e.title, tsHours(e.mins), e.mins, e.note].map(csvField).join(','));
+    });
+    var blob = new Blob([lines.join('\r\n') + '\r\n'], { type: 'text/csv;charset=utf-8' });
+    var url = URL.createObjectURL(blob), a = document.createElement('a');
+    a.href = url; a.download = 'timesheet-' + tsWeek + '.csv';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+    toast('Downloaded ' + a.download, true);
+  });
+
   /* ---------- global keys ---------- */
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape') {
       if (closePop(true)) return;
       if (closePicker(true)) return;
       if (closeConfirm(false)) return;
+      if (closeLong(null)) return;
       if (qaBg.classList.contains('open')) return qaClose();
       if (modalBg.classList.contains('open')) return closeModal();
       if (snipBg.classList.contains('open')) return closeSnip();
@@ -3017,6 +3582,11 @@
       if (!typing && toastUndo && runUndo()) e.preventDefault();
       return;
     }
+    // "T" starts or stops the timer on the item that's open in the popup.
+    if ((e.key === 't' || e.key === 'T') && !typing && !e.ctrlKey && !e.metaKey && !e.altKey && detailId &&
+        document.querySelectorAll('.modal-bg.open').length === 1 && detailBg.classList.contains('open')) {
+      e.preventDefault(); toggleTimer(detailId); return;
+    }
     if (typing || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('.modal-bg.open') || appEl.classList.contains('gated')) return;
     if (e.key === '/') { e.preventDefault(); (page === 'snippets' ? searchEl : page === 'archive' ? archSearch : boardSearch).focus(); }
     else if ((e.key === 'n' || e.key === 'N') && page === 'board') { e.preventDefault(); openAdd(); }
@@ -3029,17 +3599,19 @@
   var gateEl = document.getElementById('gate');
 
   function showPage(name) {
-    page = name === 'snippets' || name === 'archive' ? name : 'board';
+    page = name === 'snippets' || name === 'archive' || name === 'timesheet' ? name : 'board';
     appEl.dataset.page = page;
     document.body.dataset.page = page;
     applyAccent(); // project colour only applies on the board
     document.getElementById('boardView').hidden = page !== 'board';
     document.getElementById('snippetsView').hidden = page !== 'snippets';
     document.getElementById('archiveView').hidden = page !== 'archive';
-    document.getElementById('topTitle').textContent = { snippets: 'Snippets', archive: 'Archive', board: 'Board' }[page];
+    document.getElementById('timesheetView').hidden = page !== 'timesheet';
+    document.getElementById('topTitle').textContent = { snippets: 'Snippets', archive: 'Archive', timesheet: 'Timesheet', board: 'Board' }[page];
     try { history.replaceState(null, '', page === 'board' ? location.pathname : '#' + page); } catch (_) {}
     if (page === 'snippets' && !snipsLoaded) loadSnippets();
     if (page === 'archive') { if (!archLoaded) loadArchive(); else renderArchive(); }
+    if (page === 'timesheet') { if (!archLoaded) loadArchive(); renderTimesheet(); } // archived items' time counts too
     closePop(); closePicker();
     renderNav();
   }
@@ -3051,6 +3623,7 @@
       document.getElementById('boardView').hidden = true;
       document.getElementById('snippetsView').hidden = true;
       document.getElementById('archiveView').hidden = true;
+      document.getElementById('timesheetView').hidden = true;
     }
   }
 
@@ -3127,7 +3700,7 @@
     }
     snipsLoaded = false;
     archLoaded = false; archive = null;
-    showPage(location.hash === '#snippets' ? 'snippets' : location.hash === '#archive' ? 'archive' : 'board');
+    showPage(location.hash === '#snippets' ? 'snippets' : location.hash === '#archive' ? 'archive' : location.hash === '#timesheet' ? 'timesheet' : 'board');
     loadBoard();
     if (!snipsLoaded) loadSnippets(); // for the sidebar count
     flush(); // send anything left over from last time (or from before signing in again)

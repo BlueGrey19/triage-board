@@ -5,8 +5,9 @@ A **to-do triage board** with a built-in **code snippet library**, in light and 
 - **Board:** items sit in four priority columns (**Critical / High / Medium / Low**),
   each tagged with its project and groups. Filter by project, group, status or search
   to see one client's pile at a glance, even when you're juggling several. Paste a list
-  to add many items at once, break items into checklists, move projects through
-  delivery stages, and archive finished work.
+  to add many items at once, break items into checklists, track time per item
+  with a timer and a weekly timesheet, move projects through delivery stages, and
+  archive finished work.
 - **Snippets:** your reusable code (Deluge, JS, SQL, and others) in a two-pane library
   with search, tags, syntax highlighting and one-click copy, linked to the items and
   projects they were used for, so you stop rewriting the same thing for every client.
@@ -41,7 +42,7 @@ pushing this repo never uploads your data.
 
 | Guide | What's in it |
 |---|---|
-| [User guide](docs/user-guide.md) | The board, quick add, checklists, undo, project stages, archive, snippets, saving offline and keyboard shortcuts |
+| [User guide](docs/user-guide.md) | The board, quick add, checklists, time tracking, undo, project stages, archive, snippets, saving offline and keyboard shortcuts |
 | [GitHub setup](docs/github-setup.md) | Signing in with GitHub, your `triage-data` repo, all settings, hosting it for your phone, letting friends use it |
 | [Development](docs/development.md) | Project structure, how saving and sync work, running the tests, adding a feature |
 

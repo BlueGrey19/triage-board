@@ -1,0 +1,91 @@
+/* Small time helpers shared by the browser (window.TimeUtil) and the Node tests
+ * (module.exports). Pure functions, no DOM. Days are local-time 'YYYY-MM-DD'. */
+(function (root, factory) {
+  var api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else root.TimeUtil = api;
+})(typeof window !== 'undefined' ? window : this, function () {
+  'use strict';
+
+  var MAX_MINS = 1440; // one entry is at most a day
+
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+
+  // '90', '1h30', '1h 30m', '1.5h', '1:30', '45m', '2h' -> minutes (1..1440), else null.
+  function parseDuration(str) {
+    if (typeof str !== 'string') return null;
+    var s = str.trim().toLowerCase().replace(/\s+/g, ' ');
+    if (!s) return null;
+    var m, mins = null;
+    if ((m = /^(\d+):(\d{1,2})$/.exec(s))) {
+      if (+m[2] < 60) mins = +m[1] * 60 + +m[2];
+    } else if ((m = /^(\d+(?:[.,]\d+)?) ?h(?:ours?|rs?)?$/.exec(s))) {
+      mins = Math.round(parseFloat(m[1].replace(',', '.')) * 60);
+    } else if ((m = /^(\d+) ?h(?:ours?|rs?)? ?(\d+) ?(?:m|min|mins|minutes?)?$/.exec(s))) {
+      if (+m[2] < 60) mins = +m[1] * 60 + +m[2];
+    } else if ((m = /^(\d+) ?(?:m|min|mins|minutes?)$/.exec(s))) {
+      mins = +m[1];
+    } else if ((m = /^(\d+)$/.exec(s))) {
+      mins = +m[1];
+    }
+    return mins != null && mins >= 1 && mins <= MAX_MINS ? mins : null;
+  }
+
+  // 135 -> '2h 15m', 45 -> '45m', 120 -> '2h', 0 -> '0m'
+  function fmtMins(m) {
+    m = Math.max(0, Math.round(m || 0));
+    var h = Math.floor(m / 60), r = m % 60;
+    if (!h) return r + 'm';
+    return r ? h + 'h ' + r + 'm' : h + 'h';
+  }
+
+  // Each entry is rounded up to the next quarter hour in reports.
+  function roundUp15(m) { return Math.ceil(m / 15) * 15; }
+
+  // A Date, or a 'YYYY-MM-DD' string, as a local Date at midnight/the same moment.
+  function toDate(d) {
+    if (typeof d === 'string') {
+      var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d);
+      return m ? new Date(+m[1], +m[2] - 1, +m[3]) : new Date(NaN);
+    }
+    return d instanceof Date ? d : new Date(d);
+  }
+
+  function localDay(date) {
+    var d = toDate(date);
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  }
+
+  // The Monday (YYYY-MM-DD) of the week (Mon-Sun) containing the date.
+  function weekStart(date) {
+    var d = toDate(date);
+    var back = (d.getDay() + 6) % 7; // Monday = 0 ... Sunday = 6
+    return localDay(new Date(d.getFullYear(), d.getMonth(), d.getDate() - back));
+  }
+
+  function addDays(day, n) {
+    var d = toDate(day);
+    return localDay(new Date(d.getFullYear(), d.getMonth(), d.getDate() + n));
+  }
+
+  var DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  // 'Tue 24 Nov'
+  function dayLabel(day) {
+    var d = toDate(day);
+    return DOW[d.getDay()] + ' ' + d.getDate() + ' ' + MON[d.getMonth()];
+  }
+  function dowShort(day) { return DOW[toDate(day).getDay()]; }
+
+  // Live counter: 42 -> '0:42', 3725 -> '1:02:05'
+  function fmtClock(sec) {
+    sec = Math.max(0, Math.floor(sec));
+    var h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60;
+    return h ? h + ':' + pad(m) + ':' + pad(s) : m + ':' + pad(s);
+  }
+
+  return {
+    MAX_MINS: MAX_MINS, parseDuration: parseDuration, fmtMins: fmtMins, roundUp15: roundUp15,
+    localDay: localDay, weekStart: weekStart, addDays: addDays, dayLabel: dayLabel, dowShort: dowShort, fmtClock: fmtClock
+  };
+});

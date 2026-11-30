@@ -26,7 +26,8 @@ Sign in with GitHub and keep your data in your own private repo. Back to the
 
   ```
   <your-username>/triage-data
-  ├── board.json              projects (colours, stages) + triage items and checklists
+  ├── board.json              projects (colours, stages) + triage items, checklists, time
+  │                           entries and the running timer
   ├── archive.json            archived items and closed projects (made on first archive)
   └── snippets/
       ├── books-create-invoice-a1b2.md
