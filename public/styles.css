@@ -44,6 +44,9 @@
   --hl-kw: #a626a4; --hl-type: #0184bc; --hl-num: #986801; --hl-str: #2b8a3e;
   --hl-fn: #4078f2; --hl-attr: #c45500; --hl-com: #9aa0b8;
 
+  /* crew (mascot) colours */
+  --feet: #2a2e52; --zz: #8a8fab; --glow: 1.5px;
+
   color-scheme: light;
 }
 
@@ -86,6 +89,8 @@
   --code-bg: #0b1027;
   --hl-kw: #c792ea; --hl-type: #82aaff; --hl-num: #f78c6c; --hl-str: #c3e88d;
   --hl-fn: #ffcb6b; --hl-attr: #89ddff; --hl-com: #5f6890;
+
+  --feet: #c9cdef; --zz: #6f76a0; --glow: 4px;
 
   color-scheme: dark;
 }
@@ -1060,3 +1065,79 @@ button.chip.proj:hover { background: color-mix(in srgb, var(--pc, var(--purple))
   *, *::before, *::after { transition: none !important; }
   .card:hover, .btn.primary:hover { transform: none; }
 }
+
+/* ---------- the crew (pixel mascots) ---------- */
+svg.sp { display: block; overflow: visible; fill: none; stroke: none; shape-rendering: crispEdges; filter: drop-shadow(0 0 var(--glow) var(--g)); flex: none; }
+.crew-slot { display: inline-flex; flex: none; line-height: 0; }
+.crew-head { display: inline-flex; flex: none; }
+.crew-head:empty { display: none; }
+.title-row .crew-head { align-self: center; }
+.sp .body { animation: bob 2.6s ease-in-out infinite; }
+.sp.happy .body { animation: hop .8s cubic-bezier(.3, 0, .4, 1) infinite; }
+.sp.cheer .body { animation: jump .7s cubic-bezier(.3, 0, .4, 1) infinite; }
+.sp.gasp .body { animation: gasp .5s linear infinite; }
+.sp.worried .body { animation: tremble 2s ease-in-out infinite; }
+.sp.sleep .body { animation: breathe 3.6s ease-in-out infinite; }
+.sp .eyes { transform-box: fill-box; transform-origin: center; animation: blink 4.4s infinite; }
+.sp.happy .eyes, .sp.cheer .eyes, .sp.sleep .eyes, .sp.gasp .eyes { animation: none; }
+.sp .beacon { animation: flash 1.4s steps(1) infinite; }
+.sp.worried .beacon, .sp.gasp .beacon { animation-duration: .4s; }
+.sp .flick { animation: flick .9s steps(1) infinite; }
+.sp .spark { animation: twinkle .9s ease-in-out infinite; } .sp .spark + .spark { animation-delay: .45s; }
+.sp .zz { animation: float 3s ease-in-out infinite; }
+.sp .drop { animation: drip 2.2s ease-in infinite; }
+.sp .bang { animation: flash .5s steps(1) infinite; }
+@keyframes bob { 50% { transform: translateY(-.4px); } }
+@keyframes hop { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(-1.5px); } }
+@keyframes jump { 0%, 100% { transform: translateY(0) scaleY(1); } 15% { transform: translateY(.3px) scaleY(.94); } 45% { transform: translateY(-3px); } }
+@keyframes gasp { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-.5px); } 75% { transform: translateX(.5px); } }
+@keyframes tremble { 0%, 85%, 100% { transform: translateX(0); } 90% { transform: translateX(-.4px); } 95% { transform: translateX(.4px); } }
+@keyframes breathe { 50% { transform: translateY(.3px); } }
+@keyframes blink { 0%, 93%, 100% { transform: scaleY(1); } 96% { transform: scaleY(.15); } }
+@keyframes flash { 50% { opacity: .2; } }
+@keyframes flick { 50% { transform: translateX(.5px); } }
+@keyframes twinkle { 0%, 100% { opacity: 0; } 50% { opacity: 1; } }
+@keyframes float { 0% { opacity: 0; transform: translate(0, 1px); } 30%, 70% { opacity: 1; } 100% { opacity: 0; transform: translate(1px, -1.5px); } }
+@keyframes drip { 0%, 40% { opacity: 0; transform: translateY(0); } 55% { opacity: 1; } 100% { opacity: 0; transform: translateY(2px); } }
+/* still: everything stops (idle and worried keep blinking now and then) */
+.still .sp, .still .sp *, .sp.still, .sp.still * { animation: none !important; }
+.still .sp:is(.idle, .worried) .eyes, .sp.still:is(.idle, .worried) .eyes { animation: blink 5.5s infinite !important; }
+@media (prefers-reduced-motion: reduce) {
+  .sp, .sp *, .still .sp .eyes, .sp.still:is(.idle, .worried) .eyes { animation: none !important; }
+}
+
+/* in the board band header, the card hint and the headers */
+.band-head .crew-slot { margin: -4px 0 -4px -2px; }
+.band-head .band-name { min-width: 0; }
+.drophint svg.sp { display: inline-block; vertical-align: middle; margin-right: 8px; }
+.board.compact .band-head .crew-slot svg.sp { width: 22px !important; height: 22px !important; }
+
+/* speech bubble for empty states */
+.bubble-row { display: flex; align-items: flex-end; justify-content: center; gap: 12px; padding: 40px 0; }
+.bubble-row .crew-slot { margin-bottom: 4px; }
+.bubble { position: relative; text-align: left; background: var(--panel-3); color: var(--text-2); border-radius: 10px; padding: 9px 13px; font-size: 13.5px; font-weight: 600; margin: 0 0 18px; max-width: 34ch; }
+.bubble::after { content: ""; position: absolute; left: -6px; bottom: 8px; border: 6px solid transparent; border-right-color: var(--panel-3); border-left: 0; }
+.lib-list .bubble-row { padding: 30px 12px; flex-direction: column; align-items: center; gap: 8px; }
+.lib-list .bubble { margin-bottom: 0; }
+.lib-list .bubble::after { left: 50%; top: -6px; bottom: auto; transform: translateX(-50%); border: 6px solid transparent; border-bottom-color: var(--panel-3); border-top: 0; }
+
+/* sign-in / setup */
+.lineup { display: flex; align-items: flex-end; justify-content: center; gap: 6px; margin-bottom: 14px; }
+
+/* Show crew switch (sidebar footer) */
+.crew-sw {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%;
+  padding: 6px 8px 6px 10px; border: 0; border-radius: 10px; background: var(--panel-3); cursor: pointer;
+  color: var(--text-3); font: inherit; font-size: 11.5px; font-weight: 600;
+}
+.crew-sw:hover { color: var(--text); }
+.crew-sw-knob { position: relative; width: 28px; height: 16px; border-radius: 99px; background: var(--line-2); flex: none; transition: background .15s; }
+.crew-sw-knob::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--panel); box-shadow: var(--shadow); transition: transform .15s; }
+.crew-sw[aria-pressed="true"] { color: var(--text); }
+.crew-sw[aria-pressed="true"] .crew-sw-knob { background: var(--purple); }
+.crew-sw[aria-pressed="true"] .crew-sw-knob::after { transform: translateX(12px); }
+@media (max-width: 560px) {
+  .bubble-row { padding: 28px 0; }
+  .title-row .crew-head svg.sp { width: 32px !important; height: 32px !important; }
+}
+.board > .bubble-row { grid-column: 1 / -1; }

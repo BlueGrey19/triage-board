@@ -701,20 +701,22 @@
       .sort(function (a, b) { return SRANK[a.status || 'open'] - SRANK[b.status || 'open']; });
     var done = all.filter(function (i) { return i.status === 'done'; });
     var openCount = all.filter(notDone).length;
+    var hint = Crew.sprite(Crew.BAND[p.k], 'sleep', 22, true);
 
     var h = '<section class="band ' + p.k + '" data-band="' + p.k + '">';
-    h += '<div class="band-head"><span class="band-dot"></span><h2 class="band-name">' + p.name + '</h2>';
+    var bwho = Crew.BAND[p.k];
+    h += '<div class="band-head"><span class="band-dot"></span>' + Crew.slotHTML(p.k, bwho, Crew.bandMood(all, bwho), 26) + '<h2 class="band-name">' + p.name + '</h2>';
     if (openCount) h += '<span class="band-count" title="Not done">' + openCount + '</span>';
     h += '<button class="band-add" data-act="band-add" data-p="' + p.k + '" title="Add a ' + p.name + ' item" aria-label="Add a ' + p.name + ' item">' + ICON.plus + '</button></div>';
 
     if (filters.view === 'done') {
       h += '<div class="band-body" data-band="' + p.k + '">' +
-        (done.length ? done.map(function (i) { return cardHTML(i, showProject); }).join('') : '<p class="drophint">' + (filters.q ? 'No matches' : 'Nothing done yet') + '</p>') + '</div>';
+        (done.length ? done.map(function (i) { return cardHTML(i, showProject); }).join('') : '<p class="drophint">' + hint + (filters.q ? 'No matches' : 'Nothing done yet') + '</p>') + '</div>';
     } else {
       var emptyMsg = filters.q ? 'No matches' : (filters.view === 'all' || filters.view === 'active' ? 'Nothing open. Drop a card here' : 'None');
       h += '<div class="band-body" data-band="' + p.k + '">' +
         (open.length ? open.map(function (i) { return cardHTML(i, showProject); }).join('')
-                     : '<p class="drophint">' + emptyMsg + '</p>') + '</div>';
+                     : '<p class="drophint">' + hint + emptyMsg + '</p>') + '</div>';
       if (filters.view === 'all' && done.length) {
         var ex = !!openDone[p.k];
         h += '<button class="done-toggle" data-act="done-toggle" data-p="' + p.k + '" aria-expanded="' + ex + '">' +
@@ -784,6 +786,7 @@
     else if (filters.project !== 'all') title = esc(filters.project);
     else if (filters.group !== 'all') title = esc(filters.group);
     document.getElementById('boardTitle').innerHTML = title;
+    document.getElementById('boardBlip').innerHTML = Crew.slotHTML('blip', 'blip', Crew.boardMood(scoped), 38);
     var af = activeFiltersHTML(), afEl = document.getElementById('activeFilters');
     afEl.innerHTML = af; afEl.hidden = !af;
     var done = scoped.filter(function (i) { return i.status === 'done'; }).length;
@@ -810,7 +813,7 @@
     });
 
     if (!board.items.length) {
-      boardEl.innerHTML = '<p class="empty">No items yet. Click <b>Add item</b> to create your first one.</p>';
+      boardEl.innerHTML = Crew.bubble('blip', 'happy', 52, 'No items yet. Click <b>Add item</b> to create your first one.');
     } else {
       boardEl.innerHTML = bands.map(function (p) { return bandHTML(p, showProject); }).join('');
     }
@@ -1001,6 +1004,16 @@
   }
   applyTheme();
 
+  /* ---------- crew ---------- */
+  var crewSw = document.getElementById('crewSw');
+  function applyCrew() { crewSw.setAttribute('aria-pressed', String(Crew.enabled())); }
+  crewSw.addEventListener('click', function () {
+    Crew.setEnabled(!Crew.enabled()); applyCrew();
+    render(); renderSnippets();
+  });
+  Crew.onWake(Crew.refresh);
+  applyCrew();
+
   /* ---------- header controls ---------- */
   document.getElementById('layoutSw').addEventListener('click', function (e) {
     var b = e.target.closest('[data-layout]'); if (!b) return;
@@ -1046,6 +1059,11 @@
     });
     if (!any) return;
     var title = it.title;
+    if (!undoing) {
+      var cwho = diff.prio || it.prio || 'medium'; // band slot key
+      if (diff.status === 'done') { Crew.react(cwho, 'cheer'); Crew.react('blip', 'cheer'); }
+      else if (diff.status === 'blocked') Crew.react(cwho, 'gasp');
+    }
     change({ t: 'item.patch', m: 'PATCH', u: '/api/items/' + encodeURIComponent(id) + (undoing ? '?undo=1' : ''), b: diff, k: id, label: title });
     if (undoing) return toast('Change undone', true);
     toast(changeText(it.title, diff, it), false, function () { patchItem(id, before, true); });
@@ -1910,6 +1928,7 @@
     } else {
       // The id is made here so the new item can be shown (and changed) before it's saved.
       payload.id = 'i-' + rid();
+      Crew.react('blip', 'happy');
       change({ t: 'item.add', m: 'POST', u: '/api/items', b: payload, k: payload.id, label: payload.title });
     }
     closeModal();
@@ -2107,6 +2126,7 @@
     if (filters.group !== 'all' && hides(function (it) { return groupsOf(it).some(function (g) { return sameText(g, filters.group); }); })) filters.group = 'all';
     if (filters.q && hides(matchesSearch)) { filters.q = ''; boardSearch.value = ''; }
     qaShut();
+    Crew.react('blip', 'happy');
     change({ t: 'item.batch', m: 'POST', u: '/api/items/batch', b: { items: items }, k: items[0].id, label: items.length + ' items' });
     toast(items.length + (items.length === 1 ? ' item added' : ' items added'), true);
   }
@@ -2485,15 +2505,16 @@
     actEl.hidden = !act.length;
 
     var vis = snippets.filter(snipMatches);
+    document.getElementById('snipBlip').innerHTML = Crew.slotHTML('blipo', 'blipo', snippets.length && !vis.length ? 'worried' : 'idle', 38);
     if (!vis.some(function (s) { return s.id === selectedSnip; })) {
       selectedSnip = vis.length ? vis[0].id : null;
       libEl.classList.remove('show-detail');
     }
 
     if (!snippets.length) {
-      snipsEl.innerHTML = '<p class="empty">No snippets yet.<br>Click <b>New snippet</b> to save your first one.</p>';
+      snipsEl.innerHTML = Crew.bubble('blipo', 'happy', 52, 'No snippets yet.<br>Click <b>New snippet</b> to save your first one.');
     } else if (!vis.length) {
-      snipsEl.innerHTML = '<p class="empty">Nothing matches that search.</p>';
+      snipsEl.innerHTML = Crew.bubble('blipo', 'worried', 52, 'Nothing matches that search.');
     } else {
       snipsEl.innerHTML = '<div role="listbox" aria-label="Snippets">' + vis.map(function (s) {
         return '<button class="sitem" role="option" data-sid="' + esc(s.id) + '" aria-selected="' + (s.id === selectedSnip) + '">' +
@@ -2591,7 +2612,7 @@
     if (act === 'back') { libEl.classList.remove('show-detail'); return; }
     var s = snipById(selectedSnip); if (!s) return;
     if (act === 'copy') {
-      copyText(s.code).then(function () { toast('Copied “' + s.title + '”', true); }, function () { toast('Could not copy. Select the code manually.'); });
+      copyText(s.code).then(function () { Crew.react('blipo', 'cheer'); Crew.refresh(); toast('Copied “' + s.title + '”', true); }, function () { toast('Could not copy. Select the code manually.'); });
     } else if (act === 'tag') {
       snipFilter.tag = btn.dataset.tag; renderSnippets();
     } else if (act === 'type') {
@@ -3036,7 +3057,8 @@
   function gateLogin() {
     setGated(true);
     gateEl.innerHTML =
-      '<div class="gate-card"><h2>Sign in</h2>' +
+      '<div class="gate-card"><div class="lineup">' + Crew.sprite('siren', 'idle', 44) + Crew.sprite('ember', 'happy', 44) +
+      Crew.sprite('blip', 'happy', 68) + Crew.sprite('mint', 'idle', 44) + Crew.sprite('drift', 'sleep', 44) + '</div><h2>Sign in</h2>' +
       '<p>Your board and snippet library live in a private GitHub repo that only you can see. ' +
       'Every change is a commit, so you get full history for free.</p>' +
       '<a class="btn primary" href="/auth/login">Sign in with GitHub</a></div>';
@@ -3048,7 +3070,7 @@
       ? '<a href="' + esc(s.installUrl) + '" target="_blank" rel="noopener">Install the app</a> and choose <b>Only select repositories</b> → <code>' + esc(s.repo) + '</code>.'
       : 'Install this board’s GitHub App on <b>only</b> that repo (ask whoever runs this board for the install link).';
     gateEl.innerHTML =
-      '<div class="gate-card"><h2>One-time setup</h2>' +
+      '<div class="gate-card"><div class="lineup">' + Crew.sprite('blip', 'worried', 56) + '</div><h2>One-time setup</h2>' +
       '<p>Signed in as <b>@' + esc(s.user.login) + '</b>, but the board can’t reach <code>' + esc(s.repo) + '</code> yet.</p>' +
       '<ol>' +
       '<li><a href="' + esc(s.newRepoUrl) + '" target="_blank" rel="noopener">Create a private repo</a> named <code>' + esc(s.repo.split('/')[1]) + '</code>. Leave it empty.</li>' +

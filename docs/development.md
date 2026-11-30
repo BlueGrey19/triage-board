@@ -35,6 +35,7 @@ triage-board/
 │   ├── session.js         encrypted cookie sessions
 │   └── env.js             tiny .env loader
 ├── public/                the UI (index.html, styles.css, app.js); no build step
+│   └── mascot.js          the pixel-art crew: sprites, mood rules, animation timing
 ├── test/
 │   ├── unit/              fast Node tests (npm test)
 │   ├── e2e/               browser tests (npm run test:e2e)

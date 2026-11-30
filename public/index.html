@@ -89,6 +89,9 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg><span>Dark</span>
         </button>
       </div>
+      <button type="button" class="crew-sw" id="crewSw" aria-pressed="true" title="Show the pixel mascots">
+        <span class="crew-sw-lab">Show crew</span><i class="crew-sw-knob" aria-hidden="true"></i>
+      </button>
 
       <div class="who" id="who">
         <img id="whoAvatar" alt="" width="34" height="34" hidden>
@@ -128,6 +131,7 @@
       <div class="hero board-hero">
         <div class="hero-main">
           <div class="title-row">
+            <span class="crew-head" id="boardBlip"></span>
             <h1 id="boardTitle">All items</h1>
             <button type="button" class="live" data-sync data-state="ok"><i aria-hidden="true"></i><span class="sync-txt">Saved locally</span></button>
           </div>
@@ -205,6 +209,7 @@
         <div class="hero-main">
           <p class="kicker">Snippets</p>
           <div class="title-row">
+            <span class="crew-head" id="snipBlip"></span>
             <h1>Code library</h1>
             <button type="button" class="live" data-sync data-state="ok"><i aria-hidden="true"></i><span class="sync-txt">Saved locally</span></button>
           </div>
@@ -371,6 +376,7 @@
 <!-- Shared popover menu (status / card actions / dropdowns) -->
 <div class="pop" id="pop" role="menu" hidden></div>
 
+<script src="mascot.js" defer></script>
 <script src="app.js" defer></script>
 </body>
 </html>

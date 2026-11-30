@@ -10,6 +10,7 @@ signing in with GitHub, see [GitHub setup](github-setup.md).
 - [Project stages](#project-stages)
 - [Archive](#archive)
 - [Snippets](#snippets)
+- [The crew](#the-crew)
 - [Saving and working offline](#saving-and-working-offline)
 - [Keyboard shortcuts](#keyboard-shortcuts)
 
@@ -134,6 +135,27 @@ Every project moves through the same delivery stages:
   linked to it, directly or through its items.
 - Deleting a snippet warns if items link to it; those items then show a "Deleted
   snippet" chip you can remove.
+
+## The crew
+
+Small pixel-art characters keep you company. They are decoration only and never change your data.
+
+- **Blip** (purple) sits next to the board title and reacts to the whole board you are looking at.
+  An **orange Blip** looks after the Code library.
+- **Siren** (Critical), **Ember** (High), **Mint** (Medium) and **Drift** (Low) live in their priority
+  columns. Drift is usually asleep, because low priority can wait.
+- **Moods:** calm while work is in progress; happy once more than 75% is done; cheering when everything
+  is done; worried when something is **Blocked** (an open Critical item alone does not worry Blip).
+  A column member cheers when its column is all done and worries when it has a Blocked item.
+  The empty-state messages come with a speech bubble.
+- **Reactions:** when you mark an item done, its column member and Blip cheer. Setting an item to Blocked
+  makes its column member gasp. Adding items (one or Quick add) makes Blip happy, and copying a snippet
+  makes the orange Blip cheer. Undo, reloading and changes from another device don't trigger reactions.
+- **Animation:** the crew move for about 6 seconds when something changes, then hold still (calm and worried
+  ones keep blinking now and then) until the next change.
+- **Show crew:** a switch at the bottom of the sidebar turns every character off. It is remembered per browser,
+  and all the text stays.
+- **Reduced motion:** if your device is set to reduce motion, nothing moves at all, including the blinking.
 
 ## Saving and working offline
 

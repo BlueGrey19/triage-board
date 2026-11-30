@@ -1,0 +1,110 @@
+const { test, checks } = require('./helpers');
+
+const item = (id, title, prio, status) => ({ id, title, prio, status: status || 'open', project: '', group: '', note: '', createdAt: '2026-01-01T00:00:00.000Z' });
+test.use({
+  seed: {
+    projects: [], projectColors: {},
+    items: [
+      item('i-crew-c1', 'Crit one', 'critical'), item('i-crew-h1', 'High one', 'high'), item('i-crew-h2', 'High two', 'high'),
+      item('i-crew-m1', 'Med one', 'medium'), item('i-crew-l1', 'Low one', 'low')
+    ]
+  }
+});
+
+test('crew', async ({ browser, app }, testInfo) => {
+  const { ok, done } = checks(testInfo);
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  const ctx = await browser.newContext({ viewport: { width: 1300, height: 900 }, colorScheme: 'dark', permissions: ['clipboard-read', 'clipboard-write'] });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  // Shorten the animation time as soon as mascot.js defines Crew.
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'Crew', {
+      configurable: true, get() { return undefined; },
+      set(v) { v.ANIM = 4000; Object.defineProperty(window, 'Crew', { value: v, writable: true, configurable: true }); }
+    });
+  });
+  const st = () => page.waitForFunction(() => document.querySelector('#boardView [data-sync]').dataset.state === 'ok', null, { timeout: 15000 });
+  const sp = slot => page.locator('[data-crew-slot="' + slot + '"] svg.sp');
+  const mood = slot => sp(slot).getAttribute('data-mood');
+  const isStill = async slot => (await sp(slot).getAttribute('class')).split(' ').includes('still');
+  const stillNow = slot => page.waitForFunction(s => { const e = document.querySelector('[data-crew-slot="' + s + '"] svg.sp'); return e && e.classList.contains('still'); }, slot, { timeout: 10000 });
+  const settleAll = async () => { for (const s of ['blip', 'critical', 'high', 'medium', 'low']) await stillNow(s); };
+
+  await page.goto(app.baseURL);
+  await page.waitForSelector('#board .card');
+
+  // 1. Blip and the four band members are there, and the first appearance animates once
+  ok(await sp('blip').count() === 1, 'Blip in the header');
+  ok(await page.locator('#board .band-head svg.sp').count() === 4, 'four band sprites');
+  ok(await page.locator('#board .band-head svg.sp').evaluateAll(els => els.map(e => e.dataset.who).join()) === 'siren,ember,mint,drift', 'band members in order');
+  ok(await mood('blip') === 'idle' && await mood('low') === 'sleep', 'Blip idle, Drift asleep');
+  await settleAll();
+  ok(await isStill('blip'), 'everything holds still after the animation time');
+
+  // 2. Done: the band member and Blip cheer, then settle
+  await page.locator('.card[data-id="i-crew-h1"] [data-act="done"]').click();
+  ok(await mood('high') === 'cheer' && !(await isStill('high')), 'Ember cheers, animating');
+  ok(await mood('blip') === 'cheer' && !(await isStill('blip')), 'Blip cheers, animating');
+  await st();
+  await stillNow('high'); await stillNow('blip');
+  ok(await mood('high') === 'idle' && await mood('blip') === 'idle', 'both settle to idle, still');
+
+  // 3. Blocked: the band member gasps, Blip then settles to worried
+  await page.locator('.card[data-id="i-crew-m1"] [data-act="status"]').click();
+  await page.click('#pop [data-s="blocked"]');
+  ok(await mood('medium') === 'gasp' && !(await isStill('medium')), 'Mint gasps');
+  await stillNow('medium');
+  ok(await mood('medium') === 'worried', 'Mint settles to worried (its band has a Blocked item)');
+  await stillNow('blip');
+  ok(await mood('blip') === 'worried' && await isStill('blip'), 'Blip worried and still');
+
+  // 4. Undo is not a reaction: no gasp or cheer
+  await settleAll();
+  await page.keyboard.press('Control+z');
+  await st(); await wait(200);
+  ok(await mood('medium') === 'idle', 'undo: Mint follows the board rule, no gasp');
+  await settleAll();
+
+  // 5. Add item: Blip is happy
+  await page.click('#addBtn'); await wait(150);
+  await page.fill('#mTitleIn', 'Brand new');
+  await page.click('#mSave'); await st();
+  ok(await mood('blip') === 'happy' && !(await isStill('blip')), 'adding an item: Blip happy');
+  await stillNow('blip');
+
+  // 6. Snippets: orange Blip, copy cheers
+  await page.evaluate(() => fetch('/api/snippets', { method: 'POST', headers: { 'X-Triage': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ title: 'Snip', language: 'deluge', code: 'x = 1;' }) }));
+  await page.reload(); await page.waitForSelector('#board .card');
+  await page.click('#navSnips'); await page.waitForSelector('#snips .sitem');
+  ok(await mood('blipo') === 'idle', 'orange Blip idle on the snippets page');
+  ok(await sp('blipo').getAttribute('data-who') === 'blipo', 'it is the orange one');
+  await stillNow('blipo');
+  await page.click('[data-act="copy"]');
+  await page.waitForFunction(() => { const e = document.querySelector('[data-crew-slot="blipo"] svg.sp'); return e && e.dataset.mood === 'cheer'; });
+  ok(!(await isStill('blipo')), 'copy: orange Blip cheers, animating');
+  await stillNow('blipo');
+  ok(await mood('blipo') === 'idle', 'then idle again');
+  await page.fill('#snipSearch', 'zzzznothing');
+  await page.waitForSelector('#snips .bubble');
+  ok(await mood('blipo') === 'worried' && /Nothing matches that search/.test(await page.locator('#snips .bubble').textContent()), 'no match: worried, text kept');
+  await page.fill('#snipSearch', '');
+
+  // 7. Show crew off: nothing drawn anywhere, remembered over a reload
+  await page.click('#navBoard');
+  ok(await page.locator('#crewSw').getAttribute('aria-pressed') === 'true', 'switch starts on');
+  await page.click('#crewSw');
+  ok(await page.locator('.sp').count() === 0 && await page.locator('#crewSw').getAttribute('aria-pressed') === 'false', 'off: no sprites');
+  await page.reload(); await page.waitForSelector('#board .card');
+  ok(await page.locator('.sp').count() === 0 && await page.locator('#crewSw').getAttribute('aria-pressed') === 'false', 'off survives a reload');
+  await page.click('#navSnips'); await page.waitForSelector('#snips .sitem');
+  ok(await page.locator('.sp').count() === 0, 'no sprites on the snippets page either');
+  await page.click('#navBoard');
+  await page.click('#crewSw');
+  ok(await page.locator('#board .band-head svg.sp').count() === 4, 'on again: sprites are back');
+
+  ok(errors.length === 0, 'no page errors: ' + errors.join(' | '));
+  await ctx.close();
+  done();
+});
