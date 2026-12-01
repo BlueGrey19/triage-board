@@ -8,7 +8,8 @@ Sign in with GitHub and keep your data in your own private repo. Back to the
 - [2. Create your data repo and install the app on it](#2-create-your-data-repo-and-install-the-app-on-it)
 - [3. Configure and run](#3-configure-and-run)
 - [All settings](#all-settings)
-- [Hosting it (open it on your phone)](#hosting-it-open-it-on-your-phone)
+- [Hosting on Render (use it on your phone)](#hosting-on-render-use-it-on-your-phone)
+- [Hosting elsewhere](#hosting-elsewhere)
 - [Letting friends use it](#letting-friends-use-it)
 - [Troubleshooting](#troubleshooting)
 
@@ -113,7 +114,41 @@ Open http://localhost:4317 and click **Sign in with GitHub**.
 | `ALLOWED_USERS` | *(anyone)* | Comma-separated GitHub usernames allowed to sign in |
 | `DATA_DIR` | `./data` | Where local mode keeps its files |
 
-## Hosting it (open it on your phone)
+## Hosting on Render (use it on your phone)
+
+The repo includes a `render.yaml` Blueprint for Render's free web service. In GitHub
+mode the server keeps nothing on disk, so the free tier is fine.
+
+1. Push this repo to your GitHub account. In the Render dashboard choose
+   **New → Blueprint**, pick the repo, and Render reads `render.yaml`.
+2. Render asks for the variables below (`SESSION_SECRET` is generated for you). Set
+   each in the dashboard under **Environment**:
+   - `BASE_URL`: the service's public address, `https://<name>.onrender.com` (no
+     trailing slash). It must be `https`, which also turns on `Secure` cookies.
+   - `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`: from your GitHub App settings.
+   - `GITHUB_APP_SLUG`: the App's URL name (`github.com/apps/<slug>`), used for the
+     "Install the app" link.
+   - `DATA_REPO`: the name of the private data repo (just the name, for example
+     `triage-data`; the owner is whoever signs in).
+   - `ALLOWED_USERS`: your GitHub username. Leave it empty and anyone with a GitHub
+     account could sign in, so set it.
+3. In your GitHub App settings, **add** `<BASE_URL>/auth/callback` as a Callback URL
+   (keep the localhost one for local development).
+4. Open the `https://<name>.onrender.com` address and sign in.
+
+**Free-tier sleep.** The free service sleeps after about 15 minutes without traffic,
+and the first request afterwards can take up to a minute. The app copes: after 8
+seconds without an answer it opens from the copy saved on your phone, your changes
+are queued, and everything syncs by itself once the server is awake.
+
+**Install it on your phone.**
+- Android (Chrome): menu (three dots) → **Install app** (or **Add to Home screen**).
+- iPhone (Safari): **Share** → **Add to Home Screen**.
+
+It then opens full-screen like an app and works offline. After a deploy, a "New
+version available" bar offers a one-tap reload.
+
+## Hosting elsewhere
 
 Any Node host works (Render, Railway, Fly.io, a VPS). In GitHub mode the server
 keeps nothing on disk, so free tiers that wipe the filesystem on restart are fine.

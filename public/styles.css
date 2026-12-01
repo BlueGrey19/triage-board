@@ -999,6 +999,22 @@ button.chip.proj:hover { background: color-mix(in srgb, var(--pc, var(--purple))
 .toast-btn:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px; }
 .toast-btn[hidden] { display: none; }
 
+/* ---------- "new version available" bar (service worker update) ---------- */
+.update-bar {
+  position: fixed; left: 50%; bottom: calc(76px + env(safe-area-inset-bottom, 0px)); z-index: 390; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 12px; padding: 6px 6px 6px 16px; border-radius: 12px;
+  width: max-content; max-width: calc(100vw - 32px); box-sizing: border-box;
+  font-size: 13px; font-weight: 500; color: var(--text); background: var(--panel);
+  border: 1px solid var(--line-2); box-shadow: var(--shadow-lg);
+}
+.update-bar[hidden] { display: none; }
+.update-bar button {
+  flex: none; font: inherit; font-weight: 600; color: var(--acc); background: transparent;
+  border: 0; border-radius: 8px; padding: 8px 12px; min-height: 36px; cursor: pointer;
+}
+.update-bar button:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
+.update-bar button:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px; }
+
 /* ---------- responsive ---------- */
 @media (max-width: 1279px) {
   .board:not(.single) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -1331,4 +1347,35 @@ svg.solid { fill: currentColor; stroke: none; }
   .ts-item .ts-name { padding-left: 14px; }
   .ts-open { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
   .te-day { width: 76px; }
+}
+
+/* ---------- phones: comfortable tap targets, no iOS input zoom, notch/home-bar safe areas ---------- */
+@media (max-width: 900px) {
+  .side { padding-top: calc(20px + env(safe-area-inset-top, 0px)); padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); overflow-y: auto; }
+  .nav-item { min-height: 40px; }
+  .nav-caret { min-width: 40px; min-height: 40px; }
+  .nav-manage { min-height: 32px; padding: 4px 8px; }
+  .theme button { min-height: 36px; }
+  .crew-sw { min-height: 40px; }
+  .icon-btn { min-width: 40px; min-height: 40px; }
+}
+@media (max-width: 700px) {
+  .main { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-bottom: calc(48px + env(safe-area-inset-bottom, 0px)); }
+  /* 16px stops iOS Safari zooming the page when a field is focused */
+  input:not([type="checkbox"]):not([type="radio"]), select, textarea { font-size: 16px; }
+  .btn, .tool-btn { min-height: 40px; }
+  .stat { min-height: 36px; }
+  .band-add { min-width: 36px; min-height: 36px; }
+  .tb-stop { min-height: 36px; }
+  .tb-title { min-height: 36px; display: inline-flex; align-items: center; }
+  .live { min-height: 32px; }
+  .more, .sub-rm, .te-rm { min-width: 36px; min-height: 36px; }
+  .toast { bottom: calc(24px + env(safe-area-inset-bottom, 0px)); }
+  .modal-bg { padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
+}
+@media (max-width: 700px) and (pointer: coarse) {
+  /* Small round controls keep their look; an invisible halo makes them easy to hit. */
+  .check, .pill:not(.static), .tstart, .trun, .qa-rm, .ts-cell, .ts-toggle, .tagbtn { position: relative; }
+  .check::after, .pill:not(.static)::after, .tstart::after, .trun::after, .qa-rm::after, .ts-cell::after, .ts-toggle::after, .tagbtn::after { content: ""; position: absolute; inset: -8px; }
+  .pill:not(.static)::after { inset: -8px -4px; }
 }

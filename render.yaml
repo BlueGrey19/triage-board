@@ -1,0 +1,28 @@
+# Render Blueprint: a free web service for Triage Board in GitHub mode.
+# Values marked sync: false are asked for in the Render dashboard; no secrets live in this file.
+# See docs/github-setup.md ("Hosting on Render").
+services:
+  - type: web
+    name: triage-board
+    runtime: node
+    plan: free
+    buildCommand: npm ci --omit=dev
+    startCommand: node server.js
+    healthCheckPath: /
+    envVars:
+      - key: NODE_VERSION
+        value: 20
+      - key: BASE_URL            # https://<service-name>.onrender.com, no trailing slash
+        sync: false
+      - key: GITHUB_CLIENT_ID
+        sync: false
+      - key: GITHUB_CLIENT_SECRET
+        sync: false
+      - key: GITHUB_APP_SLUG     # the App's URL name, for the "Install the app" link
+        sync: false
+      - key: DATA_REPO           # name of each user's private data repo (default triage-data)
+        sync: false
+      - key: ALLOWED_USERS       # your GitHub username (comma-separate for several)
+        sync: false
+      - key: SESSION_SECRET
+        generateValue: true

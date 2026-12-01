@@ -86,15 +86,25 @@
   var layout = pref('tb-layout', 'cards');
 
   /* ---------- tiny API client ---------- */
+  // A sleeping free-tier host can hold the first request for ~50s. Treat a slow
+  // read as the server being unreachable, so the saved copy shows meanwhile.
+  var GET_TIMEOUT = 8000, SEND_TIMEOUT = 20000;
+  function fetchWithTimeout(url, opts, ms) {
+    if (typeof AbortController === 'undefined') return fetch(url, opts);
+    var ctl = new AbortController(), t = setTimeout(function () { ctl.abort(); }, ms);
+    opts.signal = ctl.signal;
+    return fetch(url, opts).then(function (r) { clearTimeout(t); return r; }, function (e) { clearTimeout(t); throw e; });
+  }
   function api(method, url, body) {
     var headers = { 'X-Triage': '1' };
     if (body) headers['Content-Type'] = 'application/json';
-    return fetch(url, {
+    var opts = {
       method: method,
       headers: headers,
       credentials: 'same-origin',
       body: body ? JSON.stringify(body) : undefined
-    }).then(function (r) {
+    };
+    return (method === 'GET' ? fetchWithTimeout(url, opts, GET_TIMEOUT) : fetch(url, opts)).then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (data) {
         if (!r.ok) {
           // Session expired or repo went missing: drop back to the gate screen.
@@ -434,12 +444,12 @@
   // saved and was dropped); rejects with .kind when it should be retried.
   function sendOp(op) {
     function fail(kind, msg) { var e = new Error(msg); e.kind = kind; return e; }
-    return fetch(op.u, {
+    return fetchWithTimeout(op.u, {
       method: op.m,
       headers: { 'X-Triage': '1', 'Content-Type': 'application/json' },
       credentials: 'same-origin',
       body: op.b ? JSON.stringify(op.b) : undefined
-    }).then(function (r) {
+    }, SEND_TIMEOUT).then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (data) {
         if (r.ok) return null;
         var msg = data.error || ('Request failed (' + r.status + ')');
@@ -555,6 +565,13 @@
   });
 
   function loadBoard() {
+    // Opened while the server was unreachable (or asleep): show the saved copy
+    // straight away instead of waiting for this request to time out too.
+    if (openedFromCopy && !boardLoaded) {
+      openedFromCopy = false;
+      var saved = readCache('board');
+      if (saved) { board = saved; applyPending('board'); boardLoaded = true; goOffline(); render(); }
+    }
     return api('GET', '/api/board').then(function (b) {
       writeCache('board', b);
       board = b;
@@ -3804,7 +3821,7 @@
     flush(); // send anything left over from last time (or from before signing in again)
   }
 
-  var bootT = null;
+  var bootT = null, openedFromCopy = false;
   function boot() {
     clearTimeout(bootT);
     api('GET', '/api/session').then(function (s) {
@@ -3819,7 +3836,7 @@
       // Saving waits until the session can be checked again.
       var last = null;
       try { last = JSON.parse(localStorage.getItem('tb-last-session') || 'null'); } catch (_) {}
-      if (e.offline && last && last.ready) { enterApp(last); return; }
+      if (e.offline && last && last.ready) { openedFromCopy = true; enterApp(last); return; }
       boardEl.innerHTML = '<p class="empty">' + (e.offline
         ? 'Can’t connect right now.<br>' + esc(e.message)
         : 'Could not start the board.<br>' + esc(e.message)) + '<br><br>Trying again…</p>';
@@ -3832,6 +3849,48 @@
   document.addEventListener('submit', function (e) {
     if (/\/auth\/logout$/.test(e.target.getAttribute('action') || '')) clearCaches();
   });
+
+  /* ---------- installable app: service worker + update bar ---------- */
+  function showUpdateBar(reg) {
+    if (document.getElementById('updateBar')) return;
+    var bar = document.createElement('div');
+    bar.id = 'updateBar'; bar.className = 'update-bar'; bar.setAttribute('role', 'status');
+    bar.innerHTML = '<span>New version available</span><button type="button">Reload</button>';
+    bar.querySelector('button').addEventListener('click', function () {
+      bar.querySelector('button').disabled = true;
+      if (reg.waiting) reg.waiting.postMessage('skipWaiting'); else location.reload();
+    });
+    document.body.appendChild(bar);
+  }
+  var swc = 'serviceWorker' in navigator ? navigator.serviceWorker : null;
+  if (swc) {
+    window.addEventListener('load', function () {
+      swc.register('/sw.js').then(function (reg) {
+        if (!reg) return;
+        // A worker is only an update when this page already has a controller.
+        function offer() { if (swc.controller && reg.waiting) showUpdateBar(reg); }
+        offer();
+        reg.addEventListener('updatefound', function () {
+          var w = reg.installing;
+          if (w) w.addEventListener('statechange', function () { if (w.state === 'installed') offer(); });
+        });
+        var lastCheck = Date.now();
+        document.addEventListener('visibilitychange', function () {
+          if (document.visibilityState !== 'visible' || Date.now() - lastCheck < 30 * 60 * 1000) return;
+          lastCheck = Date.now();
+          reg.update().catch(function () {});
+        });
+      }, function () {});
+      var reloading = false;
+      swc.addEventListener('controllerchange', function () {
+        // First install also fires this (clients.claim): only reload for an update.
+        if (reloading || !hadController) return;
+        reloading = true;
+        location.reload();
+      });
+    });
+  }
+  var hadController = !!(swc && swc.controller);
 
   /* ---------- go ---------- */
   boot();

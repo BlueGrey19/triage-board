@@ -107,7 +107,7 @@ npm run test:all     # both
   the API routes' commits against an in-memory fake of GitHub
   (`test/helpers/fake-github.js`).
 - `npm run test:e2e` (`test/e2e/`, Playwright) drives the real app in a browser: saving
-  and retrying, offline, undo, steps, archive, project stages, quick add and snippet
+  and retrying, offline, the installable app (service worker), undo, steps, archive, project stages, quick add and snippet
   links. Each spec starts its own server on a free port with a temporary data folder.
   It uses Microsoft Edge on Windows. Elsewhere, run `npx playwright install chromium`
   once and set `PW_CHANNEL=chromium`.
@@ -115,6 +115,23 @@ npm run test:all     # both
   they never touch `data/`, `.env` or the real GitHub.
 - A failing browser run leaves a report with a screenshot and trace:
   `npx playwright show-report`.
+
+## Installable app (service worker)
+
+- `public/sw.js` caches the app shell (HTML, JS, CSS, icons, vendored highlight.js) so
+  the app opens offline. It never touches `/api/` or `/auth/`; the board's data is
+  cached by `app.js` in localStorage.
+- `server.js` serves `/sw.js` with `__SW_VERSION__` replaced by a short hash of every
+  file in `public/`, computed once at startup. Any change to a public file therefore
+  gives a new worker and a new cache (`tb-shell-<version>`); old caches are deleted on
+  activate. The new worker waits until the user taps **Reload** in the update bar
+  (`app.js` posts `skipWaiting`), so a page is never swapped mid-edit.
+- `/sw.js` and the HTML are sent with `Cache-Control: no-cache` so deploys are noticed.
+- Adding a file the app needs offline? Add it to `SHELL_FILES` in `public/sw.js`
+  (a unit test checks they all exist).
+- Icons are drawn from Blip's pixels in `public/mascot.js`. `npm run icons`
+  (`scripts/make-icons.js`) regenerates the PNGs in `public/icons/`.
+- `render.yaml` is the Render Blueprint (see `docs/github-setup.md`).
 
 ## Adding a feature
 

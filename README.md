@@ -21,7 +21,7 @@ It runs in one of two modes:
 | Undo last change | yes | yes |
 | Full history | no | every change is a git commit |
 | Works offline | yes | yes, changes sync when you're back |
-| Multi-device / phone | no | yes, if you host it |
+| Multi-device / phone | no | yes, if you host it (installable, works offline) |
 | Multi-user | no | yes, each person gets their own repo |
 | Setup | `npm start` | create a GitHub App (about 5 minutes) |
 

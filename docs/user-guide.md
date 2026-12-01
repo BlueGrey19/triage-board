@@ -240,6 +240,19 @@ Small pixel-art characters keep you company. They are decoration only and never 
 - If the app is opened while GitHub can't be reached, it shows your last saved copy of
   the board, snippets and archive.
 
+## On your phone / offline
+
+Once the app is hosted (see [Hosting on Render](github-setup.md#hosting-on-render-use-it-on-your-phone)),
+install it: on Android use Chrome → **Install app**, on iPhone use Safari →
+**Share → Add to Home Screen**. It opens full-screen and keeps working without a
+connection: the board, snippets and archive show your last saved copy, and changes
+you make queue up and save when you're back online.
+
+If the host is asleep (free hosting sleeps when idle), the app shows your saved copy
+after a few seconds instead of waiting, then catches up when the server wakes. When
+a new version has been deployed, a **New version available** bar appears; tap
+**Reload** to update.
+
 ## Keyboard shortcuts
 
 | Key | Does |

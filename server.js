@@ -70,7 +70,33 @@ const sealer = MODE === 'github' ? createSealer(SESSION_SECRET) : null;
 const app = express();
 app.disable('x-powered-by');
 app.use(express.json({ limit: '2mb' }));
-app.use(express.static(path.join(__dirname, 'public')));
+
+// The service worker carries a version (a hash of everything in public/, taken
+// once at startup) so a deploy gives browsers a new worker and a fresh cache.
+const PUBLIC_DIR = path.join(__dirname, 'public');
+const SW_VERSION = (() => {
+  const hash = crypto.createHash('sha1');
+  (function walk(dir) {
+    fs.readdirSync(dir, { withFileTypes: true })
+      .sort((a, b) => (a.name < b.name ? -1 : 1))
+      .forEach(e => {
+        const f = path.join(dir, e.name);
+        if (e.isDirectory()) return walk(f);
+        hash.update(path.relative(PUBLIC_DIR, f).split(path.sep).join('/'));
+        hash.update(fs.readFileSync(f));
+      });
+  })(PUBLIC_DIR);
+  return hash.digest('hex').slice(0, 10);
+})();
+const SW_SOURCE = fs.readFileSync(path.join(PUBLIC_DIR, 'sw.js'), 'utf8').split('__SW_VERSION__').join(SW_VERSION);
+app.get('/sw.js', (req, res) => {
+  res.set({ 'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'no-cache' });
+  res.send(SW_SOURCE);
+});
+// index.html is revalidated every time so a deploy is noticed.
+app.use(express.static(PUBLIC_DIR, {
+  setHeaders: (res, file) => { if (/\.html$/.test(file)) res.set('Cache-Control', 'no-cache'); }
+}));
 
 // Wrap async handlers so rejections reach the error handler (Express 4).
 const h = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
