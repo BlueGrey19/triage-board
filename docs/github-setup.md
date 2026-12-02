@@ -10,7 +10,7 @@ Sign in with GitHub and keep your data in your own private repo. Back to the
 - [All settings](#all-settings)
 - [Hosting on Render (use it on your phone)](#hosting-on-render-use-it-on-your-phone)
 - [Hosting elsewhere](#hosting-elsewhere)
-- [Letting friends use it](#letting-friends-use-it)
+- [Inviting colleagues](#inviting-colleagues)
 - [Troubleshooting](#troubleshooting)
 
 ---
@@ -54,13 +54,13 @@ GitHub → **Settings → Developer settings → GitHub Apps → New GitHub App*
 |---|---|
 | GitHub App name | anything, e.g. `my-triage-board` |
 | Homepage URL | `http://localhost:4317` (or your hosted URL) |
-| Callback URL | `http://localhost:4317/auth/callback` |
+| Callback URL (GitHub now labels it **Redirect URI**) | `http://localhost:4317/auth/callback` |
 | Expire user authorization tokens | ✅ leave on |
 | Request user authorization (OAuth) during installation | optional |
 | Webhook → Active | ❌ **untick** (not needed) |
 | Repository permissions → **Contents** | **Read and write** |
 | *All other permissions* | No access |
-| Where can this GitHub App be installed? | *Only on this account* (or *Any account* if friends will use it) |
+| Where can this GitHub App be installed? | *Only on this account* (switch to *Any account* later to [invite colleagues](#inviting-colleagues)) |
 
 Click **Create GitHub App**, then on the app's page:
 
@@ -120,7 +120,13 @@ The repo includes a `render.yaml` Blueprint for Render's free web service. In Gi
 mode the server keeps nothing on disk, so the free tier is fine.
 
 1. Push this repo to your GitHub account. In the Render dashboard choose
-   **New → Blueprint**, pick the repo, and Render reads `render.yaml`.
+   **+ New → Blueprint**, let Render's GitHub app see this repo (only this one is
+   needed), pick branch `main`, and Render reads `render.yaml`. Every push to `main`
+   then redeploys automatically.
+   - **Region:** `render.yaml` doesn't set one, so Render uses its default (Oregon).
+     To choose, add `region: virginia` (next to GitHub's API, usually the fastest) or
+     another region under `plan:` *before* applying the Blueprint: the region can't
+     be changed once the service exists.
 2. Render asks for the variables below (`SESSION_SECRET` is generated for you). Set
    each in the dashboard under **Environment**:
    - `BASE_URL`: the service's public address, `https://<name>.onrender.com` (no
@@ -132,8 +138,9 @@ mode the server keeps nothing on disk, so the free tier is fine.
      `triage-data`; the owner is whoever signs in).
    - `ALLOWED_USERS`: your GitHub username. Leave it empty and anyone with a GitHub
      account could sign in, so set it.
-3. In your GitHub App settings, **add** `<BASE_URL>/auth/callback` as a Callback URL
-   (keep the localhost one for local development).
+3. In your GitHub App settings (**Edit** → *Identifying and authorizing users*),
+   click **Add redirect URI** and enter `<BASE_URL>/auth/callback` exactly, including
+   `/auth/callback`. Keep the localhost one for local development, then **Save changes**.
 4. Open the `https://<name>.onrender.com` address and sign in.
 
 **Free-tier sleep.** The free service sleeps after about 15 minutes without traffic,
@@ -157,20 +164,37 @@ keeps nothing on disk, so free tiers that wipe the filesystem on restart are fin
 2. Set the environment variables above on the host. Set `BASE_URL` to the
    `https://…` address. Cookies are automatically marked `Secure` on https.
 3. In your GitHub App settings, **add** `https://<your-host>/auth/callback` as a
-   second Callback URL (keep the localhost one for local dev).
+   second Redirect URI (keep the localhost one for local dev).
 4. If it's just for you, set `ALLOWED_USERS=<your-username>`.
 
-## Letting friends use it
+## Inviting colleagues
 
-Set the app to *Any account* and send them the install link
-(`https://github.com/apps/<your-app-name>`). Each friend creates their own private
-`triage-data` repo, installs the app on it and signs in. They only ever see their
-own data, and you never see theirs.
+Each person signs in with their own GitHub account and gets their own private
+`triage-data` repo. Nobody sees anyone else's board.
+
+1. **Let other accounts install the app.** GitHub App settings → **Advanced** →
+   **Make public**. This only lets other GitHub accounts install the app on their own
+   repo; it doesn't share your data or the app's secret.
+2. **Add their usernames.** Render → your service → **Environment** →
+   `ALLOWED_USERS`, comma-separated, for example `you,colleague1,colleague2`
+   (not case-sensitive). Saving restarts the service. Anyone not on the list sees
+   "This board is private" after signing in.
+3. **Send them the board's address and
+   [Getting started](getting-started.md).** It walks them through signing in,
+   creating their repo, installing the app on it and adding it to their phone.
+
+To remove someone, take them off `ALLOWED_USERS`. Their data stays in their repo.
+
+Keep `ALLOWED_USERS` set rather than empty: empty lets anyone with a GitHub account
+use your server, and the free plan is sized for a handful of people. Each person's
+GitHub requests count against their own rate limit, not yours.
 
 ## Troubleshooting
 
 - **GitHub says "The redirect_uri is not associated with this application"**: the
-  Callback URL in your GitHub App doesn't exactly match `BASE_URL/auth/callback`.
+  Redirect URI (Callback URL) in your GitHub App doesn't exactly match
+  `BASE_URL/auth/callback`. A common slip is adding the address without
+  `/auth/callback`.
 - **Stuck on "One-time setup" after creating the repo**: the app isn't installed on
   that repo. Open `github.com/apps/<your-app-name>` → Configure → add `triage-data`.
 - **Server exits with "SESSION_SECRET must be set"**: generate one (see

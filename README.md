@@ -2,6 +2,9 @@
 
 A **to-do triage board** with a built-in **code snippet library**, in light and dark mode.
 
+> **Invited to a colleague's board?** You don't need to install anything. Start with
+> [Getting started](docs/getting-started.md).
+
 - **Board:** items sit in four priority columns (**Critical / High / Medium / Low**),
   each tagged with its project and groups. Filter by project, group, status or search
   to see one client's pile at a glance, even when you're juggling several. Paste a list
@@ -11,6 +14,10 @@ A **to-do triage board** with a built-in **code snippet library**, in light and 
 - **Snippets:** your reusable code (Deluge, JS, SQL, and others) in a two-pane library
   with search, tags, syntax highlighting and one-click copy, linked to the items and
   projects they were used for, so you stop rewriting the same thing for every client.
+  Put placeholders like `{{org_id}}` in a snippet and fill them in when you copy.
+- **Phone and offline:** host it once and install it on your phone from the browser.
+  It opens and works without signal, and changes sync when you're back online.
+- **The crew:** small pixel-art mascots who react as you work (and can be switched off).
 
 It runs in one of two modes:
 
@@ -22,7 +29,7 @@ It runs in one of two modes:
 | Full history | no | every change is a git commit |
 | Works offline | yes | yes, changes sync when you're back |
 | Multi-device / phone | no | yes, if you host it (installable, works offline) |
-| Multi-user | no | yes, each person gets their own repo |
+| Multi-user | no | yes, each person gets their own private repo |
 | Setup | `npm start` | create a GitHub App (about 5 minutes) |
 
 ## Quick start (local mode)
@@ -42,8 +49,9 @@ pushing this repo never uploads your data.
 
 | Guide | What's in it |
 |---|---|
-| [User guide](docs/user-guide.md) | The board, quick add, checklists, time tracking, undo, project stages, archive, snippets, saving offline and keyboard shortcuts |
-| [GitHub setup](docs/github-setup.md) | Signing in with GitHub, your `triage-data` repo, all settings, hosting it for your phone, letting friends use it |
+| [Getting started](docs/getting-started.md) | For invited users: signing in, your private data repo, installing on your phone, who can see what |
+| [User guide](docs/user-guide.md) | The board, quick add, checklists, time tracking, undo, project stages, archive, snippets and placeholders, the crew, using it on your phone, saving offline and keyboard shortcuts |
+| [GitHub setup](docs/github-setup.md) | For whoever runs the board: the GitHub App, all settings, hosting on Render, inviting colleagues |
 | [Development](docs/development.md) | Project structure, how saving and sync work, running the tests, adding a feature |
 
 ## Troubleshooting

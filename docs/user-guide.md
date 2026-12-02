@@ -242,8 +242,8 @@ Small pixel-art characters keep you company. They are decoration only and never 
 
 ## On your phone / offline
 
-Once the app is hosted (see [Hosting on Render](github-setup.md#hosting-on-render-use-it-on-your-phone)),
-install it: on Android use Chrome → **Install app**, on iPhone use Safari →
+Once the app is hosted (see [Hosting on Render](github-setup.md#hosting-on-render-use-it-on-your-phone),
+or [Getting started](getting-started.md) if a colleague invited you), install it: on Android use Chrome → **Install app**, on iPhone use Safari →
 **Share → Add to Home Screen**. It opens full-screen and keeps working without a
 connection: the board, snippets and archive show your last saved copy, and changes
 you make queue up and save when you're back online.

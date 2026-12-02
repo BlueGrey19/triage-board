@@ -6,7 +6,6 @@ services:
     name: triage-board
     runtime: node
     plan: free
-    region: virginia           # next to GitHub's API; can't be changed after the service is created
     buildCommand: npm ci --omit=dev
     startCommand: node server.js
     healthCheckPath: /
