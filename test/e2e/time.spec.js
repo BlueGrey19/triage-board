@@ -324,32 +324,32 @@ test.describe('timesheet', () => {
     ok((await page.getAttribute('#tsHoot svg.sp', 'data-who')) === 'hoot' && (await page.getAttribute('#tsHoot svg.sp', 'data-mood')) === 'fainted', 'Hoot leads the Timesheet (his mood follows this week bars; see health.spec.js)');
 
     // 1. rounded up to 15 minutes per entry (sum of rounded entries)
-    // Build report: Mon 20+10 -> 30+15 = 45; Wed 60; Sun 95 -> 105; total 210 = 3h 30m
+    // Build report: Mon 20+10 -> 30+15 = 45; Wed 60; Sun 95 -> 105; total 210 = 3h 30m (Sat is hidden: no time on it)
     const build = await rowCells(rowOf('Build report'));
-    ok(build.slice(1).join('|') === '45m|–|1h|–|–|–|1h 45m|3h 30m', 'Build report row: ' + build.join('|'));
+    ok(build.slice(1).join('|') === '45m|–|1h|–|–|1h 45m|3h 30m', 'Build report row: ' + build.join('|'));
     const fix = await rowCells(rowOf('Fix login'));
-    ok(fix.slice(1).join('|') === '–|45m|–|15m|–|–|–|1h', 'Fix login row (1 minute counts as 15): ' + fix.join('|'));
+    ok(fix.slice(1).join('|') === '–|45m|–|15m|–|–|1h', 'Fix login row (1 minute counts as 15): ' + fix.join('|'));
     const misc = await rowCells(rowOf('Misc admin'));
-    ok(misc.slice(1).join('|') === '–|–|–|–|30m|–|–|30m', 'no-project item row: ' + misc.join('|'));
+    ok(misc.slice(1).join('|') === '–|–|–|–|30m|–|30m', 'no-project item row: ' + misc.join('|'));
     // archived item's entries count, and it is marked
     const old = rowOf('Old migration');
-    ok((await rowCells(old)).slice(1).join('|') === '–|45m|–|–|–|–|–|45m' && /Archived/.test(await txt(old)), 'archived item: ' + (await rowCells(old)).join('|'));
+    ok((await rowCells(old)).slice(1).join('|') === '–|45m|–|–|–|–|45m' && /Archived/.test(await txt(old)), 'archived item: ' + (await rowCells(old)).join('|'));
     // each project: heading row, its items, then its total row
     const alpha = await rowCells(page.locator('#tsBody tr.ts-ptot', { hasText: 'Alpha' }));
-    ok(alpha.slice(1).join('|') === '45m|45m|1h||||1h 45m|4h 15m', 'Alpha subtotal: ' + alpha.join('|'));
+    ok(alpha.slice(1).join('|') === '45m|45m|1h|||1h 45m|4h 15m', 'Alpha subtotal: ' + alpha.join('|'));
     ok((await rowCells(page.locator('#tsBody tr.ts-ptot', { hasText: 'Beta' }))).slice(-1)[0] === '1h', 'Beta subtotal');
     ok(await page.locator('#tsBody tr.ts-proj', { hasText: '(no project)' }).count() === 1, 'no-project group');
     const order = await page.$$eval('#tsBody tbody tr', trs => trs.map(t => t.className.split(' ')[0]).join(','));
     ok(/^ts-proj,(ts-item,)+ts-ptot(,ts-proj,(ts-item,)+ts-ptot)*$/.test(order), 'totals close each group: ' + order);
     // footer
     const foot = await rowCells(page.locator('#tsBody tfoot tr'));
-    ok(foot.slice(1).join('|') === '45m|1h 30m|1h|15m|30m||1h 45m|5h 45m', 'day totals and week total: ' + foot.join('|'));
+    ok(foot.slice(1).join('|') === '45m|1h 30m|1h|15m|30m|1h 45m|5h 45m', 'day totals and week total: ' + foot.join('|'));
     ok(await page.locator('#tsBody .ts-day.today').count() === 1 && (await txt(page.locator('#tsBody .ts-day.today'))) === 'Wed25', 'today is marked');
 
     // 2. exact times
     await page.click('#tsExact');
     ok((await page.getAttribute('#tsExact', 'aria-checked')) === 'true', 'toggle on');
-    ok((await rowCells(rowOf('Build report'))).slice(1).join('|') === '30m|–|1h|–|–|–|1h 35m|3h 5m', 'exact Build report: ' + (await rowCells(rowOf('Build report'))).join('|'));
+    ok((await rowCells(rowOf('Build report'))).slice(1).join('|') === '30m|–|1h|–|–|1h 35m|3h 5m', 'exact Build report: ' + (await rowCells(rowOf('Build report'))).join('|'));
     ok((await rowCells(page.locator('#tsBody tfoot tr'))).slice(-1)[0] === '5h 1m', 'exact week total: ' + (await rowCells(page.locator('#tsBody tfoot tr'))).slice(-1)[0]);
     await page.reload();
     await page.waitForSelector('#tsBody .ts-table');

@@ -291,20 +291,23 @@ test('In-house: items stay open; a new year archives last year’s time', async 
   assert.equal(A().items.filter(i => i.title === 'Admin (2026)').length, 1);
 });
 
-test('company log: set, replace, clear and bad input', async () => {
+test('co-ticks: set, replace, clear and bad input', async () => {
   let n = await setup();
-  assert.deepEqual((await api('PUT', '/api/company-log/2026-12-07', { mins: 330 })).body, { ok: true });
-  assert.deepEqual(since(n), ['board.json | Company log 2026-12-07: 5h 30m']);
-  assert.equal((await api('PUT', '/api/company-log/2026-12-08', { mins: 60 })).status, 200);
-  assert.equal((await api('PUT', '/api/company-log/2026-12-07', { mins: 360 })).status, 200);
-  assert.deepEqual(B().companyLog, { '2026-12-07': 360, '2026-12-08': 60 });
-  assert.equal((await api('PUT', '/api/company-log/2026-12-08', { mins: 0 })).status, 200);
-  assert.equal((await api('PUT', '/api/company-log/2026-12-07', {})).status, 200); // empty clears too
-  assert.deepEqual(B().companyLog, {});
+  assert.deepEqual((await api('PUT', '/api/co-ticks/2026-12-07', { project: 'Alpha', mins: 330 })).body, { ok: true });
+  assert.deepEqual(since(n), ['board.json | Company system 2026-12-07 Alpha: 5h 30m']);
+  assert.equal((await api('PUT', '/api/co-ticks/2026-12-07', { project: ' Beta ', mins: 60 })).status, 200);
+  assert.equal((await api('PUT', '/api/co-ticks/2026-12-07', { project: 'Alpha', mins: 360 })).status, 200);
+  assert.deepEqual(B().coTicks, { '2026-12-07': { Alpha: 360, Beta: 60 } });
+  assert.equal((await api('PUT', '/api/co-ticks/2026-12-07', { project: 'Beta', mins: 0 })).status, 200);
+  assert.equal((await api('PUT', '/api/co-ticks/2026-12-07', { project: 'Alpha' })).status, 200); // absent mins unticks too
+  assert.deepEqual(B().coTicks, {}, 'empty days are dropped');
+  assert.equal('companyLog' in B(), false);
   n = gh.log.length;
-  for (const [url, body] of [['/api/company-log/2026-13-01', { mins: 60 }], ['/api/company-log/soon', { mins: 60 }],
-    ['/api/company-log/2026-12-07', { mins: -5 }], ['/api/company-log/2026-12-07', { mins: 1441 }],
-    ['/api/company-log/2026-12-07', { mins: 1.5 }], ['/api/company-log/2026-12-07', { mins: '60' }]]) {
+  for (const [url, body] of [['/api/co-ticks/2026-13-01', { project: 'A', mins: 60 }], ['/api/co-ticks/soon', { project: 'A', mins: 60 }],
+    ['/api/co-ticks/2026-12-07', { mins: 60 }], ['/api/co-ticks/2026-12-07', { project: '  ', mins: 60 }],
+    ['/api/co-ticks/2026-12-07', { project: 'x'.repeat(201), mins: 60 }], ['/api/co-ticks/2026-12-07', { project: 5, mins: 60 }],
+    ['/api/co-ticks/2026-12-07', { project: 'A', mins: -5 }], ['/api/co-ticks/2026-12-07', { project: 'A', mins: 1441 }],
+    ['/api/co-ticks/2026-12-07', { project: 'A', mins: 1.5 }], ['/api/co-ticks/2026-12-07', { project: 'A', mins: '60' }]]) {
     assert.equal((await api('PUT', url, body)).status, 400, url + JSON.stringify(body));
   }
   assert.equal(gh.log.length, n, 'bad input: no commit');

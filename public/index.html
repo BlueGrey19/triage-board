@@ -230,12 +230,14 @@
       <div class="hero">
         <div class="hero-main">
           <p class="kicker">Time</p>
-          <div class="title-row">
-            <span class="crew-head" id="tsHoot"></span>
-            <h1>Timesheet</h1>
-            <button type="button" class="live" data-sync data-state="ok"><i aria-hidden="true"></i><span class="sync-txt">Saved locally</span></button>
+          <div class="ts-headrow">
+            <div class="title-row">
+              <span class="crew-head" id="tsHoot"></span>
+              <h1>Timesheet</h1>
+              <button type="button" class="live" data-sync data-state="ok"><i aria-hidden="true"></i><span class="sync-txt">Saved locally</span></button>
+            </div>
+            <div id="tsHealth" class="ts-health"></div>
           </div>
-          <div id="tsHealth" class="ts-health"></div>
         </div>
       </div>
       <div class="ts-tools">
@@ -254,7 +256,6 @@
         <button type="button" class="btn sm" id="tsCsv" title="Download this week as a CSV file"></button>
       </div>
       <div id="tsBody" class="ts-body"><p class="empty">Loading…</p></div>
-      <div id="tsCo" class="ts-co"></div>
     </section>
 
     <!-- ---------- Snippets ---------- -->

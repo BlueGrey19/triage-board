@@ -101,16 +101,16 @@
   var FULL_DOW = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   function dowFull(day) { return FULL_DOW[toDate(day).getDay()]; }
 
-  // boardMins / logMins: { 'YYYY-MM-DD': mins }. Target: 6h per workday (Mon-Fri) up to yesterday.
-  // Each bar is 0..10 halves; the numerator counts every day Mon..today, each capped at 6h.
+  // boardMins / logMins: { 'YYYY-MM-DD': mins }. Weekdays only. Target: 6h per workday up to yesterday.
+  // Each bar is 0..10 halves; the numerator counts every weekday Mon..today, each capped at 6h.
   function weekHealth(today, boardMins, logMins) {
-    var mon = weekStart(today), n = (toDate(today).getDay() + 6) % 7 + 1, target = 0, i, day;
+    var mon = weekStart(today), n = Math.min(5, (toDate(today).getDay() + 6) % 7 + 1), target = 0, i, day;
     var out = { target: 0, board: { num: 0, halves: 10 }, log: { num: 0, halves: 10 }, nudge: '' }, worst = null;
     for (i = 0; i < n; i++) {
       day = addDays(mon, i);
       var b = Math.min(boardMins[day] || 0, DAY_CAP), l = Math.min(logMins[day] || 0, DAY_CAP);
       out.board.num += b; out.log.num += l;
-      if (i < 5 && day < today) {
+      if (day < today) {
         target += DAY_CAP;
         var short = (DAY_CAP - b) + (DAY_CAP - l);
         if (short && (!worst || short > worst.short)) worst = { day: day, short: short, b: DAY_CAP - b, l: DAY_CAP - l };

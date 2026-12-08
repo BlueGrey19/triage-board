@@ -551,16 +551,19 @@ app.delete('/api/items/:id/time/:tid', h(async (req, res) => {
   res.json({ ok: true });
 }));
 
-// Hours logged in the company system for one day (Timesheet health bars). 0 or empty clears it.
-app.put('/api/company-log/:day', h(async (req, res) => {
+// A project's day total ticked as logged in the company system (Timesheet hearts). mins 0/empty unticks.
+app.put('/api/co-ticks/:day', h(async (req, res) => {
   const day = req.params.day;
-  const raw = req.body && req.body.mins;
-  const mins = raw == null || raw === '' ? 0 : raw;
-  if (!validDay(day) || !Number.isInteger(mins) || mins < 0 || mins > MAX_ENTRY_MINS) throw new HttpError(400, 'Enter a time up to 24 hours, and a valid date.');
+  const body = req.body || {};
+  const project = typeof body.project === 'string' ? body.project.trim() : '';
+  const mins = body.mins == null || body.mins === '' ? 0 : body.mins;
+  if (!validDay(day) || !project || project.length > 200 || !Number.isInteger(mins) || mins < 0 || mins > MAX_ENTRY_MINS) throw new HttpError(400, 'Give a valid date, a project, and a time up to 24 hours.');
   await req.store.mutateBoard(b => {
-    if (!b.companyLog || typeof b.companyLog !== 'object') b.companyLog = {};
-    if (mins) b.companyLog[day] = mins; else delete b.companyLog[day];
-  }, () => 'Company log ' + day + ': ' + (mins ? fmtMins(mins) : 'cleared'));
+    if (!b.coTicks || typeof b.coTicks !== 'object') b.coTicks = {};
+    const d = b.coTicks[day] || {};
+    if (mins) d[project] = mins; else delete d[project];
+    if (Object.keys(d).length) b.coTicks[day] = d; else delete b.coTicks[day];
+  }, () => 'Company system ' + day + ' ' + project + ': ' + (mins ? fmtMins(mins) : 'unticked'));
   res.json({ ok: true });
 }));
 

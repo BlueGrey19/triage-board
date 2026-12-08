@@ -1,5 +1,5 @@
-// Hoot's health on the Timesheet: droplets (board time) and hearts (hours logged in the company
-// system) for the current week, his mood, the nudge, and the company-system row.
+// Hoot's health on the Timesheet: droplets (board time) and hearts (project totals ticked as logged in
+// the company system) for the current week, his mood, the nudge, and the ticks on the project totals.
 const fs = require('fs');
 const path = require('path');
 const { test, checks } = require('./helpers');
@@ -9,88 +9,113 @@ const item = (id, title, project, extra) => Object.assign(
   { id, title, project, group: '', note: '', prio: 'medium', status: 'open', createdAt: '2026-12-01T00:00:00.000Z' }, extra || {});
 
 test.describe('health', () => {
-  // Board: Mon 6h, Tue 3h. Company system: Mon 2h only.
-  test.use({ seed: { projects: ['Alpha'], projectColors: {}, companyLog: { '2026-12-07': 120 }, items: [
+  // Board: Mon 6h, Tue 3h, and a Saturday last week. Company system: Mon ticked at 2h (stale: it is 6h now).
+  test.use({ seed: { projects: ['Alpha'], projectColors: {}, coTicks: { '2026-12-07': { Alpha: 120 } }, items: [
     item('i-hh-aaa1', 'Alpha task', 'Alpha', { time: [
       { id: 't-hh-0001', day: '2026-12-07', mins: 360, cat: 'Build' },
-      { id: 't-hh-0002', day: '2026-12-08', mins: 180, cat: 'Build' }
+      { id: 't-hh-0002', day: '2026-12-08', mins: 180, cat: 'Build' },
+      { id: 't-hh-0003', day: '2026-12-05', mins: 60, cat: 'Build' }
     ] })
   ] } });
 
-  test('bars, mood, nudge and the company row', async ({ browser, app }, testInfo) => {
+  test('bars, mood, nudge and the ticks on project totals', async ({ browser, app }, testInfo) => {
     const { ok, done } = checks(testInfo);
     const ctx = await browser.newContext({ viewport: { width: 1300, height: 900 }, colorScheme: 'light', timezoneId: 'UTC' });
     const page = await ctx.newPage();
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
     const disk = () => JSON.parse(fs.readFileSync(path.join(app.dataDir, 'board.json'), 'utf8'));
-    const saved = () => page.waitForFunction(() => document.querySelector('#boardView [data-sync]').dataset.state === 'ok', null, { timeout: 15000 });
-    await page.clock.install({ time: NOW });
-    await page.goto(app.baseURL);
-    await page.waitForSelector('#board .card');
-    await page.clock.pauseAt(new Date(NOW.getTime() + 60000));
-    await page.click('#navTimesheet');
-    await page.waitForSelector('#tsBody .ts-table');
+    const until = async (fn, what) => { for (let i = 0; i < 100; i++) { if (fn()) return true; await new Promise(r => setTimeout(r, 100)); } ok(false, 'timed out: ' + what); return false; };
+    const open = async () => {
+      await page.clock.install({ time: NOW });
+      await page.goto(app.baseURL);
+      await page.waitForSelector('#board .card');
+      await page.clock.pauseAt(new Date(NOW.getTime() + 60000));
+      await page.click('#navTimesheet');
+      await page.waitForSelector('#tsBody .ts-table');
+    };
+    await open();
 
     const label = kind => page.getAttribute('#tsHealth svg[aria-label^="' + kind + '"]', 'aria-label');
     const mood = () => page.getAttribute('#tsHoot svg.sp', 'data-mood');
     const nudge = async () => ((await page.locator('#tsHealth .ts-nudge').textContent()) || '').trim();
-    const nums = () => page.locator('#tsHealth .ts-bar-num').allTextContents();
-    const co = d => page.locator('#tsCo input[data-day="' + d + '"]');
-    const shortOf = async () => (await page.locator('#tsHealth .ts-bar-ico.shake').count());
+    const tick = d => page.locator('#tsBody tr.ts-ptot input[data-day="' + d + '"]');
+    const heartsAre = async (v, what) => ok(await label('Hearts') === 'Hearts ' + v + ' of 5', what + ': ' + await label('Hearts'));
 
     ok(await label('Droplets') === 'Droplets 3.5 of 5', 'droplets: ' + await label('Droplets'));
-    ok(await label('Hearts') === 'Hearts 0.5 of 5', 'hearts: ' + await label('Hearts'));
-    ok((await nums()).join('|') === '9h of 12h|2h of 12h', 'numbers: ' + (await nums()).join('|'));
+    ok(await page.$eval('#tsHealth .ts-bar-ico svg', el => getComputedStyle(el).stroke) === 'none', 'pixel bars have no outline (global svg stroke would blur them into blobs)');
+    await heartsAre('0.5', 'hearts from the stale Monday tick (2h stored)');
+    ok(await page.locator('#tsHealth .ts-bar-num').count() === 0 && !/\d+h of \d+h|Week starts/.test(await page.textContent('#tsHealth')), 'bars have no numbers');
     ok(await mood() === 'fainted', 'Hoot has fainted: ' + await mood());
     ok(await nudge() === 'Tuesday is 6h short in the company system and 3h short on the board.', 'nudge: ' + await nudge());
-    ok(await shortOf() === 1, 'the near-empty bar shakes');
+    ok((await page.locator('#tsHealth .ts-bar-ico.shake').count()) === 1, 'the near-empty bar shakes');
     ok((await page.locator('#tsHealth svg[shape-rendering="crispEdges"]').count()) === 2, 'two pixel bars');
-    ok((await co('2026-12-07').inputValue()) === '2h' && (await co('2026-12-08').inputValue()) === '', 'company row shows the stored hours');
-    ok((await co('2026-12-08').getAttribute('aria-label')) === 'Tuesday hours logged in company system', 'input is labelled');
+    ok(await page.evaluate(() => { const h = document.querySelector('.ts-headrow'); return h.querySelector('h1').getBoundingClientRect().right < h.querySelector('#tsHealth').getBoundingClientRect().left; }), 'wide: bars sit right of the title');
 
-    // the bars are always this week, whatever week the table shows
-    await page.click('#tsPrev');
-    ok(await label('Hearts') === 'Hearts 0.5 of 5' && (await co('2026-11-30').count()) === 1, 'bars stay on this week; the row follows the week shown');
-    await page.click('#tsThis');
+    // weekdays only unless the week has weekend time
+    ok((await page.locator('#tsBody thead .ts-day').allTextContents()).join('|') === 'Mon7|Tue8|Wed9|Thu10|Fri11', 'Mon-Fri columns: ' + (await page.locator('#tsBody thead .ts-day').allTextContents()).join('|'));
+    ok(await page.locator('#tsBody tr.ts-proj td').getAttribute('colspan') === '6', 'project row spans the 5 days and the total');
 
-    // typing hours: Tuesday 6h -> hearts rise, Hoot recovers
-    await co('2026-12-08').fill('6');
-    await co('2026-12-08').press('Enter');
-    await saved();
-    ok(disk().companyLog['2026-12-08'] === 360, 'saved on disk: ' + JSON.stringify(disk().companyLog));
-    ok((await co('2026-12-08').inputValue()) === '6h', 'shown formatted');
-    ok(await label('Hearts') === 'Hearts 3 of 5', 'hearts: ' + await label('Hearts'));
+    // a checkbox on every project total with time, labelled; none where there is no time
+    ok(await page.locator('#tsBody tr.ts-ptot input[type=checkbox]').count() === 2, 'two checkboxes (Mon, Tue)');
+    ok(await tick('2026-12-07').getAttribute('aria-label') === 'Alpha Monday logged in company system', 'Mon labelled: ' + await tick('2026-12-07').getAttribute('aria-label'));
+    ok(await tick('2026-12-08').getAttribute('aria-label') === 'Alpha Tuesday logged in company system', 'Tue labelled');
+    ok(await tick('2026-12-07').isChecked() && !(await tick('2026-12-08').isChecked()), 'Mon is ticked, Tue is not');
+    const staleLab = page.locator('#tsBody tr.ts-ptot label.ts-tick.stale');
+    ok(await staleLab.count() === 1 && await staleLab.getAttribute('title') === 'Logged 2h, now 6h — tick again to update', 'stale tick: ' + await staleLab.getAttribute('title'));
+    ok(await tick('2026-12-07').evaluate(el => getComputedStyle(el).appearance) === 'none', 'checkbox is custom-styled');
+
+    // clicking the stale tick re-ticks with the current total (it does not untick)
+    await tick('2026-12-07').click();
+    await until(() => disk().coTicks['2026-12-07'] && disk().coTicks['2026-12-07'].Alpha === 360, 'Mon re-ticked at 6h');
+    ok(await tick('2026-12-07').isChecked() && await page.locator('#tsBody label.ts-tick.stale').count() === 0, 'no longer stale');
+    await heartsAre('2.5', 'hearts after the re-tick');
     ok(await mood() === 'idle', 'Hoot has recovered: ' + await mood());
-    ok(await nudge() === 'Monday is 4h short in the company system.', 'nudge: ' + await nudge());
 
-    // Monday topped up with a form of duration the time inputs also take
-    await co('2026-12-07').fill('6h');
-    await co('2026-12-07').press('Tab');
-    await saved();
-    ok(disk().companyLog['2026-12-07'] === 360, 'Monday saved');
-    ok(await label('Hearts') === 'Hearts 5 of 5', 'hearts full: ' + await label('Hearts'));
-    ok(await mood() === 'idle', 'Hoot is fine: ' + await mood());
-    ok(await nudge() === 'Tuesday is 3h short on the board.', 'nudge: ' + await nudge());
+    // ticking Tuesday stores its total
+    await tick('2026-12-08').click();
+    await until(() => (disk().coTicks['2026-12-08'] || {}).Alpha === 180, 'Tue ticked at 3h');
+    await heartsAre('3.5', 'hearts with Tue');
+    ok(await nudge() === 'Tuesday is 3h short in the company system and 3h short on the board.', 'nudge: ' + await nudge());
 
-    // junk is refused, empty clears
-    await co('2026-12-09').fill('lots');
-    await co('2026-12-09').press('Enter');
-    ok((await co('2026-12-09').inputValue()) === '' && disk().companyLog['2026-12-09'] === undefined, 'junk is refused');
-    await co('2026-12-08').fill('');
-    await co('2026-12-08').press('Enter');
-    await saved();
-    ok(disk().companyLog['2026-12-08'] === undefined, 'cleared');
-
+    // more time on Tuesday: the tick goes stale until ticked again
+    const add = await page.evaluate(() => fetch('/api/items/i-hh-aaa1/time', { method: 'POST', headers: { 'X-Triage': '1', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: 't-hh-0004', day: '2026-12-08', mins: 25, cat: 'Build' }) }).then(r => r.status));
+    ok(add === 200, 'time added Tuesday');
     await page.reload();
-    await page.waitForSelector('#tsCo input');
-    ok(await label('Hearts') === 'Hearts 2.5 of 5', 'persists across a reload: ' + await label('Hearts'));
+    await page.waitForSelector('#tsBody .ts-table');
+    await heartsAre('3.5', 'hearts persist across a reload');
+    ok(await tick('2026-12-08').isChecked() && await tick('2026-12-08').locator('xpath=..').getAttribute('title') === 'Logged 3h, now 3h 30m — tick again to update', 'Tue is stale (25m rounds to 30m)');
+    await tick('2026-12-08').click();
+    await until(() => disk().coTicks['2026-12-08'].Alpha === 210, 'Tue re-ticked at 3h 30m');
+    ok(await page.locator('#tsBody label.ts-tick.stale').count() === 0, 'Tue no longer stale');
+
+    // unticking deletes; hearts sum every tick, including projects not in the table
+    await tick('2026-12-07').click();
+    await until(() => !disk().coTicks['2026-12-07'], 'Mon unticked');
+    await heartsAre('1', 'hearts after unticking Mon');
+    const ghost = await page.evaluate(() => fetch('/api/co-ticks/2026-12-07', { method: 'PUT', headers: { 'X-Triage': '1', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ project: 'Ghost', mins: 60 }) }).then(r => r.status));
+    ok(ghost === 200, 'tick for a project with no rows');
+    await page.reload();
+    await page.waitForSelector('#tsBody .ts-table');
+    await heartsAre('1.5', 'hearts count ticks that have no visible row');
+
+    // weekend columns appear for a week with weekend time; the bars stay on this week
+    await page.click('#tsPrev');
+    ok((await page.locator('#tsBody thead .ts-day').allTextContents()).join('|') === 'Mon30|Tue1|Wed2|Thu3|Fri4|Sat5', 'Saturday shown: ' + (await page.locator('#tsBody thead .ts-day').allTextContents()).join('|'));
+    await heartsAre('1.5', 'bars stay on this week');
+    await page.click('#tsThis');
 
     // crew off: no Hoot, the bars and nudge stay
     await page.evaluate(() => localStorage.setItem('triage.crew', 'off'));
     await page.reload();
     await page.waitForSelector('#tsHealth svg');
     ok(await page.locator('#tsHoot svg').count() === 0 && await page.locator('#tsHealth .ts-nudge').count() === 1, 'bars and nudge without the crew');
+
+    // phone: the bars wrap under the title
+    await page.setViewportSize({ width: 390, height: 800 });
+    ok(await page.evaluate(() => { const h = document.querySelector('.ts-headrow'); return h.querySelector('h1').getBoundingClientRect().bottom <= h.querySelector('#tsHealth').getBoundingClientRect().top; }), 'phone: bars under the title');
     ok(errors.length === 0, 'no page errors: ' + errors.join('; '));
     await ctx.close();
     done();

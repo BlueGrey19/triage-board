@@ -80,9 +80,13 @@ test('normalizeBoard: old boards (no timer, no time) load unchanged', () => {
   assert.equal('timer' in normalizeBoard(null), false);
 });
 
-test('normalizeBoard: companyLog keeps only valid days and minutes', () => {
-  assert.deepEqual(normalizeBoard({ items: [] }).companyLog, {});
-  assert.deepEqual(normalizeBoard({ items: [], companyLog: [1] }).companyLog, {});
-  const b = normalizeBoard({ items: [], companyLog: { '2026-12-07': 360, '2026-02-30': 60, 'x': 5, '2026-12-08': 0, '2026-12-09': 1441, '2026-12-10': 1.5, '2026-12-11': '60', '2026-12-12': 1440 } });
-  assert.deepEqual(b.companyLog, { '2026-12-07': 360, '2026-12-12': 1440 });
+test('normalizeBoard: coTicks keeps only valid days, projects and minutes; companyLog is dropped', () => {
+  assert.deepEqual(normalizeBoard({ items: [] }).coTicks, {});
+  assert.deepEqual(normalizeBoard({ items: [], coTicks: [1] }).coTicks, {});
+  assert.equal('companyLog' in normalizeBoard({ items: [], companyLog: { '2026-12-07': 60 } }), false);
+  const long = 'x'.repeat(201);
+  const b = normalizeBoard({ items: [], coTicks: {
+    '2026-12-07': { Alpha: 360, ' Beta ': 15, '': 30, '  ': 30, [long]: 30, Zero: 0, Big: 1441, Frac: 1.5, Str: '60', Max: 1440 },
+    '2026-02-30': { Alpha: 60 }, x: { Alpha: 60 }, '2026-12-08': { Zero: 0 }, '2026-12-09': [5], '2026-12-10': 7 } });
+  assert.deepEqual(b.coTicks, { '2026-12-07': { Alpha: 360, Beta: 15, Max: 1440 } });
 });

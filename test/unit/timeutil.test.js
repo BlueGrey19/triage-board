@@ -110,13 +110,15 @@ test('weekHealth: the nudge names the day with the biggest shortfall, and only t
   assert.equal(H(D(2), { [D(0)]: 360, [D(1)]: 360 }, { [D(0)]: 360, [D(1)]: 400 }).nudge, '');
 });
 
-test('weekHealth: weekends add to the numerator but are not targets or nudged', () => {
+test('weekHealth: weekend time is ignored: not counted, not a target, not nudged', () => {
   const full = { [D(0)]: 360, [D(1)]: 360, [D(2)]: 360, [D(3)]: 360, [D(4)]: 360 };
-  const h = H(D(6), Object.assign({ [D(5)]: 500 }, full), full);
+  const h = H(D(6), Object.assign({ [D(5)]: 500, [D(6)]: 500 }, full), Object.assign({ [D(5)]: 500 }, full));
   assert.equal(h.target, 5 * 360);
-  assert.equal(h.board.halves, 10);
+  assert.equal(h.board.num, 5 * 360);
+  assert.equal(h.log.num, 5 * 360);
   assert.equal(h.nudge, '');
-  const miss = H(D(5), { [D(5)]: 360 }, {}); // Saturday only
-  assert.equal(miss.target, 5 * 360);
+  const miss = H(D(5), { [D(5)]: 360 }, { [D(5)]: 360 }); // Saturday only
+  assert.equal(miss.board.num, 0);
+  assert.equal(miss.board.halves, 0);
   assert.equal(miss.nudge, 'Monday is 6h short in the company system and 6h short on the board.');
 });

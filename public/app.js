@@ -279,9 +279,11 @@
           if (!tdi.time.length) delete tdi.time;
         }
         break;
-      case 'co.set': // hours logged in the company system for one day (op.k)
-        board.companyLog = Object.assign({}, board.companyLog);
-        if (b.mins) board.companyLog[op.k] = b.mins; else delete board.companyLog[op.k];
+      case 'co.tick': // a project's total for one day (op.k) ticked as logged in the company system
+        board.coTicks = Object.assign({}, board.coTicks);
+        var cod = Object.assign({}, board.coTicks[op.k]);
+        if (b.mins) cod[b.project] = b.mins; else delete cod[b.project];
+        if (Object.keys(cod).length) board.coTicks[op.k] = cod; else delete board.coTicks[op.k];
         break;
       case 'proj.add':
         if (!board.projects.some(function (p) { return p.toLowerCase() === b.name.toLowerCase(); })) {
@@ -3730,14 +3732,20 @@
     var groups = [];
     rows.forEach(function (r) {
       var g = groups[groups.length - 1];
-      if (!g || g.project !== r.project) { g = { project: r.project, rows: [], cells: [0, 0, 0, 0, 0, 0, 0], total: 0 }; groups.push(g); }
+      // g.r: the day totals rounded to 15 minutes whatever the Exact toggle says (what a company-system tick stores)
+      if (!g || g.project !== r.project) { g = { project: r.project, rows: [], cells: [0, 0, 0, 0, 0, 0, 0], r: [0, 0, 0, 0, 0, 0, 0], total: 0 }; groups.push(g); }
       g.rows.push(r);
       r.cells.forEach(function (v, k) { g.cells[k] += v; });
+      r.ents.forEach(function (es, k) { es.forEach(function (e) { g.r[k] += TU.roundUp15(e.mins); }); });
       g.total += r.total;
     });
     var dayTotals = [0, 0, 0, 0, 0, 0, 0], week = 0;
     groups.forEach(function (g) { g.cells.forEach(function (v, k) { dayTotals[k] += v; }); week += g.total; });
-    return { days: days, rows: rows, groups: groups, entries: entries, dayTotals: dayTotals, week: week };
+    // Mon-Fri, plus any weekend day that has time (index into days)
+    var cols = [0, 1, 2, 3, 4];
+    if (dayTotals[5]) cols.push(5);
+    if (dayTotals[6]) cols.push(6);
+    return { days: days, cols: cols, rows: rows, groups: groups, entries: entries, dayTotals: dayTotals, week: week };
   }
 
   /* ---------- Hoot's health: this week's bars (Mon..today), whatever week is shown ---------- */
@@ -3779,36 +3787,31 @@
     function bar(kind, label, b) {
       var flash = archLoaded && tsDropped(kind, b.halves); // not before the archive's time is in, or it would flash on every visit
       return '<div class="ts-bar"><span class="ts-bar-lab">' + label + '</span><span class="ts-bar-ico' + (flash ? ' flash' : '') + (b.halves <= 2 ? ' shake' : '') + '">' + barSVG(kind, b.halves) +
-        '</span><span class="ts-bar-num">' + (hl.target ? TU.fmtMins(b.num) + ' of ' + TU.fmtMins(hl.target) : 'Week starts today') + '</span></div>';
+        '</span></div>';
     }
     return '<div class="ts-hbars">' + bar('drop', 'Board time', hl.board) + bar('heart', 'Company log', hl.log) + '</div>' +
       (hl.nudge ? '<p class="ts-nudge">' + esc(hl.nudge) + '</p>' : '');
   }
 
-  // The "Logged in company system" row: one input per day of the week shown. Updated in place
-  // (never rebuilt while typing) so Tab and Enter keep their focus when a save re-renders.
-  var tsCoEl = document.getElementById('tsCo');
-  function coText(day) { var m = (board.companyLog || {})[day]; return m ? TU.fmtMins(m) : ''; }
-  function renderTsCo() {
-    if (tsCoEl.dataset.week !== tsWeek) {
-      tsCoEl.dataset.week = tsWeek;
-      var h = '<h2 class="ts-co-h">Logged in company system</h2><div class="ts-co-row">';
-      for (var i = 0; i < 7; i++) {
-        var day = TU.addDays(tsWeek, i);
-        h += '<label class="ts-co-day"><span class="ts-dow">' + TU.dowShort(day) + ' ' + (+day.slice(8)) + '</span><input class="te-in ts-co-in" data-day="' + day +
-          '" autocomplete="off" placeholder="–" aria-label="' + TU.dowFull(day) + ' hours logged in company system"></label>';
-      }
-      tsCoEl.innerHTML = h + '</div>';
-    }
-    tsCoEl.querySelectorAll('.ts-co-in').forEach(function (inp) { if (inp !== document.activeElement) inp.value = coText(inp.dataset.day); });
+  // Company-system ticks: { day: { project: mins } }. Hearts count every tick, shown or not.
+  function coMins() {
+    var m = {};
+    Object.keys(board.coTicks || {}).forEach(function (day) {
+      Object.keys(board.coTicks[day]).forEach(function (p) { m[day] = (m[day] || 0) + board.coTicks[day][p]; });
+    });
+    return m;
   }
-  tsCoEl.addEventListener('change', function (e) {
-    var inp = e.target, day = inp.dataset.day, t = inp.value.trim();
-    var mins = t === '' || t === '0' ? 0 : TU.parseDuration(/^\d+(?:[.,]\d+)?$/.test(t) ? t + 'h' : t); // a bare number is hours here
-    if (mins == null) { inp.value = coText(day); toast('Enter hours like 6, 5.5h or 5h30.'); return; }
-    inp.value = mins ? TU.fmtMins(mins) : '';
-    if (mins === ((board.companyLog || {})[day] || 0)) return;
-    change({ t: 'co.set', m: 'PUT', u: '/api/company-log/' + day, b: { mins: mins }, k: day, label: 'Company log' });
+  function coTick(day, project, mins) {
+    change({ t: 'co.tick', m: 'PUT', u: '/api/co-ticks/' + day, b: { project: project, mins: mins }, k: day, label: 'Company system tick' });
+  }
+  // Ticking stores the day's rounded total; a stale tick (the total moved since) re-ticks with the new one.
+  tsBodyEl.addEventListener('change', function (e) {
+    var inp = e.target.closest('.ts-tick-in'); if (!inp) return;
+    var day = inp.dataset.day, project = inp.dataset.project, cur = 0;
+    var d = tsData(), di = d.days.indexOf(day);
+    d.groups.forEach(function (g) { if (g.project === project) cur = g.r[di]; });
+    var stored = ((board.coTicks || {})[day] || {})[project] || 0;
+    coTick(day, project, cur && (inp.checked || (stored && stored !== cur)) ? cur : 0);
   });
 
   function tsCell(v) { return v ? TU.fmtMins(v) : '<span class="ts-nil" aria-label="nothing">–</span>'; }
@@ -3827,10 +3830,9 @@
     tsCopyBtn.disabled = tsCsvBtn.disabled = !d.entries.length;
     // Hoot looks after the Timesheet
     var longRun = !!board.timer && timerMins(board.timer, Date.now()) > LONG_TIMER_MINS;
-    var hl = TU.weekHealth(today, tsBoardMins(), board.companyLog || {});
+    var hl = TU.weekHealth(today, tsBoardMins(), coMins());
     document.getElementById('tsHealth').innerHTML = tsHealthHTML(hl);
     document.getElementById('tsHoot').innerHTML = Crew.slotHTML('hoot', 'hoot', Crew.timesheetMood(hl, longRun), 38);
-    renderTsCo();
 
     if (!d.entries.length) {
       tsBodyEl.innerHTML = Crew.bubble('hoot', 'sleep', 52, 'Nothing logged this week.<br>Start a timer on a card, or add time from an item’s popup.');
@@ -3839,28 +3841,36 @@
     var h = '<p class="ts-note">' + (tsExact ? 'Exact times, as logged.' : 'Each entry is rounded up to the next 15 minutes.') +
       ' Click a time to see its entries.</p>';
     h += '<div class="ts-scroll" tabindex="0" role="region" aria-label="Timesheet, ' + esc(document.getElementById('tsRange').textContent) + '"><table class="ts-table"><thead><tr><th scope="col" class="ts-name">Item</th>';
-    d.days.forEach(function (day) {
+    d.cols.forEach(function (di) {
+      var day = d.days[di];
       h += '<th scope="col" class="ts-day' + (day === today ? ' today' : '') + '"><span class="ts-dow">' + TU.dowShort(day) + '</span><span class="ts-dnum">' + (+day.slice(8)) + '</span></th>';
     });
     h += '<th scope="col" class="ts-tot">Total</th></tr></thead><tbody>';
     d.groups.forEach(function (g) {
       var k = projColor(g.project);
       var pc = k ? ' style="--pc:' + pcVar(k) + '"' : '';
-      h += '<tr class="ts-proj"><th scope="row" class="ts-name"><span class="ts-pname"' + pc + '>' + esc(g.project) + '</span></th><td colspan="8"></td></tr>';
+      h += '<tr class="ts-proj"><th scope="row" class="ts-name"><span class="ts-pname"' + pc + '>' + esc(g.project) + '</span></th><td colspan="' + (d.cols.length + 1) + '"></td></tr>';
       g.rows.forEach(function (r) {
         h += '<tr class="ts-item' + (r.archived ? ' arch' : '') + '"><th scope="row" class="ts-name"><button type="button" class="ts-open" data-id="' + esc(r.it.id) + '" data-arch="' + (r.archived ? '1' : '') + '" title="Open this item">' + esc(r.it.title) + '</button>' +
           (r.archived ? '<span class="uf-tag" title="This item is in the Archive">Archived</span>' : '') + '</th>';
-        r.cells.forEach(function (v, di) {
+        d.cols.forEach(function (di) {
+          var v = r.cells[di];
           h += '<td>' + (v ? '<button type="button" class="ts-cell" data-id="' + esc(r.it.id) + '" data-di="' + di + '" aria-haspopup="true" aria-expanded="false" title="Show the entries">' + TU.fmtMins(v) + '</button>' : tsCell(0)) + '</td>';
         });
         h += '<td class="ts-tot">' + TU.fmtMins(r.total) + '</td></tr>';
       });
       h += '<tr class="ts-ptot"><th scope="row" class="ts-name"><span class="ts-pname"' + pc + '>' + esc(g.project) + ' total</span></th>';
-      g.cells.forEach(function (v) { h += '<td>' + (v ? TU.fmtMins(v) : '') + '</td>'; });
+      d.cols.forEach(function (di) {
+        var v = g.cells[di], day = d.days[di], cur = g.r[di], t = ((board.coTicks || {})[day] || {})[g.project] || 0;
+        var stale = t && t !== cur; // a tick whose day now shows another total (even 0) stays, flagged
+        h += '<td>' + (cur || t ? '<label class="ts-tick' + (stale ? ' stale' : '') + '"' + (stale ? ' title="Logged ' + TU.fmtMins(t) + ', now ' + (cur ? TU.fmtMins(cur) : '0m') + ' — tick again to update"' : '') +
+          '><input type="checkbox" class="ts-tick-in" data-day="' + day + '" data-project="' + esc(g.project) + '"' + (t ? ' checked' : '') +
+          ' aria-label="' + esc(g.project) + ' ' + TU.dowFull(day) + ' logged in company system"></label>' : '') + (v ? TU.fmtMins(v) : '') + '</td>';
+      });
       h += '<td class="ts-tot">' + TU.fmtMins(g.total) + '</td></tr>';
     });
     h += '</tbody><tfoot><tr><th scope="row" class="ts-name">Total</th>';
-    d.dayTotals.forEach(function (v) { h += '<td>' + (v ? TU.fmtMins(v) : '') + '</td>'; });
+    d.cols.forEach(function (di) { var v = d.dayTotals[di]; h += '<td>' + (v ? TU.fmtMins(v) : '') + '</td>'; });
     h += '<td class="ts-tot">' + TU.fmtMins(d.week) + '</td></tr></tfoot></table></div>';
     tsBodyEl.innerHTML = h;
   }
