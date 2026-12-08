@@ -3591,9 +3591,8 @@
     h += '<th scope="col" class="ts-tot">Total</th></tr></thead><tbody>';
     d.groups.forEach(function (g) {
       var k = projColor(g.project);
-      h += '<tr class="ts-proj"><th scope="row" class="ts-name"><span class="ts-pname"' + (k ? ' style="--pc:' + pcVar(k) + '"' : '') + '>' + esc(g.project) + '</span></th>';
-      g.cells.forEach(function (v) { h += '<td>' + (v ? TU.fmtMins(v) : '') + '</td>'; });
-      h += '<td class="ts-tot">' + TU.fmtMins(g.total) + '</td></tr>';
+      var pc = k ? ' style="--pc:' + pcVar(k) + '"' : '';
+      h += '<tr class="ts-proj"><th scope="row" class="ts-name"><span class="ts-pname"' + pc + '>' + esc(g.project) + '</span></th><td colspan="8"></td></tr>';
       g.rows.forEach(function (r) {
         h += '<tr class="ts-item' + (r.archived ? ' arch' : '') + '"><th scope="row" class="ts-name"><button type="button" class="ts-open" data-id="' + esc(r.it.id) + '" data-arch="' + (r.archived ? '1' : '') + '" title="Open this item">' + esc(r.it.title) + '</button>' +
           (r.archived ? '<span class="uf-tag" title="This item is in the Archive">Archived</span>' : '') + '</th>';
@@ -3602,6 +3601,9 @@
         });
         h += '<td class="ts-tot">' + TU.fmtMins(r.total) + '</td></tr>';
       });
+      h += '<tr class="ts-ptot"><th scope="row" class="ts-name"><span class="ts-pname"' + pc + '>' + esc(g.project) + ' total</span></th>';
+      g.cells.forEach(function (v) { h += '<td>' + (v ? TU.fmtMins(v) : '') + '</td>'; });
+      h += '<td class="ts-tot">' + TU.fmtMins(g.total) + '</td></tr>';
     });
     h += '</tbody><tfoot><tr><th scope="row" class="ts-name">Total</th>';
     d.dayTotals.forEach(function (v) { h += '<td>' + (v ? TU.fmtMins(v) : '') + '</td>'; });

@@ -334,11 +334,13 @@ test.describe('timesheet', () => {
     // archived item's entries count, and it is marked
     const old = rowOf('Old migration');
     ok((await rowCells(old)).slice(1).join('|') === '–|45m|–|–|–|–|–|45m' && /Archived/.test(await txt(old)), 'archived item: ' + (await rowCells(old)).join('|'));
-    // project rows carry the subtotal
-    const alpha = await rowCells(page.locator('#tsBody tr.ts-proj', { hasText: 'Alpha' }));
+    // each project: heading row, its items, then its total row
+    const alpha = await rowCells(page.locator('#tsBody tr.ts-ptot', { hasText: 'Alpha' }));
     ok(alpha.slice(1).join('|') === '45m|45m|1h||||1h 45m|4h 15m', 'Alpha subtotal: ' + alpha.join('|'));
-    ok((await rowCells(page.locator('#tsBody tr.ts-proj', { hasText: 'Beta' }))).slice(-1)[0] === '1h', 'Beta subtotal');
+    ok((await rowCells(page.locator('#tsBody tr.ts-ptot', { hasText: 'Beta' }))).slice(-1)[0] === '1h', 'Beta subtotal');
     ok(await page.locator('#tsBody tr.ts-proj', { hasText: '(no project)' }).count() === 1, 'no-project group');
+    const order = await page.$$eval('#tsBody tbody tr', trs => trs.map(t => t.className.split(' ')[0]).join(','));
+    ok(/^ts-proj,(ts-item,)+ts-ptot(,ts-proj,(ts-item,)+ts-ptot)*$/.test(order), 'totals close each group: ' + order);
     // footer
     const foot = await rowCells(page.locator('#tsBody tfoot tr'));
     ok(foot.slice(1).join('|') === '45m|1h 30m|1h|15m|30m||1h 45m|5h 45m', 'day totals and week total: ' + foot.join('|'));

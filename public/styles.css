@@ -1311,6 +1311,7 @@ svg.solid { fill: currentColor; stroke: none; }
 .ts-tot { font-weight: 700; border-left: 1px solid var(--line); }
 .ts-proj th, .ts-proj td { background: var(--panel-2); font-weight: 700; }
 .ts-proj .ts-name { background: var(--panel-2); }
+.ts-ptot th, .ts-ptot td { font-weight: 700; border-bottom-color: var(--line-2); }
 .ts-pname { color: var(--pc, var(--purple)); }
 .ts-item .ts-name { padding-left: 22px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
 .ts-open {
