@@ -1428,3 +1428,9 @@ svg.solid { fill: currentColor; stroke: none; }
   .check::after, .pill:not(.static)::after, .tstart::after, .trun::after, .qa-rm::after, .ts-cell::after, .ts-toggle::after, .tagbtn::after { content: ""; position: absolute; inset: -8px; }
   .pill:not(.static)::after { inset: -8px -4px; }
 }
+
+/* shared projects */
+.sbadge { margin-left: 6px; padding: 0 6px; border-radius: 999px; font-size: 10.5px; font-weight: 600; letter-spacing: .02em; color: var(--text-3); background: var(--panel-3); vertical-align: 1px; white-space: nowrap; }
+.chip.proj .sbadge { margin-left: 5px; padding: 0 5px; background: color-mix(in srgb, var(--pc, var(--purple)) 16%, transparent); color: inherit; }
+.plist .sbadge.pfixed { margin-left: 0; padding: 0 6px; }
+.shared-lost { margin: 0 0 12px; padding: 8px 12px; border-radius: 8px; font-size: 13px; font-weight: 600; color: var(--crit); background: color-mix(in srgb, var(--crit) 12%, transparent); }

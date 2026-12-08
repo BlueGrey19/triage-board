@@ -5,9 +5,11 @@
  * test server on localhost) goes to the real fetch. Never touches the network.
  *
  *   const gh = createFakeGithub();   gh.install();   ...   gh.uninstall();
- *   gh.files    { 'board.json': '<text>', ... }
- *   gh.log      one 'path | commit message' entry per commit, in order
+ *   gh.files    { 'board.json': '<text>', ... } of the default repo me/data
+ *   gh.log      one 'path | commit message' entry per commit to me/data, in order
  *   gh.store()  a real lib/store-github.js store talking to this fake
+ *   gh.store(seed, { owner, repo, shared, by })   same, for another repo
+ *   gh.repo('owner/repo')   { files, log } of any repo (made on first use)
  */
 
 const crypto = require('crypto');
@@ -24,8 +26,9 @@ function socketDrop() {
 }
 
 function createFakeGithub() {
-  const files = {};
-  const log = [];
+  const repos = { 'me/data': { files: {}, log: [] } };
+  const repo = key => repos[key] || (repos[key] = { files: {}, log: [] });
+  const { files, log } = repos['me/data'];
   let realFetch = null;
   let failWrite = null;     // { path, status }: reject the next write to path
   let dropReply = null;     // path (or true for any): next write lands, but its reply is lost
@@ -38,6 +41,8 @@ function createFakeGithub() {
     const method = opt.method || 'GET';
 
     if (u.pathname === '/graphql') {
+      const v = JSON.parse(opt.body).variables;
+      const files = repo(v.owner + '/' + v.name).files;
       const entries = Object.keys(files)
         .filter(p => /^snippets\/[^/]+$/.test(p))
         .map(p => ({ name: p.slice('snippets/'.length), type: 'blob', object: { text: files[p] } }));
@@ -45,6 +50,8 @@ function createFakeGithub() {
     }
 
     const p = decodeURIComponent(u.pathname.split('/contents/')[1] || '');
+    const rm = /^\/repos\/([^/]+)\/([^/]+)\//.exec(u.pathname);
+    const { files, log } = repo(rm ? decodeURIComponent(rm[1]) + '/' + decodeURIComponent(rm[2]) : 'me/data');
     const cur = files[p];
     if (method === 'GET') {
       if (cur === undefined) return json({ message: 'Not Found' }, 404);
@@ -87,8 +94,9 @@ function createFakeGithub() {
     // The next n requests fail like a dropped connection.
     failNextRequests(n) { networkErrors = n; },
     // A real store-github.js store against this fake.
-    store(seed = { projects: [], items: [] }) {
-      return createGithubStore({ token: 't', owner: 'me', repo: 'data', seed });
+    repo,
+    store(seed = { projects: [], items: [] }, o = {}) {
+      return createGithubStore({ token: 't', owner: o.owner || 'me', repo: o.repo || 'data', seed, shared: o.shared, by: o.by });
     }
   };
 }

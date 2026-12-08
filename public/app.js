@@ -118,6 +118,7 @@
           // Session expired or repo went missing: drop back to the gate screen.
           if (data.code === 'auth' || data.code === 'setup') setTimeout(boot, 0);
           var e = new Error(data.error || ('Request failed (' + r.status + ')'));
+          e.code = data.code; // 'shared' = no access to a shared project (not a sign-in problem)
           // GitHub (or a proxy in front of us) unreachable: worth showing the saved copy.
           e.offline = r.status === 502 || r.status === 503 || r.status === 504;
           throw e;
@@ -579,19 +580,103 @@
     e.preventDefault(); e.returnValue = ''; // changes are kept either way; this is a heads-up
   });
 
+  /* ---------- shared projects (read path) ----------
+   * ownBoard is the raw board from the server; shared[repo] = { board, archive, lost }
+   * holds each shared repo's data. `board` is rebuilt from them by mergeShared. */
+  var ownBoard = null, ownArchive = null, shared = {};
+  function sharedOf(name) {
+    var l = board.shared || [];
+    for (var i = 0; i < l.length; i++) if (l[i].name === name) return l[i];
+    return null;
+  }
+  function sharedTip(s) { var o = s.repo.split('/')[0]; return o.toLowerCase() === who ? 'Shared' : 'Shared with @' + o; }
+  function sharedBadge(name) {
+    var s = sharedOf(name); if (!s) return '';
+    return '<span class="sbadge" title="' + esc(sharedTip(s)) + '">Shared</span>';
+  }
+  // Shared items carry _src; their time is only ever MY time (sharedTime), never what the shared file holds.
+  function sharedItems(repo, items) {
+    var st = (ownBoard && ownBoard.sharedTime) || {};
+    return (items || []).map(function (it) { var c = clone(it); c._src = repo; c.time = clone(st[c.id] || []); return c; });
+  }
+  function mergeShared() {
+    board = clone(ownBoard);
+    board.projectColors = board.projectColors || {}; board.projectStages = board.projectStages || {};
+    (ownBoard.shared || []).forEach(function (s) {
+      var d = shared[s.repo], sb = d && d.board; if (!sb) return;
+      var keep = (sb.projects || []).filter(function (p) { return board.projects.indexOf(p) < 0; });
+      keep.forEach(function (p) {
+        board.projects.push(p);
+        if (sb.projectColors && sb.projectColors[p]) board.projectColors[p] = sb.projectColors[p];
+        if (sb.projectStages && sb.projectStages[p]) board.projectStages[p] = sb.projectStages[p];
+      });
+      board.items = board.items.concat(sharedItems(s.repo, sb.items).filter(function (it) { return keep.indexOf(it.project) >= 0; }));
+    });
+    applyPending('board');
+  }
+  function setOwnBoard(b) {
+    ownBoard = b;
+    fillSharedFromCache('board');
+    mergeShared();
+  }
+  function fillSharedFromCache(what) {
+    ((ownBoard && ownBoard.shared) || []).forEach(function (s) {
+      var d = shared[s.repo] || (shared[s.repo] = {});
+      if (!d[what]) d[what] = readCache((what === 'board' ? 'shared:' : 'shared-arch:') + s.repo) || undefined;
+    });
+  }
+  // Fetch every shared repo's board or archive in parallel; call done() if anything changed.
+  function pullShared(what, done) {
+    var list = (ownBoard && ownBoard.shared) || [];
+    return Promise.all(list.map(function (s) {
+      var d = shared[s.repo] || (shared[s.repo] = {});
+      return api('GET', '/api/s/' + s.repo + '/' + what).then(function (b) {
+        var changed = d.lost || JSON.stringify(b) !== JSON.stringify(d[what]);
+        d[what] = b; d.lost = false;
+        writeCache((what === 'board' ? 'shared:' : 'shared-arch:') + s.repo, b);
+        return changed;
+      }, function (e) {
+        // Lost access: keep the saved copy and say so. Anything else (offline...) keeps it quietly.
+        if (e.code === 'shared' && !d.lost) { d.lost = true; return true; }
+        return false;
+      });
+    })).then(function (ch) { if (ch.some(Boolean)) done(); });
+  }
+  function onSharedBoard() {
+    if (!ownBoard) return; // signed out while the fetch was in flight
+    mergeShared(); render();
+    if (projBg.classList.contains('open')) renderProjList();
+  }
+  function onSharedArchive() {
+    if (!ownArchive) return;
+    mergeArchive(); renderArchive();
+    if (page === 'timesheet') renderTimesheet();
+  }
+  function lostBanner() {
+    var s = sharedOf(filters.project), d = s && shared[s.repo];
+    return d && d.lost ? '<p class="shared-lost" role="alert">You no longer have access to this shared project.</p>' : '';
+  }
+  function refreshShared() {
+    if (document.visibilityState !== 'visible' || !ownBoard || !(ownBoard.shared || []).length) return;
+    pullShared('board', onSharedBoard);
+    if (ownArchive) pullShared('archive', onSharedArchive);
+  }
+  setInterval(refreshShared, 60000);
+  document.addEventListener('visibilitychange', refreshShared);
+
   function loadBoard() {
     // Opened while the server was unreachable (or asleep): show the saved copy
     // straight away instead of waiting for this request to time out too.
     if (openedFromCopy && !boardLoaded) {
       openedFromCopy = false;
       var saved = readCache('board');
-      if (saved) { board = saved; applyPending('board'); boardLoaded = true; goOffline(); render(); }
+      if (saved) { setOwnBoard(saved); boardLoaded = true; goOffline(); render(); }
     }
     return api('GET', '/api/board').then(function (b) {
-      writeCache('board', b);
-      board = b;
-      applyPending('board'); // changes not saved yet stay on screen
+      writeCache('board', b); // the raw own board only
+      setOwnBoard(b); // merges shared projects and re-applies changes not saved yet
       boardLoaded = true;
+      pullShared('board', onSharedBoard); // after rendering: don't hold the own board back
       if (showingCopy) {
         showingCopy = false;
         loadSnippets(); // the library may be the saved copy too
@@ -603,7 +688,7 @@
         }
       }
       // keep the active project filter valid
-      if (filters.project !== 'all' && projectOrder().indexOf(filters.project) < 0) filters.project = 'all';
+      if (filters.project !== 'all' && projectOrder().indexOf(filters.project) < 0 && !sharedOf(filters.project)) filters.project = 'all';
       if (filters.group !== 'all' && !allGroups().some(function (g) { return sameText(g, filters.group); })) filters.group = 'all';
       render();
     }).catch(function (e) {
@@ -611,8 +696,7 @@
       if (boardLoaded) { if (e.offline) goOffline(); return; }
       var copy = e.offline && readCache('board');
       if (copy) {
-        board = copy;
-        applyPending('board');
+        setOwnBoard(copy);
         boardLoaded = true;
         goOffline();
         render();
@@ -690,7 +774,7 @@
   }
   function projChip(p, color) {
     var k = color == null ? projColor(p) : color;
-    return '<span class="chip proj"' + (k ? ' style="--pc:' + pcVar(k) + '"' : '') + '>' + esc(p) + '</span>';
+    return '<span class="chip proj"' + (k ? ' style="--pc:' + pcVar(k) + '"' : '') + '>' + esc(p) + sharedBadge(p) + '</span>';
   }
   // When the board is filtered to a project with a colour, that colour becomes
   // the page accent (header glow, progress bar, buttons, chips, menus).
@@ -977,9 +1061,9 @@
     });
 
     if (!board.items.length) {
-      boardEl.innerHTML = Crew.bubble('blip', 'happy', 52, 'No items yet. Click <b>Add item</b> to create your first one.');
+      boardEl.innerHTML = lostBanner() + Crew.bubble('blip', 'happy', 52, 'No items yet. Click <b>Add item</b> to create your first one.');
     } else {
-      boardEl.innerHTML = bands.map(function (p) { return bandHTML(p, showProject, !!soloWho, ih); }).join('') +
+      boardEl.innerHTML = lostBanner() + bands.map(function (p) { return bandHTML(p, showProject, !!soloWho, ih); }).join('') +
         (!ih && filters.q.trim() ? ihHitsHTML() : '');
     }
 
@@ -1125,7 +1209,7 @@
       var pk = projColor(p);
       return '<button class="nav-item" data-nav="project" data-v="' + esc(p) + '"' + (pk ? ' style="--acc:' + pcVar(pk) + '"' : '') +
         (page === 'board' && filters.project === p ? ' aria-current="page"' : '') + '>' +
-        '<span class="nav-dot" style="--c:' + pcVar(projColor(p)) + '"></span><span class="nav-name">' + esc(p) +
+        '<span class="nav-dot" style="--c:' + pcVar(projColor(p)) + '"></span><span class="nav-name">' + esc(p) + sharedBadge(p) +
         (staged(p) && board.projects.indexOf(p) >= 0 ? '<span class="nav-stage"> · ' + stageName(projStage(p)) + '</span>' : '') +
         '</span><span class="nav-count">' + (n || '') + '</span></button>';
     }).join('') : '<p class="nav-empty">No projects yet</p>';
@@ -2202,7 +2286,7 @@
       (it.note ? '<p class="d-note">' + esc(it.note) + '</p>' : '<p class="d-note muted">No description yet. Click Edit to add one.</p>') + '</div>';
     h += checklistHTML(it);
     h += timeSectionHTML(it);
-    h += snippetsSectionHTML(it);
+    if (!it._src) h += snippetsSectionHTML(it); // snippets are private: not on shared items
     h += datesHTML(it);
     h += '</div>';
     h += '<div class="d-foot"><button class="btn sm danger" data-dact="del">Delete</button>' +
@@ -2726,7 +2810,8 @@
              'aria-label="Colour for ' + esc(p) + ': ' + colorName(k) + '" title="Colour: ' + colorName(k) + '">' +
              '<span class="sw" style="--c:' + pcVar(k) + '"></span></button>' +
              '<span class="pn">' + esc(p) + '</span><span class="pcount">' + n + ' item' + (n === 1 ? '' : 's') + '</span>' +
-             (p === IN_HOUSE ? '<span class="pfixed" title="Built in: for admin, research, webinars and other in-house work">Built in</span>'
+             (sharedOf(p) ? sharedBadge(p).replace('class="sbadge"', 'class="sbadge pfixed"') // no Close/Remove until shared writes are routed
+             : p === IN_HOUSE ? '<span class="pfixed" title="Built in: for admin, research, webinars and other in-house work">Built in</span>'
                : '<button class="pcl" data-p="' + esc(p) + '" title="Move this project and its items to the Archive">Close</button>' +
                  '<button class="prm" data-p="' + esc(p) + '">Remove</button>') + '</li>';
     }).join('');
@@ -3424,21 +3509,37 @@
   var archStageSel = document.getElementById('archStage');
   var archDoneBtn = document.getElementById('archDone');
 
+  // The displayed archive: my own plus each shared repo's (items tagged _src, only my time on them).
+  function mergeArchive() {
+    var a = ownArchive;
+    archive = { items: (a.items || []).slice(), projects: (a.projects || []).slice() };
+    ((ownBoard && ownBoard.shared) || []).forEach(function (s) {
+      var sa = shared[s.repo] && shared[s.repo].archive; if (!sa) return;
+      archive.items = archive.items.concat(sharedItems(s.repo, sa.items));
+      (sa.projects || []).forEach(function (p) {
+        if (!archive.projects.some(function (x) { return x.name === p.name; })) archive.projects.push(p);
+      });
+    });
+    applyPending('arch'); // changes not saved yet stay on screen
+  }
+
   function loadArchive() {
     archLoaded = true; // set up front so concurrent callers don't double-fetch
     return api('GET', '/api/archive').then(function (a) {
       writeCache('archive', a);
-      archive = { items: a.items || [], projects: a.projects || [] };
-      applyPending('arch'); // changes not saved yet stay on screen
+      ownArchive = a;
+      fillSharedFromCache('archive');
+      mergeArchive();
       renderArchive();
       if (page === 'timesheet') renderTimesheet();
+      pullShared('archive', onSharedArchive);
     }).catch(function (e) {
       archLoaded = false; // try again next time the page is opened
       if (e.offline) {
         goOffline();
         if (archive) return; // keep what's on screen
         var copy = readCache('archive');
-        if (copy) { archive = { items: copy.items || [], projects: copy.projects || [] }; applyPending('arch'); renderArchive(); if (page === 'timesheet') renderTimesheet(); return; }
+        if (copy) { ownArchive = copy; fillSharedFromCache('archive'); mergeArchive(); renderArchive(); if (page === 'timesheet') renderTimesheet(); return; }
       }
       archListEl.innerHTML = '<p class="empty">Could not load the archive.<br><br>' + esc(e.message) + '</p>';
     });
@@ -4079,7 +4180,7 @@
       document.getElementById('whoName').textContent = 'Local mode';
     }
     snipsLoaded = false;
-    archLoaded = false; archive = null;
+    archLoaded = false; archive = null; ownArchive = null; ownBoard = null; shared = {};
     showPage(location.hash === '#snippets' ? 'snippets' : location.hash === '#archive' ? 'archive' : location.hash === '#timesheet' ? 'timesheet' : 'board');
     loadBoard();
     if (!snipsLoaded) loadSnippets(); // for the sidebar count

@@ -24,7 +24,7 @@ if (process.env.TRIAGE_NO_DOTENV !== '1') require('./lib/env').loadEnv(path.join
 
 const {
   HttpError, SNIPPET_ID_RE, ITEM_ID_RE, SUBTASK_ID_RE, MAX_SUBTASKS, MAX_SNIPPET_LINKS, sanitizeSubtask,
-  IN_HOUSE, lastCat, TIME_ID_RE, MAX_TIME_ENTRIES, MAX_ENTRY_MINS, validDay, cleanIso, sanitizeTimeEntry, normalizeBoard, cleanProjectColor, STAGES, STAGE_KEYS, projectStage, effectiveStage, oneLine, sanitizeItem, sanitizeSnippet
+  IN_HOUSE, lastCat, TIME_ID_RE, MAX_TIME_ENTRIES, MAX_ENTRY_MINS, validDay, cleanIso, sanitizeTimeEntry, normalizeBoard, SHARED_REPO_RE, isSharedMember, cleanProjectColor, STAGES, STAGE_KEYS, projectStage, effectiveStage, oneLine, sanitizeItem, sanitizeSnippet
 } = require('./lib/model');
 const { fmtMins } = require('./public/timeutil');
 const { GitHubError, request, authorizeUrl, exchangeCode, refreshToken } = require('./lib/github');
@@ -145,8 +145,6 @@ async function getSession(req, res) {
   return s;
 }
 
-if (process.env.SHARE_CHECK === '1') require('./scripts/share-check')(app, getSession); // TEMPORARY, #52 step 0
-
 /* ---------- auth routes ---------- */
 
 app.get('/auth/login', (req, res) => {
@@ -193,6 +191,31 @@ function authErrorPage(msg) {
 
 /* ---------- API plumbing ---------- */
 
+// /api/s/<owner>/<repo>/<route> runs the normal route against a shared project's repo.
+// Only these (method, route) pairs make sense there; time, timer, snippets etc. stay private.
+const SHARED_OK = [
+  ['GET', /^\/(board|archive)$/],
+  ['POST', /^\/(items|items\/batch|archive|archive\/restore)$/],
+  ['PATCH', /^\/items\/[^/]+$/], ['DELETE', /^\/items\/[^/]+$/],
+  ['POST', /^\/items\/[^/]+\/subtasks$/],
+  ['PATCH', /^\/items\/[^/]+\/subtasks\/[^/]+$/], ['DELETE', /^\/items\/[^/]+\/subtasks\/[^/]+$/],
+  ['PATCH', /^\/projects\/[^/]+$/],
+  ['POST', /^\/projects\/[^/]+\/(stage|close|reopen)$/]
+];
+app.use((req, res, next) => {
+  const m = /^\/api\/s\/([^/]+)\/([^/]+)(\/.*)$/.exec(req.path);
+  if (!m) return next();
+  const repo = m[1] + '/' + m[2];
+  if (!SHARED_REPO_RE.test(repo)) return res.status(400).json({ error: 'Bad shared project.', code: 'shared' });
+  if (!SHARED_OK.some(([method, re]) => method === req.method && re.test(m[3]))) {
+    return res.status(400).json({ error: "That isn't available on a shared project." });
+  }
+  req.sharedRepo = repo;
+  const q = req.url.indexOf('?');
+  req.url = '/api' + m[3] + (q < 0 ? '' : req.url.slice(q));
+  next();
+});
+
 // Mutating API calls must carry a custom header. Browsers won't send one
 // cross-site without a CORS preflight (which we never approve), so this
 // blocks CSRF on top of the SameSite=Lax cookie.
@@ -228,12 +251,34 @@ app.get('/api/session', h(async (req, res) => {
 }));
 
 // Attach the right storage backend for this request.
-const withStore = h(async (req, res, next) => {
-  if (app.locals.storeOverride) { req.store = app.locals.storeOverride; return next(); } // tests only
-  if (MODE === 'local') { req.store = localStore; return next(); }
+const localShared = new Map(); // repo -> local store, for local mode
+async function ownStore(req, res) {
+  if (app.locals.storeOverride) return app.locals.storeOverride; // tests only
+  if (MODE === 'local') return localStore;
   const s = await getSession(req, res);
   if (!s) throw new HttpError(401, 'Sign in with GitHub to continue.', 'auth');
-  req.store = createGithubStore({ token: s.t, owner: s.login, repo: DATA_REPO, seed: SEED });
+  return createGithubStore({ token: s.t, owner: s.login, repo: DATA_REPO, seed: SEED });
+}
+const withStore = h(async (req, res, next) => {
+  req.store = await ownStore(req, res);
+  if (!req.sharedRepo) return next();
+  // Trust boundary: only repos listed on the user's own board.
+  if (!isSharedMember(await req.store.getBoard(), req.sharedRepo)) {
+    throw new HttpError(404, "That shared project isn't on your board.", 'shared');
+  }
+  req.ownStore = req.store;
+  const repo = req.sharedRepo;
+  const [owner, name] = repo.split('/');
+  if (typeof app.locals.sharedStoreFactory === 'function') req.store = app.locals.sharedStoreFactory(repo); // tests only
+  else if (MODE === 'local') {
+    if (!localShared.has(repo.toLowerCase())) {
+      localShared.set(repo.toLowerCase(), createLocalStore({ dataDir: path.join(DATA_DIR, 'shared', owner, name), shared: true }));
+    }
+    req.store = localShared.get(repo.toLowerCase());
+  } else {
+    const s = await getSession(req, res);
+    req.store = createGithubStore({ token: s.t, owner, repo: name, shared: true, by: s.login });
+  }
   next();
 });
 app.use('/api', withStore);
@@ -883,6 +928,9 @@ app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
     if (err.status === 401) {
       if (MODE === 'github') clearSession(res);
       return res.status(401).json({ error: 'Your GitHub session expired. Sign in again.', code: 'auth' });
+    }
+    if (req.sharedRepo && (err.status === 403 || err.status === 404)) {
+      return res.status(403).json({ error: "You can't reach the shared project right now (it may have been unshared).", code: 'shared' });
     }
     if (err.status === 403 || err.status === 404) {
       return res.status(409).json({
