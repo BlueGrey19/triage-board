@@ -1,5 +1,5 @@
 // Hoot's health on the Timesheet: droplets (board time) and hearts (project totals ticked as logged in
-// the company system) for the current week, his mood, the nudge, and the ticks on the project totals.
+// the company system) for the current week, his mood, and the ticks on the project totals.
 const fs = require('fs');
 const path = require('path');
 const { test, checks } = require('./helpers');
@@ -18,7 +18,7 @@ test.describe('health', () => {
     ] })
   ] } });
 
-  test('bars, mood, nudge and the ticks on project totals', async ({ browser, app }, testInfo) => {
+  test('bars, mood and the ticks on project totals', async ({ browser, app }, testInfo) => {
     const { ok, done } = checks(testInfo);
     const ctx = await browser.newContext({ viewport: { width: 1300, height: 900 }, colorScheme: 'light', timezoneId: 'UTC' });
     const page = await ctx.newPage();
@@ -38,7 +38,6 @@ test.describe('health', () => {
 
     const label = kind => page.getAttribute('#tsHealth svg[aria-label^="' + kind + '"]', 'aria-label');
     const mood = () => page.getAttribute('#tsHoot svg.sp', 'data-mood');
-    const nudge = async () => ((await page.locator('#tsHealth .ts-nudge').textContent()) || '').trim();
     const tick = d => page.locator('#tsBody tr.ts-ptot input[data-day="' + d + '"]');
     const heartsAre = async (v, what) => ok(await label('Hearts') === 'Hearts ' + v + ' of 5', what + ': ' + await label('Hearts'));
 
@@ -47,10 +46,10 @@ test.describe('health', () => {
     await heartsAre('2.5', 'hearts from the stale Monday tick (2h stored): 10h short over Mon–Tue drains half the bar');
     ok(await page.locator('#tsHealth .ts-bar-num').count() === 0 && !/\d+h of \d+h|Week starts/.test(await page.textContent('#tsHealth')), 'bars have no numbers');
     ok(await mood() === 'idle', 'mid-week shortfall is not fatal: ' + await mood());
-    ok(await nudge() === 'Tuesday is 6h short in the company system and 3h short on the board.', 'nudge: ' + await nudge());
     ok((await page.locator('#tsHealth .ts-bar-ico.shake').count()) === 0, 'no bar is near empty, nothing shakes');
     ok((await page.locator('#tsHealth svg[shape-rendering="crispEdges"]').count()) === 2, 'two pixel bars');
-    ok(await page.evaluate(() => { const h = document.querySelector('.ts-headrow'); return h.querySelector('h1').getBoundingClientRect().right < h.querySelector('#tsHealth').getBoundingClientRect().left; }), 'wide: bars sit right of the title');
+    ok(await page.evaluate(() => { const h = document.querySelector('#timesheetView .hero'); return h.querySelector('h1').getBoundingClientRect().right < h.querySelector('#tsHealth').getBoundingClientRect().left; }), 'wide: bars sit right of the title');
+    ok(await page.evaluate(() => { const k = document.querySelector('#timesheetView .kicker').getBoundingClientRect(), t = document.querySelector('#timesheetView h1').getBoundingClientRect(); return t.top - k.bottom < 16; }), 'title sits right under the kicker');
 
     // weekdays only unless the week has weekend time
     ok((await page.locator('#tsBody thead .ts-day').allTextContents()).join('|') === 'Mon7|Tue8|Wed9|Thu10|Fri11', 'Mon-Fri columns: ' + (await page.locator('#tsBody thead .ts-day').allTextContents()).join('|'));
@@ -76,7 +75,6 @@ test.describe('health', () => {
     await until(() => (disk().coTicks['2026-12-08'] || {}).Alpha === 180, 'Tue ticked at 3h');
     await heartsAre('4', 'hearts with Tue');
     ok(await mood() === 'happy', 'both bars at 4 icons: Hoot is happy: ' + await mood());
-    ok(await nudge() === 'Tuesday is 3h short in the company system and 3h short on the board.', 'nudge: ' + await nudge());
 
     // more time on Tuesday: the tick goes stale until ticked again
     const add = await page.evaluate(() => fetch('/api/items/i-hh-aaa1/time', { method: 'POST', headers: { 'X-Triage': '1', 'Content-Type': 'application/json' },
@@ -107,15 +105,16 @@ test.describe('health', () => {
     await heartsAre('4', 'bars stay on this week');
     await page.click('#tsThis');
 
-    // crew off: no Hoot, the bars and nudge stay
+    // crew off: no Hoot, the bars stay
     await page.evaluate(() => localStorage.setItem('triage.crew', 'off'));
     await page.reload();
     await page.waitForSelector('#tsHealth svg');
-    ok(await page.locator('#tsHoot svg').count() === 0 && await page.locator('#tsHealth .ts-nudge').count() === 1, 'bars and nudge without the crew');
+    ok(await page.locator('#tsHoot svg').count() === 0 && await page.locator('#tsHealth svg').count() === 2, 'bars without the crew');
+    ok(await page.locator('.ts-nudge').count() === 0, 'no description line under the bars');
 
     // phone: the bars wrap under the title
     await page.setViewportSize({ width: 390, height: 800 });
-    ok(await page.evaluate(() => { const h = document.querySelector('.ts-headrow'); return h.querySelector('h1').getBoundingClientRect().bottom <= h.querySelector('#tsHealth').getBoundingClientRect().top; }), 'phone: bars under the title');
+    ok(await page.evaluate(() => { const h = document.querySelector('#timesheetView .hero'); return h.querySelector('h1').getBoundingClientRect().bottom <= h.querySelector('#tsHealth').getBoundingClientRect().top; }), 'phone: bars under the title');
     ok(errors.length === 0, 'no page errors: ' + errors.join('; '));
     await ctx.close();
     done();

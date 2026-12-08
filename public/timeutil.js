@@ -105,27 +105,19 @@
   // Each bar is 0..10 halves; the numerator counts every weekday Mon..today, each capped at 6h.
   function weekHealth(today, boardMins, logMins) {
     var mon = weekStart(today), n = Math.min(5, (toDate(today).getDay() + 6) % 7 + 1), target = 0, i, day;
-    var out = { target: 0, board: { num: 0, halves: 10 }, log: { num: 0, halves: 10 }, nudge: '' }, worst = null, lost = { b: 0, l: 0 };
+    var out = { target: 0, board: { num: 0, halves: 10 }, log: { num: 0, halves: 10 } }, lost = { b: 0, l: 0 };
     for (i = 0; i < n; i++) {
       day = addDays(mon, i);
       var b = Math.min(boardMins[day] || 0, DAY_CAP), l = Math.min(logMins[day] || 0, DAY_CAP);
       out.board.num += b; out.log.num += l;
       if (day < today) {
         target += DAY_CAP; lost.b += DAY_CAP - b; lost.l += DAY_CAP - l;
-        var short = (DAY_CAP - b) + (DAY_CAP - l);
-        if (short && (!worst || short > worst.short)) worst = { day: day, short: short, b: DAY_CAP - b, l: DAY_CAP - l };
       }
     }
     out.target = target;
     // Bars start the week full and drain with each workday's shortfall: four missed days (Mon–Thu) empty them,
     // so on Friday a week with nothing logged shows empty. Any shortfall costs at least half an icon.
     [['board', 'b'], ['log', 'l']].forEach(function (k) { out[k[0]].halves = Math.max(0, 10 - Math.ceil(lost[k[1]] * 10 / (4 * DAY_CAP))); });
-    if (worst) {
-      var parts = [];
-      if (worst.l) parts.push(fmtMins(worst.l) + ' short in the company system');
-      if (worst.b) parts.push(fmtMins(worst.b) + ' short on the board');
-      out.nudge = dowFull(worst.day) + ' is ' + parts.join(' and ') + '.';
-    }
     return out;
   }
 

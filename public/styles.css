@@ -1356,12 +1356,10 @@ svg.solid { fill: currentColor; stroke: none; }
 }
 .ts-cell:hover, .ts-cell[aria-expanded="true"] { background: color-mix(in srgb, var(--acc) 22%, transparent); }
 .ts-nil { color: var(--text-3); }
-/* Hoot's health: two pixel bars and a nudge in the header; company-system ticks on the project totals */
+/* Hoot's health: two pixel bars in the header; company-system ticks on the project totals */
 :root { --ts-empty: #cfd3e6; }
 :root[data-theme="dark"] { --ts-empty: #4a3f6b; }
-.ts-headrow { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 28px; }
-.ts-health { margin-left: auto; } /* bars sit right of the title; they wrap under it when there's no room */
-.ts-health .ts-nudge { text-align: right; }
+.ts-health { align-self: center; } /* right of the kicker + title; the hero wraps it under them when there's no room */
 .ts-tick { display: inline-flex; margin-right: 8px; vertical-align: middle; cursor: pointer; }
 .ts-tick input { -webkit-appearance: none; appearance: none; width: 18px; height: 18px; margin: 0; border-radius: 5px; border: 1.5px solid var(--line-2); background: transparent center / 12px no-repeat; cursor: pointer; transition: .15s; }
 .ts-tick input:hover { border-color: var(--st-done); }
@@ -1373,7 +1371,6 @@ svg.solid { fill: currentColor; stroke: none; }
 .ts-bar-lab { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); }
 .ts-bar-ico { display: inline-flex; line-height: 0; }
 .ts-bar-ico svg { display: block; width: 156px; height: 28px; stroke: none; } /* pixel art: no outline from the global svg rule */
-.ts-nudge { margin: 8px 0 0; font-size: 13.5px; font-weight: 600; color: var(--text-2); }
 .ts-bar-ico.flash { animation: tsFlash .5s 3; }
 .ts-bar-ico.shake svg { animation: tsShake .35s 4; }
 @keyframes tsFlash { 50% { opacity: .15; } }
@@ -1397,8 +1394,7 @@ svg.solid { fill: currentColor; stroke: none; }
   .ts-item .ts-name { padding-left: 14px; }
   .ts-open { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
   .te-day { width: 76px; }
-  .ts-health { margin-left: 0; flex: 1 1 100%; }
-  .ts-health .ts-nudge { text-align: left; }
+  .ts-health { flex: 1 1 100%; }
   .ts-tick { padding: 13px 4px 13px 13px; margin: -13px 0 -13px -9px; } /* 44px touch target around the 18px box */
 }
 

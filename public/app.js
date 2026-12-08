@@ -3789,8 +3789,7 @@
       return '<div class="ts-bar"><span class="ts-bar-lab">' + label + '</span><span class="ts-bar-ico' + (flash ? ' flash' : '') + (b.halves <= 2 ? ' shake' : '') + '">' + barSVG(kind, b.halves) +
         '</span></div>';
     }
-    return '<div class="ts-hbars">' + bar('drop', 'Board time', hl.board) + bar('heart', 'Company log', hl.log) + '</div>' +
-      (hl.nudge ? '<p class="ts-nudge">' + esc(hl.nudge) + '</p>' : '');
+    return '<div class="ts-hbars">' + bar('drop', 'Board time', hl.board) + bar('heart', 'Company log', hl.log) + '</div>';
   }
 
   // Company-system ticks: { day: { project: mins } }. Hearts count every tick, shown or not.
