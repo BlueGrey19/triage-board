@@ -43,13 +43,14 @@ test.describe('in-house and categories', () => {
     const { disk, saved, card, txt, open } = setup(page, app);
     await open(new Date('2026-11-25T09:00:00Z')); // Wednesday; the week starts Mon 23 Nov
 
+    // In-house is kept off the other views: 1 of 2 client items, no Admin card
+    ok((await txt(page.locator('.progtxt'))).startsWith('1 of 2 done'), 'progress ignores In-house: ' + await txt(page.locator('.progtxt')));
+    ok(await card('Admin').count() === 0, 'In-house items are not on All items');
+    await page.click('[data-nav="project"][data-v="In-house"]');
     // ongoing card: no done tick or status menu, this week's time only
     ok(await card('Admin').locator('[data-act="done"]').count() === 0 && await card('Admin').locator('.check.ongoing').count() === 1, 'no done tick');
     ok((await txt(card('Admin').locator('.pill'))) === 'Ongoing' && await card('Admin').locator('[data-act="status"]').count() === 0, 'Ongoing instead of a status');
     ok((await txt(card('Admin').locator('.ttl'))) === '30m', 'card shows this week’s time: ' + await txt(card('Admin').locator('.ttl')));
-    // In-house left out of the done count: 1 of 2 client items
-    ok((await txt(page.locator('.progtxt'))).startsWith('1 of 2 done'), 'progress ignores In-house: ' + await txt(page.locator('.progtxt')));
-    await page.click('[data-nav="project"][data-v="In-house"]');
     ok(await page.locator('.hero-foot').isHidden(), 'no progress or status filters on the In-house view');
     ok(await page.locator('[data-newyear]').count() === 0, 'no new-year button while all time is this year');
 
@@ -107,6 +108,91 @@ test.describe('in-house and categories', () => {
     ok(await card('Admin').count() === 1, 'Admin stays on the board');
     const copy = arc().items.find(i => i.title === 'Admin (2026)');
     ok(copy && copy.time.length === 3 && copy.status === 'done', 'last year in the Archive as Admin (2026)');
+    ok(errors.length === 0, 'no page errors ' + errors.join(' | '));
+    await ctx.close();
+    done();
+  });
+});
+
+test.describe('in-house categories', () => {
+  test.use({ seed: { projects: ['Alpha'], projectColors: {}, items: [
+    item('i-ihc-adm1', 'Admin', 'In-house', { prio: 'low', time: [
+      { id: 't-ihc-0001', day: '2026-11-25', mins: 30 },   // this week
+      { id: 't-ihc-0002', day: '2026-11-10', mins: 60 },   // this month
+      { id: 't-ihc-0003', day: '2026-10-02', mins: 45 }    // this year
+    ] }),
+    item('i-ihc-syn1', 'Team sync', 'In-house', { cat: 'meetings', time: [{ id: 't-ihc-0004', day: '2026-11-24', mins: 15 }] }),
+    item('i-ihc-web1', 'Webinar', 'In-house', { cat: 'training' }),
+    item('i-ihc-cli1', 'Sync invoices', 'Alpha')
+  ] } });
+
+  test('category bands, moving, summary, kept off other views, found by search', async ({ browser, app }, testInfo) => {
+    const { ok, done } = checks(testInfo);
+    const ctx = await browser.newContext(CTX);
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    const { disk, saved, card, txt, open } = setup(page, app);
+    await open(new Date('2026-11-25T09:00:00Z')); // Wednesday; the week starts Mon 23 Nov
+    const cat = id => disk().items.find(i => i.id === id).cat;
+
+    // All items: no In-house cards, counts or sidebar numbers; a search finds them in an extra band
+    ok(await card('Team sync').count() === 0 && await card('Sync invoices').count() === 1, 'In-house items are not on All items');
+    ok((await txt(page.locator('#navBoardCount'))) === '1', 'sidebar count ignores In-house: ' + await txt(page.locator('#navBoardCount')));
+    ok(await page.locator('[data-ihhits]').count() === 0, 'no In-house band without a search');
+    await page.fill('#boardSearch', 'sync');
+    const hits = page.locator('[data-ihhits]');
+    ok(await hits.count() === 1 && (await txt(hits.locator('.band-name'))) === 'In-house', 'search shows an In-house band');
+    ok(await hits.locator('.card').count() === 1 && await hits.locator('[data-act="band-add"], .crew-slot').count() === 0, 'one hit; no + button or crew');
+    ok(await page.locator('#board > .band').last().getAttribute('data-ihhits') === '1', 'it is the last band');
+    await card('Sync invoices').dragTo(hits.locator('.band-body')); // not a drop target
+    await card('Team sync').dragTo(page.locator('.band-body').first());
+    await page.waitForTimeout(300);
+    ok(disk().items.find(i => i.id === 'i-ihc-syn1').prio === 'medium', 'an In-house card dropped on a priority band is left alone');
+
+    // clicking the hit opens it on the In-house view
+    await hits.locator('.card').click();
+    await page.waitForSelector('#detail #timeSec');
+    ok((await txt(page.locator('#boardTitle'))) === 'In-house', 'now on the In-house view');
+    ok((await page.inputValue('#boardSearch')) === '', 'search cleared');
+    ok((await txt(page.locator('#detail h2'))) === 'Team sync' && /Meetings/.test(await txt(page.locator('#detail .d-prio'))), 'detail open with its category');
+    await page.click('#detail [data-dact="close"]');
+
+    // the In-house view: category bands, the crew, the totals
+    const names = (await page.locator('.band .band-name').allTextContents()).join('|');
+    ok(names === 'Other (Admin)|Meetings|Training|Internal', 'category bands: ' + names);
+    ok(await page.locator('.band .crew-slot').count() === 0, 'no crew on the bands');
+    const who = await page.$$eval('#boardBlip svg', els => els.map(e => e.dataset.who).join(','));
+    ok(who === 'blip,hoot,blipo', 'Blip, Hoot and orange Blip in the header: ' + who);
+    ok((await txt(page.locator('#ihSum'))) === 'This week 45m · This month 1h 45m · This year 2h 30m', 'time summary: ' + await txt(page.locator('#ihSum')));
+    ok(await card('Admin').locator('xpath=ancestor::section[@data-band]').getAttribute('data-band') === 'admin', 'no category means Other (Admin)');
+    ok(await card('Team sync').locator('xpath=ancestor::section[@data-band]').getAttribute('data-band') === 'meetings', 'Team sync is under Meetings');
+    ok(await page.locator('#activeFilters').isHidden() || !/Priority/.test(await txt(page.locator('#activeFilters'))), 'no priority filter here');
+
+    // drag to another category
+    await card('Admin').dragTo(page.locator('.band[data-band="internal"] .band-body'));
+    await saved();
+    ok(cat('i-ihc-adm1') === 'internal' && disk().items.find(i => i.id === 'i-ihc-adm1').prio === 'low', 'drag set the category only');
+    ok(/moved to Internal/.test(await txt(page.locator('.toast'))), 'toast: ' + await txt(page.locator('.toast')));
+    // the card menu offers categories
+    await card('Webinar').locator('[data-act="more"]').click();
+    ok((await txt(page.locator('.pop .pop-label'))) === 'Category', 'the card menu has a Category list');
+    await page.click('.pop [data-p="admin"]');
+    await saved();
+    ok(cat('i-ihc-web1') === 'admin', 'menu set the category');
+
+    // the band + and the add modal use the category
+    await page.click('.band[data-band="meetings"] [data-act="band-add"]');
+    ok(await page.locator('#mPrioFld').isHidden() && await page.locator('#mCatFld').isVisible(), 'Category instead of Priority');
+    ok((await page.inputValue('#mCat')) === 'meetings', 'starts in the band’s category');
+    await page.fill('#mTitleIn', 'Standup');
+    await page.click('#mSave');
+    await saved();
+    ok(disk().items.find(i => i.title === 'Standup').cat === 'meetings', 'new item saved with its category');
+
+    // priority views and the Alpha view stay clean
+    await page.click('[data-nav="prio"][data-v="medium"]');
+    ok(await card('Team sync').count() === 0 && await card('Standup').count() === 0, 'priority view has no In-house items');
     ok(errors.length === 0, 'no page errors ' + errors.join(' | '));
     await ctx.close();
     done();

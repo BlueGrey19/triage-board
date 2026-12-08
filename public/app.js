@@ -14,6 +14,14 @@
   ];
   var PLAB = { critical: 'Critical', high: 'High', medium: 'Medium', low: 'Low' };
   var PCOLOR = { critical: 'var(--crit)', high: 'var(--high)', medium: 'var(--med)', low: 'var(--low)' };
+  // In-house items sit in these categories instead of priority bands (same keys as lib/model.js).
+  var CATS = [
+    { k: 'admin', name: 'Other (Admin)' }, { k: 'meetings', name: 'Meetings' },
+    { k: 'training', name: 'Training' }, { k: 'internal', name: 'Internal' }
+  ];
+  var CLAB = { admin: 'Other (Admin)', meetings: 'Meetings', training: 'Training', internal: 'Internal' };
+  var CCOLOR = { admin: 'var(--low)', meetings: 'var(--high)', training: 'var(--med)', internal: 'var(--purple)' };
+  function catOf(it) { return CLAB[it.cat] ? it.cat : 'admin'; }
   // Project accent colours. Names match the server's PROJECT_COLORS; the actual
   // shades live in styles.css (--pc-*) so each theme can use a readable one.
   var PROJ_COLORS = [
@@ -703,6 +711,7 @@
   function allGroups() {
     var seen = {}, out = [];
     board.items.forEach(function (it) {
+      if (it.project === IN_HOUSE && filters.project !== IN_HOUSE) return; // In-house stays out of other views
       groupsOf(it).forEach(function (g) { var k = g.toLowerCase(); if (!seen[k]) { seen[k] = 1; out.push(g); } });
     });
     return out.sort(function (a, b) { return a.localeCompare(b); });
@@ -716,7 +725,9 @@
   }
   // skip: name of one filter to ignore (used to count what the group menu would show).
   function inScope(it, skip) {
-    if (filters.prio !== 'all' && (it.prio || 'medium') !== filters.prio) return false;
+    var ih = filters.project === IN_HOUSE; // In-house has its own view: categories, no priority
+    if ((it.project === IN_HOUSE) !== ih) return false;
+    if (!ih && filters.prio !== 'all' && (it.prio || 'medium') !== filters.prio) return false;
     if (filters.project !== 'all' && (it.project || '(no project)') !== filters.project) return false;
     if (skip !== 'group' && filters.group !== 'all' && !groupsOf(it).some(function (g) { return sameText(g, filters.group); })) return false;
     return matchesSearch(it);
@@ -798,17 +809,18 @@
   }
 
   // solo: the board shows only this priority, so its crew member sits in the page header instead.
-  function bandHTML(p, showProject, solo) {
-    var all = board.items.filter(function (i) { return (i.prio || 'medium') === p.k && inScope(i); });
+  // cat: an In-house category band (no crew member) instead of a priority band.
+  function bandHTML(p, showProject, solo, cat) {
+    var all = board.items.filter(function (i) { return (cat ? catOf(i) : (i.prio || 'medium')) === p.k && inScope(i); });
     var open = all.filter(function (i) { return notDone(i) && matchesView(i); })
       .sort(function (a, b) { return SRANK[a.status || 'open'] - SRANK[b.status || 'open']; });
     var done = all.filter(function (i) { return i.status === 'done'; });
     var openCount = all.filter(notDone).length;
-    var hint = solo ? '' : Crew.sprite(Crew.BAND[p.k], 'sleep', 22, true);
-
-    var h = '<section class="band ' + p.k + '" data-band="' + p.k + '">';
     var bwho = Crew.BAND[p.k];
-    h += '<div class="band-head"><span class="band-dot"></span>' + (solo ? '' : Crew.slotHTML(p.k, bwho, Crew.bandMood(all, bwho), 26)) + '<h2 class="band-name">' + p.name + '</h2>';
+    var hint = solo || cat ? '' : Crew.sprite(bwho, 'sleep', 22, true);
+
+    var h = '<section class="band ' + (cat ? 'cat-' : '') + p.k + '" data-band="' + p.k + '">';
+    h += '<div class="band-head"><span class="band-dot"></span>' + (solo || cat ? '' : Crew.slotHTML(p.k, bwho, Crew.bandMood(all, bwho), 26)) + '<h2 class="band-name">' + p.name + '</h2>';
     if (openCount) h += '<span class="band-count" title="Not done">' + openCount + '</span>';
     h += '<button class="band-add" data-act="band-add" data-p="' + p.k + '" title="Add a ' + p.name + ' item" aria-label="Add a ' + p.name + ' item">' + ICON.plus + '</button></div>';
 
@@ -828,6 +840,36 @@
       }
     }
     return h + '</section>';
+  }
+
+  // Search hits from In-house, as one last band on the other views: no crew, no +, not a drop target.
+  function ihHitsHTML() {
+    var hits = board.items.filter(function (i) { return i.project === IN_HOUSE && matchesSearch(i); });
+    if (!hits.length) return '';
+    return '<section class="band cat-ih" data-ihhits="1"><div class="band-head"><span class="band-dot"></span><h2 class="band-name">In-house</h2>' +
+      '<span class="band-count">' + hits.length + '</span></div><div class="band-body">' +
+      hits.map(function (i) { return cardHTML(i, false); }).join('') + '</div></section>';
+  }
+  // This week / month / year of all In-house time (the year restarts when Start <year> archives the old time).
+  function ihSummaryHTML() {
+    var day = todayStr(), wk = TU.weekStart(new Date()), t = [0, 0, 0];
+    board.items.forEach(function (it) {
+      if (it.project !== IN_HOUSE) return;
+      (it.time || []).forEach(function (e) {
+        if (e.day >= wk) t[0] += e.mins;
+        if (e.day.slice(0, 7) === day.slice(0, 7)) t[1] += e.mins;
+        if (e.day.slice(0, 4) === day.slice(0, 4)) t[2] += e.mins;
+      });
+    });
+    return ['This week', 'This month', 'This year'].map(function (lab, i) {
+      return '<span class="ih-t">' + lab + ' <b>' + TU.fmtMins(t[i]) + '</b></span>';
+    }).join(' <span class="ih-sep" aria-hidden="true">·</span> ');
+  }
+  // Open an In-house item from a search hit: switch to the In-house view and clear the search.
+  function openInHouseItem(id) {
+    filters.prio = 'all'; filters.project = IN_HOUSE; filters.group = 'all';
+    filters.q = ''; boardSearch.value = '';
+    render(); openDetail(id);
   }
 
   function statsHTML(scoped) {
@@ -855,7 +897,7 @@
   var VIEW_LAB = { active: 'Not done', doing: 'Doing', testing: 'Testing', blocked: 'Blocked', done: 'Done' };
   function activeFiltersHTML() {
     var f = [];
-    if (filters.prio !== 'all') f.push({ k: 'prio', lab: 'Priority', v: PLAB[filters.prio] });
+    if (filters.prio !== 'all' && filters.project !== IN_HOUSE) f.push({ k: 'prio', lab: 'Priority', v: PLAB[filters.prio] });
     if (filters.project !== 'all') f.push({ k: 'project', lab: 'Project', v: filters.project });
     if (filters.group !== 'all') f.push({ k: 'group', lab: 'Group', v: filters.group });
     if (filters.view !== 'all') f.push({ k: 'view', lab: 'Status', v: VIEW_LAB[filters.view] });
@@ -881,19 +923,25 @@
   function render() {
     var scoped = board.items.filter(inScope);
     var showProject = filters.project === 'all';
-    var bands = filters.prio === 'all' ? PRIOS : PRIOS.filter(function (p) { return p.k === filters.prio; });
+    var ih = filters.project === IN_HOUSE; // the In-house view: category bands, no priority
+    var prioF = ih ? 'all' : filters.prio;
+    var bands = ih ? CATS : prioF === 'all' ? PRIOS : PRIOS.filter(function (p) { return p.k === prioF; });
 
     // header
     var title = 'All items';
-    if (filters.prio !== 'all') title = PLAB[filters.prio] + ' priority';
+    if (prioF !== 'all') title = PLAB[prioF] + ' priority';
     else if (filters.project !== 'all') title = esc(filters.project);
     else if (filters.group !== 'all') title = esc(filters.group);
     document.getElementById('boardTitle').innerHTML = title;
-    // One priority on screen: its own crew member leads the page; otherwise Blip does.
-    var soloWho = filters.prio !== 'all' && Crew.BAND[filters.prio];
-    document.getElementById('boardBlip').innerHTML = soloWho
-      ? Crew.slotHTML(filters.prio, soloWho, Crew.bandMood(scoped.filter(function (i) { return (i.prio || 'medium') === filters.prio; }), soloWho), 38)
+    // One priority on screen: its own crew member leads the page; otherwise Blip does (In-house: the whole crew).
+    var soloWho = prioF !== 'all' && Crew.BAND[prioF];
+    document.getElementById('boardBlip').innerHTML = ih
+      ? Crew.slotHTML('blip', 'blip', Crew.boardMood(scoped), 38) + Crew.slotHTML('ih-hoot', 'hoot', 'idle', 38) + Crew.slotHTML('ih-blipo', 'blipo', 'idle', 38)
+      : soloWho
+      ? Crew.slotHTML(prioF, soloWho, Crew.bandMood(scoped.filter(function (i) { return (i.prio || 'medium') === prioF; }), soloWho), 38)
       : Crew.slotHTML('blip', 'blip', Crew.boardMood(scoped), 38);
+    var sumEl = document.getElementById('ihSum');
+    sumEl.hidden = !ih; sumEl.innerHTML = ih ? ihSummaryHTML() : '';
     var af = activeFiltersHTML(), afEl = document.getElementById('activeFilters');
     afEl.innerHTML = af; afEl.hidden = !af;
     var done = scoped.filter(function (i) { return i.status === 'done'; }).length;
@@ -925,7 +973,8 @@
     if (!board.items.length) {
       boardEl.innerHTML = Crew.bubble('blip', 'happy', 52, 'No items yet. Click <b>Add item</b> to create your first one.');
     } else {
-      boardEl.innerHTML = bands.map(function (p) { return bandHTML(p, showProject, !!soloWho); }).join('');
+      boardEl.innerHTML = bands.map(function (p) { return bandHTML(p, showProject, !!soloWho, ih); }).join('') +
+        (!ih && filters.q.trim() ? ihHitsHTML() : '');
     }
 
     renderStageBar();
@@ -1013,7 +1062,7 @@
     }
     if (e.target.closest('[data-newyear]')) { startNewYear(); return; }
     if (e.target.closest('[data-starter]')) {
-      var items = STARTERS.map(function (t) { return { id: 'i-' + rid(), title: t, project: IN_HOUSE, prio: 'low', group: '', status: 'open' }; });
+      var items = STARTERS.map(function (t) { return { id: 'i-' + rid(), title: t, project: IN_HOUSE, prio: 'low', cat: t === 'Admin' ? 'admin' : 'training', group: '', status: 'open' }; });
       change({ t: 'item.batch', m: 'POST', u: '/api/items/batch', b: { items: items }, k: items[0].id, label: items.length + ' items' });
       return;
     }
@@ -1055,10 +1104,11 @@
   /* ---------- sidebar ---------- */
   function renderNav() {
     var open = board.items.filter(notDone);
-    document.getElementById('navBoardCount').textContent = open.length || '';
+    var rest = open.filter(function (i) { return i.project !== IN_HOUSE; }); // In-house has its own entry
+    document.getElementById('navBoardCount').textContent = rest.length || '';
 
     document.getElementById('navPrios').innerHTML = PRIOS.map(function (p) {
-      var n = open.filter(function (i) { return (i.prio || 'medium') === p.k; }).length;
+      var n = rest.filter(function (i) { return (i.prio || 'medium') === p.k; }).length;
       return '<button class="nav-item" data-nav="prio" data-v="' + p.k + '"' + (page === 'board' && filters.prio === p.k ? ' aria-current="page"' : '') + '>' +
         '<span class="nav-dot" style="--c:' + PCOLOR[p.k] + '"></span><span>' + p.name + '</span><span class="nav-count">' + (n || '') + '</span></button>';
     }).join('');
@@ -1077,7 +1127,7 @@
     var groups = allGroups();
     document.getElementById('navGroupsLabel').hidden = !groups.length;
     document.getElementById('navGroups').innerHTML = groups.map(function (g) {
-      var n = open.filter(function (i) { return groupsOf(i).some(function (x) { return sameText(x, g); }); }).length;
+      var n = rest.filter(function (i) { return groupsOf(i).some(function (x) { return sameText(x, g); }); }).length;
       var cur = page === 'board' && filters.group !== 'all' && sameText(filters.group, g);
       return '<button class="nav-item" data-nav="group" data-v="' + esc(g) + '"' + (cur ? ' aria-current="page"' : '') + '>' +
         '<span class="nav-hash" aria-hidden="true">#</span><span>' + esc(g) + '</span><span class="nav-count">' + (n || '') + '</span></button>';
@@ -1197,7 +1247,7 @@
   /* ---------- item changes (shown now, saved through the sync queue) ---------- */
   // Only the fields that actually change are sent. Afterwards the message
   // offers Undo, which sends the old values back as a change of its own.
-  var ITEM_DEFAULTS = { status: 'open', prio: 'medium', project: '', group: '', note: '' };
+  var ITEM_DEFAULTS = { status: 'open', prio: 'medium', cat: 'admin', project: '', group: '', note: '' };
   function patchItem(id, patch, undoing) {
     var it = itemById(id);
     if (!it) { if (undoing) toast('That item no longer exists, so there’s nothing to undo.'); return; }
@@ -1225,6 +1275,7 @@
     if (keys.length > 1 || keys[0] === 'title') return t.replace(/ $/, '') + ' updated';
     if (keys[0] === 'status') return t + (diff.status === 'done' ? 'marked done' : 'moved to ' + SLAB[diff.status]);
     if (keys[0] === 'prio') return t + 'set to ' + PLAB[diff.prio] + ' priority';
+    if (keys[0] === 'cat') return t + 'moved to ' + CLAB[diff.cat];
     if (keys[0] === 'project') return t + (diff.project ? 'moved to ' + diff.project : 'removed from its project');
     if (keys[0] === 'stage') return t + 'moved to ' + stageName(diff.stage || projStage(it.project)) + ' stage';
     return t + 'updated';
@@ -1428,10 +1479,10 @@
     }).join('');
   }
   function moreMenu(it) {
-    var pr = it.prio || 'medium';
+    var ih = it.project === IN_HOUSE, pr = ih ? catOf(it) : it.prio || 'medium';
     return '<button role="menuitem" data-a="open">Open</button><button role="menuitem" data-a="edit">Edit</button>' +
-      '<hr><p class="pop-label">Priority</p>' + PRIOS.map(function (p) {
-        return '<button role="menuitemradio" data-p="' + p.k + '" aria-checked="' + (p.k === pr) + '"><span class="pd" style="--c:' + PCOLOR[p.k] + '"></span>' + p.name + '</button>';
+      '<hr><p class="pop-label">' + (ih ? 'Category' : 'Priority') + '</p>' + (ih ? CATS : PRIOS).map(function (p) {
+        return '<button role="menuitemradio" data-p="' + p.k + '" aria-checked="' + (p.k === pr) + '"><span class="pd" style="--c:' + (ih ? CCOLOR : PCOLOR)[p.k] + '"></span>' + p.name + '</button>';
       }).join('') +
       '<hr><button role="menuitem" data-a="archive">Archive</button><button role="menuitem" class="danger" data-a="del">Delete</button>';
   }
@@ -1443,7 +1494,8 @@
    */
   var SEL_CHEV = '<svg class="sel-chev" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>';
   function selDot(sel, v) {
-    return sel.dataset.dots === 'prio' && PCOLOR[v] ? '<span class="pd" style="--c:' + PCOLOR[v] + '"></span>' : '';
+    var c = sel.dataset.dots === 'prio' ? PCOLOR[v] : sel.dataset.dots === 'cat' ? CCOLOR[v] : '';
+    return c ? '<span class="pd" style="--c:' + c + '"></span>' : '';
   }
   function syncSelect(sel) {
     if (!sel._btn) return;
@@ -1475,7 +1527,10 @@
     });
     syncSelect(sel);
   }
-  var SELECT_IDS = ['mProj', 'mStage', 'mPrio', 'qaProj', 'qaPrio', 'sLang', 'archProj', 'archStage', 'archGrp', 'snipType', 'snipProj', 'tsProj'];
+  ['mCat', 'qaCat'].forEach(function (id) {
+    document.getElementById(id).innerHTML = CATS.map(function (c) { return '<option value="' + c.k + '">' + c.name + '</option>'; }).join('');
+  });
+  var SELECT_IDS = ['mProj', 'mStage', 'mPrio', 'mCat', 'qaProj', 'qaPrio', 'qaCat', 'sLang', 'archProj', 'archStage', 'archGrp', 'snipType', 'snipProj', 'tsProj'];
   SELECT_IDS.forEach(function (id) { enhanceSelect(document.getElementById(id)); });
   function syncSelects() { SELECT_IDS.forEach(function (id) { syncSelect(document.getElementById(id)); }); }
 
@@ -1649,7 +1704,7 @@
       } else if (act === 'more') {
         if (popAnchor === btn) return closePop();
         openPop(btn, moreMenu(it), function (d) {
-          if (d.p) { if (d.p !== it.prio) patchItem(id, { prio: d.p }); }
+          if (d.p) { if (it.project === IN_HOUSE) patchItem(id, { cat: d.p }); else if (d.p !== it.prio) patchItem(id, { prio: d.p }); }
           else if (d.a === 'open') openDetail(id);
           else if (d.a === 'edit') openEdit(id);
           else if (d.a === 'archive') archiveOne(id);
@@ -1658,11 +1713,14 @@
       }
       return;
     }
-    if (card) openDetail(card.dataset.id);
+    if (card) {
+      if (card.closest('[data-ihhits]')) openInHouseItem(card.dataset.id); else openDetail(card.dataset.id);
+    }
   });
   boardEl.addEventListener('keydown', function (e) {
     if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('card')) {
-      e.preventDefault(); openDetail(e.target.dataset.id);
+      e.preventDefault();
+      if (e.target.closest('[data-ihhits]')) openInHouseItem(e.target.dataset.id); else openDetail(e.target.dataset.id);
     }
   });
 
@@ -1681,7 +1739,7 @@
     dragId = null;
   });
   boardEl.addEventListener('dragover', function (e) {
-    var body = e.target.closest('.band-body'); if (!body || !dragId) return;
+    var body = e.target.closest('.band-body'); if (!body || !dragId || !body.dataset.band) return; // search hits aren't a drop target
     e.preventDefault(); e.dataTransfer.dropEffect = 'move';
     document.querySelectorAll('.band-body.drop-hot').forEach(function (b) { if (b !== body) b.classList.remove('drop-hot'); });
     body.classList.add('drop-hot');
@@ -1693,8 +1751,10 @@
   boardEl.addEventListener('drop', function (e) {
     var body = e.target.closest('.band-body'); if (!body || !dragId) return;
     e.preventDefault();
-    var np = body.dataset.band, it = itemById(dragId);
-    if (it && np && it.prio !== np) patchItem(dragId, { prio: np });
+    var np = body.dataset.band, it = itemById(dragId), ih = filters.project === IN_HOUSE;
+    // In-house cards move between categories; everything else between priorities.
+    if (!it || !np || (it.project === IN_HOUSE) !== ih) return;
+    if (ih ? catOf(it) !== np : it.prio !== np) patchItem(dragId, ih ? { cat: np } : { prio: np });
   });
 
   /* ---------- picker: a search box over a short list ----------
@@ -2117,9 +2177,9 @@
       else if (ae.dataset && ae.dataset.dact === 'linksnip') keep.focus = { linkBtn: true };
       else if (ae.dataset && ae.dataset.f) keep.focus = { f: ae.dataset.f, s: ae.selectionStart, e: ae.selectionEnd };
     }
-    var st = it.status || 'open', pr = it.prio || 'medium';
-    detailEl.className = 'modal detail ' + pr;
-    var h = '<div class="d-top"><div class="d-crumbs"><span class="d-prio">' + PLAB[pr] + '</span>';
+    var st = it.status || 'open', pr = it.prio || 'medium', dih = it.project === IN_HOUSE;
+    detailEl.className = 'modal detail ' + (dih ? 'cat-' + catOf(it) : pr);
+    var h = '<div class="d-top"><div class="d-crumbs"><span class="d-prio">' + (dih ? CLAB[catOf(it)] : PLAB[pr]) + '</span>';
     if (it.project) h += projChip(it.project) + stageChip(itemStage(it), 'Stage');
     groupsOf(it).forEach(function (g) { h += '<span class="chip">' + esc(g) + '</span>'; });
     h += '</div><h2 id="dTitle">' + esc(it.title) + '</h2></div>';
@@ -2326,7 +2386,12 @@
     syncSelect(sel);
   }
   document.getElementById('mStage').innerHTML = STAGES.map(function (s) { return '<option value="' + s.k + '">' + s.name + '</option>'; }).join('');
-  document.getElementById('mProj').addEventListener('change', function () { setStageField(this.value, ''); });
+  // In-house items have a Category instead of a Priority.
+  function setCatField(project) {
+    document.getElementById('mPrioFld').hidden = project === IN_HOUSE;
+    document.getElementById('mCatFld').hidden = project !== IN_HOUSE;
+  }
+  document.getElementById('mProj').addEventListener('change', function () { setStageField(this.value, ''); setCatField(this.value); });
   function openAdd(prio) {
     editingId = null;
     document.getElementById('mTitle').textContent = 'New item';
@@ -2340,8 +2405,12 @@
     if (filters.project !== 'all' && board.projects.indexOf(filters.project) >= 0) sel.value = filters.project;
     // In-house is listed first, but a new item is a client item unless you're on the In-house view.
     else sel.value = board.projects[1] || '';
-    document.getElementById('mPrio').value = prio || (filters.prio !== 'all' ? filters.prio : 'medium');
+    // On the In-house view the band's "+" passes a category, not a priority.
+    var ihAdd = sel.value === IN_HOUSE;
+    document.getElementById('mPrio').value = !ihAdd && prio || (filters.prio !== 'all' ? filters.prio : 'medium');
+    document.getElementById('mCat').value = ihAdd && prio || 'admin';
     setStageField(sel.value, '');
+    setCatField(sel.value);
     syncSelects();
     modalBg.classList.add('open');
     setTimeout(function () { document.getElementById('mTitleIn').focus(); }, 30);
@@ -2356,9 +2425,11 @@
     fillProjectSelect(document.getElementById('mProj'));
     document.getElementById('mProj').value = it.project || '';
     document.getElementById('mPrio').value = it.prio || 'medium';
+    document.getElementById('mCat').value = catOf(it);
     document.getElementById('mGroup').value = it.group || '';
     document.getElementById('mNote').value = it.note || '';
     setStageField(it.project, itemStage(it));
+    setCatField(it.project || '');
     syncSelects();
     modalBg.classList.add('open');
     setTimeout(function () { document.getElementById('mTitleIn').focus(); }, 30);
@@ -2380,6 +2451,7 @@
       note: document.getElementById('mNote').value.trim(),
       stage: ''
     };
+    if (payload.project === IN_HOUSE) payload.cat = document.getElementById('mCat').value;
     if (staged(payload.project)) {
       payload.stage = document.getElementById('mStage').value;
       // An item with no stage of its own that stays in its project's current stage stays stage-less.
@@ -2390,6 +2462,7 @@
     if (!editingId) {
       if (filters.prio !== 'all' && filters.prio !== payload.prio) filters.prio = 'all';
       if (filters.project !== 'all' && filters.project !== payload.project) filters.project = 'all';
+      if (payload.project === IN_HOUSE) { filters.project = IN_HOUSE; filters.prio = 'all'; } // In-house items only show on its view
       if (filters.view !== 'all' && filters.view !== 'active') filters.view = 'all';
       if (filters.group !== 'all' && !groupsOf(payload).some(function (g) { return sameText(g, filters.group); })) filters.group = 'all';
       if (filters.q && !matchesSearch(payload)) { filters.q = ''; boardSearch.value = ''; }
@@ -2459,9 +2532,15 @@
     qaTimer = null;
     qaList = parseQuickAdd(qaText.value).map(function (n) {
       qaDropped += n.dropped || 0;
-      return { title: n.title, note: n.note, prio: batchPrio, own: false, steps: n.steps };
+      return { title: n.title, note: n.note, prio: batchPrio, cat: document.getElementById('qaCat').value, own: false, steps: n.steps };
     });
     qaRender();
+  }
+  // For In-house items the per-item and batch selects are Category instead of Priority.
+  function qaIH() { return document.getElementById('qaProj').value === IN_HOUSE; }
+  function qaSetIH() {
+    document.getElementById('qaPrioFld').hidden = qaIH();
+    document.getElementById('qaCatFld').hidden = !qaIH();
   }
   function qaValid() { return qaList.filter(function (n) { return n.title.trim(); }); }
   // The batch's shared description first, then the item's own.
@@ -2471,9 +2550,9 @@
     qaList.forEach(function (n, i) {
       h += '<div class="qa-item" data-i="' + i + '"><div class="qa-row">' +
         '<input class="qa-title" aria-label="Item title" maxlength="200" value="' + esc(n.title) + '">' +
-        '<select class="qa-prio" aria-label="Item priority">' +
-        ['critical', 'high', 'medium', 'low'].map(function (p) {
-          return '<option value="' + p + '"' + (p === n.prio ? ' selected' : '') + '>' + p.charAt(0).toUpperCase() + p.slice(1) + '</option>';
+        '<select class="qa-prio" aria-label="Item ' + (qaIH() ? 'category' : 'priority') + '">' +
+        (qaIH() ? CATS : PRIOS).map(function (p) {
+          return '<option value="' + p.k + '"' + (p.k === (qaIH() ? n.cat : n.prio) ? ' selected' : '') + '>' + p.name + '</option>';
         }).join('') + '</select>' +
         '<button type="button" class="qa-rm" data-rm="item" aria-label="Remove ' + esc(n.title) + '">&times;</button></div>';
       if (n.note || n.noteOpen) {
@@ -2526,7 +2605,7 @@
   qaPrev.addEventListener('change', function (e) {
     if (!e.target.classList.contains('qa-prio')) return;
     var n = qaList[+e.target.closest('.qa-item').dataset.i];
-    n.prio = e.target.value; n.own = true;
+    n[qaIH() ? 'cat' : 'prio'] = e.target.value; n.own = true;
   });
   qaPrev.addEventListener('click', function (e) {
     var addNote = e.target.closest('[data-note]');
@@ -2549,12 +2628,20 @@
     qaList.forEach(function (n) { if (!n.own) n.prio = p; });
     qaRender();
   });
+  document.getElementById('qaCat').addEventListener('change', function () {
+    var c = this.value;
+    qaList.forEach(function (n) { if (!n.own) n.cat = c; });
+    qaRender();
+  });
+  document.getElementById('qaProj').addEventListener('change', function () { qaSetIH(); qaRender(); });
 
   function openQuickAdd() {
     var sel = document.getElementById('qaProj');
     sel.innerHTML = '<option value="">(no project)</option>' + board.projects.map(function (p) { return '<option>' + esc(p) + '</option>'; }).join('');
     sel.value = filters.project !== 'all' && board.projects.indexOf(filters.project) >= 0 ? filters.project : '';
     document.getElementById('qaPrio').value = filters.prio !== 'all' ? filters.prio : 'medium';
+    document.getElementById('qaCat').value = 'admin';
+    qaSetIH();
     document.getElementById('qaGroup').value = filters.group !== 'all' ? filters.group : '';
     document.getElementById('qaNote').value = '';
     qaText.value = '';
@@ -2583,6 +2670,7 @@
     var shared = document.getElementById('qaNote').value.trim();
     var items = v.map(function (n) {
       var it = { id: 'i-' + rid(), title: n.title.trim(), project: project, prio: n.prio, group: group, status: 'open' };
+      if (project === IN_HOUSE) it.cat = n.cat;
       var note = qaNoteFor(n, shared).slice(0, 800);
       if (note) it.note = note;
       var steps = n.steps.map(function (s) { return s.trim(); }).filter(Boolean);
@@ -2593,6 +2681,7 @@
     function hides(f) { return items.some(function (it) { return !f(it); }); }
     if (filters.prio !== 'all' && hides(function (it) { return it.prio === filters.prio; })) filters.prio = 'all';
     if (filters.project !== 'all' && filters.project !== project) filters.project = 'all';
+    if (project === IN_HOUSE) { filters.project = IN_HOUSE; filters.prio = 'all'; } // In-house items only show on its view
     if (filters.view !== 'all' && filters.view !== 'active') filters.view = 'all';
     if (filters.group !== 'all' && hides(function (it) { return groupsOf(it).some(function (g) { return sameText(g, filters.group); }); })) filters.group = 'all';
     if (filters.q && hides(matchesSearch)) { filters.q = ''; boardSearch.value = ''; }

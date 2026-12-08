@@ -154,6 +154,19 @@ test('normalizeBoard: In-house is always first, once, with no stage', () => {
   assert.equal(sanitizeItem({ title: 't', project: 'In-house', stage: 'golive' }, null).stage, undefined);
 });
 
+test('sanitizeItem: In-house items keep a valid cat (default admin); other items have none', () => {
+  const ih = raw => sanitizeItem(Object.assign({ title: 't', project: 'In-house' }, raw), null);
+  assert.equal(ih({}).cat, 'admin');
+  assert.equal(ih({ cat: 'meetings' }).cat, 'meetings');
+  assert.equal(ih({ cat: 'nope' }).cat, 'admin');
+  const it = ih({ cat: 'training' });
+  assert.equal(sanitizeItem({ cat: 'bogus' }, it).cat, 'training', 'an invalid cat on edit keeps the old one');
+  assert.equal(sanitizeItem({ cat: 'internal' }, it).cat, 'internal');
+  assert.equal(sanitizeItem({ title: 'x' }, { id: 'i-a-1', project: 'In-house' }).cat, 'admin', 'an old item gets the default');
+  assert.equal(sanitizeItem({ title: 't', project: 'P', cat: 'meetings' }, null).cat, undefined);
+  assert.equal(sanitizeItem({ project: 'P' }, it).cat, undefined, 'leaving In-house drops it');
+});
+
 test('normalizeBoard: an old board loads unchanged apart from In-house', () => {
   const old = { projects: ['A'], items: [{ id: 'i-a-1', title: 't' }], updatedAt: 'x' };
   const b = normalizeBoard(JSON.parse(JSON.stringify(old)));

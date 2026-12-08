@@ -156,6 +156,7 @@
             <h1 id="boardTitle">All items</h1>
             <button type="button" class="live" data-sync data-state="ok"><i aria-hidden="true"></i><span class="sync-txt">Saved locally</span></button>
           </div>
+          <div class="ih-sum" id="ihSum" hidden></div>
           <div class="active-filters" id="activeFilters" hidden></div>
           <div class="stage-bar" id="stageBar" hidden></div>
         </div>
@@ -304,13 +305,16 @@
     <div class="fld"><label for="mTitleIn">Title</label><input id="mTitleIn" placeholder="What needs doing?" maxlength="200"></div>
     <div class="frow">
       <div class="fld"><label for="mProj">Project</label><select id="mProj"></select></div>
-      <div class="fld"><label for="mPrio">Priority</label>
+      <div class="fld" id="mPrioFld"><label for="mPrio">Priority</label>
         <select id="mPrio" data-dots="prio">
           <option value="critical">Critical</option>
           <option value="high">High</option>
           <option value="medium" selected>Medium</option>
           <option value="low">Low</option>
         </select>
+      </div>
+      <div class="fld" id="mCatFld" hidden><label for="mCat">Category</label>
+        <select id="mCat" data-dots="cat"></select>
       </div>
     </div>
     <div class="fld" id="mStageFld" hidden><label for="mStage">Stage</label><select id="mStage"></select></div>
@@ -335,13 +339,16 @@
     </div>
     <div class="frow qa-set">
       <div class="fld"><label for="qaProj">Project</label><select id="qaProj"></select></div>
-      <div class="fld"><label for="qaPrio">Priority</label>
+      <div class="fld" id="qaPrioFld"><label for="qaPrio">Priority</label>
         <select id="qaPrio" data-dots="prio">
           <option value="critical">Critical</option>
           <option value="high">High</option>
           <option value="medium" selected>Medium</option>
           <option value="low">Low</option>
         </select>
+      </div>
+      <div class="fld" id="qaCatFld" hidden><label for="qaCat">Category</label>
+        <select id="qaCat" data-dots="cat"></select>
       </div>
       <div class="fld"><label for="qaGroup">Group <span class="opt">(optional)</span></label><input id="qaGroup" placeholder="e.g. Books, Analytics" maxlength="80" autocomplete="off"></div>
     </div>

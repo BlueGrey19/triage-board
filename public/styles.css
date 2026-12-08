@@ -385,6 +385,9 @@ h1 .acc { color: var(--acc); }
 }
 .band.critical { --c: var(--crit); } .band.high { --c: var(--high); }
 .band.medium { --c: var(--med); }   .band.low { --c: var(--low); }
+/* In-house categories (and the In-house search-hit band) */
+.band.cat-admin { --c: var(--low); } .band.cat-meetings { --c: var(--high); }
+.band.cat-training { --c: var(--med); } .band.cat-internal, .band.cat-ih { --c: var(--purple); }
 .band-head { display: flex; align-items: center; gap: 9px; padding: 2px 4px 10px; }
 .band-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 18%, transparent); }
 .band-name { margin: 0; font-size: 13.5px; font-weight: 700; }
@@ -829,6 +832,8 @@ button.chip.proj:hover { background: color-mix(in srgb, var(--pc, var(--purple))
 .detail { --c: var(--low); max-width: 560px; padding: 0; overflow: hidden; }
 .detail.critical { --c: var(--crit); } .detail.high { --c: var(--high); }
 .detail.medium { --c: var(--med); }   .detail.low { --c: var(--low); }
+.detail.cat-admin { --c: var(--low); } .detail.cat-meetings { --c: var(--high); }
+.detail.cat-training { --c: var(--med); } .detail.cat-internal { --c: var(--purple); }
 .d-top { padding: 20px 22px 16px; border-top: 4px solid var(--c); }
 .d-crumbs { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
 .d-prio { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 700; color: var(--c); padding: 1px 9px; border-radius: 99px; background: color-mix(in srgb, var(--c) 14%, transparent); }
@@ -1072,6 +1077,10 @@ button.chip.proj:hover { background: color-mix(in srgb, var(--pc, var(--purple))
 .stage-bar { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; margin-top: 14px; }
 .stage-bar[hidden] { display: none; }
 .stage-hint { margin: 0; font-size: 13px; color: var(--text-2); }
+.ih-sum { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 10px; font-size: 13px; color: var(--text-2); }
+.ih-sum[hidden] { display: none; }
+.ih-sum b { color: var(--text); font-weight: 700; }
+.crew-head { gap: 4px; }
 .stage-track { display: flex; min-width: 0; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 .stage-track::-webkit-scrollbar { display: none; }
 .stage-seg {

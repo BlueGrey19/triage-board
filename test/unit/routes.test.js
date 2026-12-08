@@ -229,6 +229,11 @@ test('In-house: built in, no stage, can’t be removed, closed or staged', async
   const b = B();
   assert.equal(b.projects[0], 'In-house');
   assert.ok(b.items.every(i => !('stage' in i)), 'no stage stamped');
+  assert.ok(b.items.every(i => i.cat === 'admin'), 'In-house items default to Other (Admin)');
+  assert.equal((await api('PATCH', '/api/items/i-ih-1', { cat: 'meetings' })).body.cat, 'meetings');
+  assert.equal(B().items.find(i => i.id === 'i-ih-1').cat, 'meetings', 'cat persists');
+  await api('POST', '/api/items', { id: 'i-p-1', title: 'Client', project: 'P', cat: 'training' });
+  assert.equal(B().items.find(i => i.id === 'i-p-1').cat, undefined, 'other projects have no cat');
 });
 
 test('quick add: POST /api/items/batch', async () => {
