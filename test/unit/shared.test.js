@@ -129,6 +129,8 @@ function setup(listed, sharedSeed) {
     return gh.store(sharedSeed, { owner, repo: name, shared: true });
   };
 }
+// Shared board that already has project P (new items must name one of its projects).
+const withP = () => gh.store(undefined, { owner: 'bella', repo: 'triage-shared-x', shared: true }).mutateBoard(b => { b.projects.push('P'); }, 'seed');
 const SB = () => JSON.parse(gh.repo(REPO).files['board.json']);
 const URL_ = '/api/s/' + REPO;
 
@@ -149,7 +151,7 @@ test('/api/s/: listed repo returns the shared board', async () => {
 });
 
 test('/api/s/: item writes go to the shared repo, not my own', async () => {
-  setup(true);
+  setup(true); await withP();
   const mkRes = await api('POST', URL_ + '/items', { id: ID, title: 'Hello', project: 'P' });
   assert.equal(mkRes.status, 200);
   const p = await api('PATCH', URL_ + '/items/' + ID + '?undo=0', { prio: 'high' });
@@ -170,7 +172,7 @@ test('/api/s/: bad repo name is 400, and non-whitelisted routes are 400', async 
 });
 
 test('/api/s/: GitHub 403 on the shared repo is code shared, status 403', async () => {
-  setup(true);
+  setup(true); await withP();
   gh.failNextWrite('board.json', 403);
   const orig = console.error;
   console.error = () => {};
@@ -178,4 +180,22 @@ test('/api/s/: GitHub 403 on the shared repo is code shared, status 403', async 
   try { r = await api('POST', URL_ + '/items', { id: ID, title: 'Hello', project: 'P' }); } finally { console.error = orig; }
   assert.equal(r.status, 403);
   assert.equal(r.body.code, 'shared');
+});
+
+test('/api/s/: item create, batch and patch only accept a project on the shared board', async () => {
+  setup(true); await withP();
+  const bad = ['Other', 'In-house', ''];
+  for (const project of bad) {
+    assert.equal((await api('POST', URL_ + '/items', { id: ID, title: 'x', project })).status, 400, 'create ' + project);
+    assert.equal((await api('POST', URL_ + '/items/batch', { items: [{ id: ID, title: 'x', project }] })).status, 400, 'batch ' + project);
+  }
+  assert.equal((await api('POST', URL_ + '/items', { id: ID, title: 'x', project: 'P' })).status, 200);
+  assert.equal((await api('POST', URL_ + '/items/batch', { items: [{ id: 'i-bbb-ccc', title: 'y', project: 'P' }] })).status, 200);
+  for (const project of bad) {
+    assert.equal((await api('PATCH', URL_ + '/items/' + ID, { project })).status, 400, 'patch ' + project);
+  }
+  assert.equal((await api('PATCH', URL_ + '/items/' + ID, { prio: 'high' })).status, 200); // no project in the patch
+  assert.equal((await api('PATCH', URL_ + '/items/' + ID, { project: 'P' })).status, 200);
+  assert.deepEqual(SB().projects, ['P']);
+  assert.equal(SB().items.length, 2);
 });

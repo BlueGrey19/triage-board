@@ -336,12 +336,19 @@ app.delete('/api/projects/:name', h(async (req, res) => {
   res.json(board);
 }));
 
+// Trust boundary: on a shared board an item may only name one of that board's projects
+// (so nothing creates In-house or a new project there by the back door).
+function sharedProjectOnly(req, b, project) {
+  if (req.sharedRepo && !b.projects.includes(project)) throw new HttpError(400, 'That project isn’t on this shared board.');
+}
+
 app.post('/api/items', h(async (req, res) => {
   const body = req.body || {};
   if (!oneLine(body.title, 200)) throw new HttpError(400, 'Title required.');
   const item = sanitizeItem(body, null);
   // Adding the same id twice (a retried add) keeps the one already saved.
   const saved = await req.store.mutateBoard(b => {
+    sharedProjectOnly(req, b, item.project);
     const existing = b.items.find(i => i.id === item.id);
     if (existing) return existing;
     // New items start in their project's current stage.
@@ -364,6 +371,7 @@ app.post('/api/items/batch', h(async (req, res) => {
   });
   const added = await req.store.mutateBoard(b => {
     const fresh = [];
+    items.forEach(it => sharedProjectOnly(req, b, it.project));
     items.forEach(it => {
       if (b.items.some(x => x.id === it.id)) return;
       if (it.project && it.project !== IN_HOUSE && !it.stage) it.stage = projectStage(b, it.project);
@@ -384,6 +392,7 @@ app.patch('/api/items/:id', h(async (req, res) => {
     const idx = b.items.findIndex(i => i.id === req.params.id);
     if (idx < 0) throw new HttpError(404, 'Item not found.');
     b.items[idx] = sanitizeItem(req.body || {}, b.items[idx]);
+    if (req.body && 'project' in req.body) sharedProjectOnly(req, b, b.items[idx].project);
     return b.items[idx];
   }, it => (req.query.undo === '1' ? 'Undo change: ' : 'Update item: ') + it.title);
   res.json(item);

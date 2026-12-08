@@ -62,4 +62,88 @@ test.describe('shared', () => {
     ok(true, 'new shared item appears after refresh');
     done();
   });
+  // Step 3: writes on a shared item or project go to the shared repo's files, never the own board.
+  test('writes route to the shared repo', async ({ browser, app }, testInfo) => {
+    const { ok, done } = checks(testInfo);
+    const dir = path.join(app.dataDir, 'shared', 'matt', 'triage-shared-joint');
+    fs.mkdirSync(dir, { recursive: true });
+    const sb = () => JSON.parse(fs.readFileSync(path.join(dir, 'board.json'), 'utf8'));
+    const sa = () => JSON.parse(fs.readFileSync(path.join(dir, 'archive.json'), 'utf8'));
+    const own = () => JSON.parse(fs.readFileSync(path.join(app.dataDir, 'board.json'), 'utf8'));
+    const j1 = item('i-sh-j1', 'Joint task', 'Joint', { subtasks: [{ id: 's-aaa-bbb', text: 'Step one', done: false }] });
+    fs.writeFileSync(path.join(dir, 'board.json'), JSON.stringify({ projects: ['Joint'], projectColors: {}, items: [j1] }));
+    const wait = async (cond, what) => {
+      for (let n = 0; n < 60; n++) { try { if (cond()) return true; } catch (_) { /* not written yet */ } await new Promise(r => setTimeout(r, 100)); }
+      ok(false, 'timed out: ' + what); return false;
+    };
+    const ji = id => sb().items.find(i => i.id === id);
+
+    const ctx = await browser.newContext({ viewport: { width: 1300, height: 900 } });
+    const page = await ctx.newPage();
+    page.on('pageerror', e => ok(false, 'page error: ' + e.message));
+    await page.goto(app.baseURL);
+    await page.waitForSelector('.card[data-id="i-sh-j1"]');
+    const setSel = (sel, v) => page.evaluate(([q, x]) => { const e = document.querySelector(q); e.value = x; e.dispatchEvent(new Event('change', { bubbles: true })); }, [sel, v]);
+    const card = id => page.locator('.card[data-id="' + id + '"]');
+
+    // priority, status (done) and a step tick land in the shared board
+    await card('i-sh-j1').locator('[data-act="more"]').click();
+    await page.click('#pop [data-a="edit"]');
+    const opts = await page.evaluate(() => Array.from(document.getElementById('mProj').options).map(o => o.value));
+    ok(opts.length === 1 && opts[0] === 'Joint', 'edit form offers only Joint: ' + opts);
+    await setSel('#mPrio', 'critical');
+    await page.click('#mSave');
+    await wait(() => ji('i-sh-j1').prio === 'critical', 'priority in shared board');
+    await card('i-sh-j1').locator('[data-act="more"]').click();
+    await page.click('#pop [data-a="open"]');
+    await page.locator('#detail .sub').nth(0).locator('.sub-cb').click();
+    await wait(() => ji('i-sh-j1').subtasks[0].done === true, 'step tick in shared board');
+    await page.keyboard.press('Escape');
+    await card('i-sh-j1').locator('[data-act="done"]').click();
+    await wait(() => ji('i-sh-j1').status === 'done', 'status in shared board');
+    ok(!own().items.some(i => i.id === 'i-sh-j1'), 'shared item never written to the own board');
+
+    // an own item's change still lands in the own board
+    await card('i-sh-mine').locator('[data-act="done"]').click();
+    await wait(() => own().items.find(i => i.id === 'i-sh-mine').status === 'done', 'own change in own board');
+
+    // add to Joint
+    await page.click('#addBtn');
+    const addOpts = await page.evaluate(() => Array.from(document.getElementById('mProj').options).map(o => o.value));
+    ok(addOpts.indexOf('Joint') >= 0 && addOpts.indexOf('Mine') >= 0, 'add form offers own and shared projects: ' + addOpts);
+    await page.fill('#mTitleIn', 'Added to Joint');
+    await setSel('#mProj', 'Joint');
+    await page.click('#mSave');
+    await wait(() => sb().items.some(i => i.title === 'Added to Joint'), 'new item in shared board');
+    ok(!own().items.some(i => i.title === 'Added to Joint'), 'new shared item not on the own board');
+
+    // quick add to Joint
+    await page.click('#qaBtn');
+    await setSel('#qaProj', 'Joint');
+    await page.fill('#qaText', 'Quick one\nQuick two');
+    await new Promise(r => setTimeout(r, 350));
+    await page.click('#qaAdd');
+    await wait(() => sb().items.filter(i => /^Quick/.test(i.title)).length === 2, 'quick add in shared board');
+    ok(!own().items.some(i => /^Quick/.test(i.title)), 'quick-add items not on the own board');
+
+    // no project list sent to the own board ever contains Joint
+    ok(own().projects.indexOf('Joint') < 0, 'own board.json projects leave Joint out');
+
+    // close Joint -> shared archive; reopen -> back in the shared board
+    await page.click('#manageProj');
+    await page.click('#plist .pcl[data-p="Joint"]');
+    await page.click('#cOk');
+    await wait(() => sb().projects.indexOf('Joint') < 0 && sa().projects.some(p => p.name === 'Joint') && sa().items.length >= 3, 'closed into the shared archive');
+    ok(!fs.existsSync(path.join(app.dataDir, 'archive.json')) || !JSON.stringify(JSON.parse(fs.readFileSync(path.join(app.dataDir, 'archive.json'), 'utf8'))).includes('Joint'), 'own archive has no Joint');
+    await page.click('#pClose');
+    await page.click('#navArchive');
+    await page.waitForSelector('#archList');
+    await page.waitForSelector('#archProj option[value="Joint"]', { state: 'attached' });
+    await setSel('#archProj', 'Joint');
+    await page.click('#archBanner [data-act="reopen"]');
+    await page.click('#cOk');
+    await wait(() => sb().projects.indexOf('Joint') >= 0 && sb().items.length >= 3, 'reopened into the shared board');
+    ok(own().projects.indexOf('Joint') < 0, 'own board still has no Joint');
+    done();
+  });
 });

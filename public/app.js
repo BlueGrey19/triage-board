@@ -186,6 +186,7 @@
         if (!itemById(b.id)) {
           var added = Object.assign({ status: 'open', createdAt: new Date().toISOString() }, b);
           if (added.status === 'done') added.doneAt = added.createdAt;
+          if (projRepo(added.project)) added._src = projRepo(added.project);
           if (!added.stage || !added.project) delete added.stage;
           board.items.push(added);
         }
@@ -195,6 +196,7 @@
           if (itemById(n.id)) return;
           var bi = Object.assign({ status: 'open', createdAt: new Date().toISOString() }, n);
           if (staged(bi.project)) bi.stage = projStage(bi.project); else delete bi.stage;
+          if (projRepo(bi.project)) bi._src = projRepo(bi.project);
           board.items.push(bi);
         });
         break;
@@ -426,9 +428,50 @@
     });
   }
 
+  // Where an op is saved. Returns the shared repo it belongs to, or '' for my own board.
+  // Time, timer, snippet-link and company-log ops are private and always stay on my own board.
+  function opRepo(op) {
+    var b = op.b || {}, it;
+    if (/^(time|timer|snip|co|link)\./.test(op.t) || op.t === 'proj.add') return '';
+    if (op.t === 'item.add') return projRepo(b.project);
+    if (op.t.indexOf('proj.') === 0) return projRepo(op.k);
+    it = itemById(op.k);
+    return it && it._src || '';
+  }
+  function projRepo(name) { var s = sharedOf(name); return s ? s.repo : ''; }
+  // One op per store: batch ops are split by where each item lives.
+  function splitOp(op) {
+    var t = op.t, groups = {}, order = [];
+    if (t === 'item.batch' || t === 'arch.add' || t === 'arch.restore') {
+      (t === 'item.batch' ? op.b.items : op.snap.items).forEach(function (it) {
+        var r = (t === 'item.batch' ? projRepo(it.project) : it._src) || '';
+        if (!groups[r]) { groups[r] = []; order.push(r); }
+        groups[r].push(it);
+      });
+      if (order.length > 1) {
+        return order.map(function (r) {
+          var o = Object.assign({}, op), part = groups[r];
+          if (t === 'item.batch') o.b = { items: part };
+          else { o.b = Object.assign({}, op.b, { ids: part.map(function (i) { return i.id; }) }); o.snap = Object.assign({}, op.snap, { items: part }); }
+          o.k = part[0].id;
+          return routeOp(o, r);
+        });
+      }
+      return [routeOp(op, order[0] || '')];
+    }
+    return [routeOp(op, opRepo(op))];
+  }
+  function routeOp(op, repo) {
+    if (repo) {
+      op.u = '/api/s/' + repo + op.u.slice(4);
+      (board.shared || []).forEach(function (s) { if (s.repo === repo) op.sname = s.name; });
+    }
+    return op;
+  }
+
   // Make a change: show it now, save it in the background.
   function change(op) {
-    op.id = rid(); op.tries = 0;
+    var ops = splitOp(op); // before applying: a delete removes the item that says where it lives
     applyOp(op);
     if (isSnipOp(op)) afterSnipsChange();
     else {
@@ -436,11 +479,13 @@
       if (isArchOp(op) && archive) renderArchive();
     }
     readQueue(); // pick up anything another tab queued
-    queue.push(op); writeQueue();
+    ops.forEach(function (o) { o.id = rid(); o.tries = 0; queue.push(o); });
+    writeQueue();
     flush();
   }
 
-  function dropMessage(op, err) {
+  function dropMessage(op, err, code) {
+    if (code === 'shared') return 'You no longer have access to ' + (op.sname || 'that shared project') + ', so that change wasn’t saved.';
     var what = op.label ? '“' + op.label + '”' : 'that change';
     if (op.t === 'item.patch' && /not found/i.test(err)) return what + ' was deleted somewhere else, so your change wasn’t saved.';
     if (op.t.indexOf('link.') === 0 && /not found/i.test(err)) return what + ' wasn’t linked because its item or snippet was deleted somewhere else.';
@@ -469,6 +514,7 @@
       return r.json().catch(function () { return {}; }).then(function (data) {
         if (r.ok) return null;
         var msg = data.error || ('Request failed (' + r.status + ')');
+        if (data.code === 'shared') return dropMessage(op, msg, 'shared'); // lost access: drop it, stay signed in
         // Signed out or repo gone: keep the change, it's sent after signing back in.
         if (data.code === 'auth' || data.code === 'setup') throw fail('auth', msg);
         if (r.status === 502 || r.status === 503 || r.status === 504) throw fail('retry', msg);
@@ -1939,7 +1985,7 @@
     return '/api/items/' + encodeURIComponent(itemId) + '/snippets' + (sid ? '/' + encodeURIComponent(sid) : '');
   }
   function linkSnippet(itemId, sid) {
-    var it = itemById(itemId); if (!it) return;
+    var it = itemById(itemId); if (!it || it._src) return; // snippets are private
     var cur = it.snippets || [];
     if (cur.indexOf(sid) >= 0) return;
     if (cur.length >= MAX_LINKS) { toast('An item can have up to ' + MAX_LINKS + ' linked snippets.'); return; }
@@ -1947,7 +1993,7 @@
     change({ t: 'link.add', m: 'POST', u: linkUrl(itemId), b: { snippetId: sid }, k: itemId, sid: sid, label: s ? s.title : sid });
   }
   function unlinkSnippet(itemId, sid) {
-    var it = itemById(itemId); if (!it || (it.snippets || []).indexOf(sid) < 0) return;
+    var it = itemById(itemId); if (!it || it._src || (it.snippets || []).indexOf(sid) < 0) return;
     var s = snipById(sid);
     change({ t: 'link.del', m: 'DELETE', u: linkUrl(itemId, sid), k: itemId, sid: sid, label: s ? s.title : sid });
   }
@@ -2472,8 +2518,10 @@
   var modalBg = document.getElementById('modalBg');
   var mErr = document.getElementById('mErr');
 
-  function fillProjectSelect(sel) {
-    sel.innerHTML = '<option value="">(no project)</option>' + board.projects.map(function (p) { return '<option>' + esc(p) + '</option>'; }).join('');
+  // it (when editing): only projects of the item's own kind, own or the same shared repo.
+  function fillProjectSelect(sel, it) {
+    var kind = it ? projRepo(it.project) : '';
+    sel.innerHTML = (kind ? '' : '<option value="">(no project)</option>') + board.projects.filter(function (p) { return !it || projRepo(p) === kind; }).map(function (p) { return '<option>' + esc(p) + '</option>'; }).join('');
   }
   // The Stage field only shows with a project; it starts at that project's current stage.
   function setStageField(project, stage) {
@@ -2519,7 +2567,7 @@
     document.getElementById('mSave').textContent = 'Save changes';
     mErr.textContent = '';
     document.getElementById('mTitleIn').value = it.title || '';
-    fillProjectSelect(document.getElementById('mProj'));
+    fillProjectSelect(document.getElementById('mProj'), it);
     document.getElementById('mProj').value = it.project || '';
     document.getElementById('mPrio').value = it.prio || 'medium';
     document.getElementById('mCat').value = catOf(it);
@@ -2810,7 +2858,8 @@
              'aria-label="Colour for ' + esc(p) + ': ' + colorName(k) + '" title="Colour: ' + colorName(k) + '">' +
              '<span class="sw" style="--c:' + pcVar(k) + '"></span></button>' +
              '<span class="pn">' + esc(p) + '</span><span class="pcount">' + n + ' item' + (n === 1 ? '' : 's') + '</span>' +
-             (sharedOf(p) ? sharedBadge(p).replace('class="sbadge"', 'class="sbadge pfixed"') // no Close/Remove until shared writes are routed
+             (sharedOf(p) ? sharedBadge(p).replace('class="sbadge"', 'class="sbadge pfixed"') + // Remove is for leaving/stopping (not built yet)
+                 '<button class="pcl" data-p="' + esc(p) + '" title="Move this project and its items to the Archive">Close</button>'
              : p === IN_HOUSE ? '<span class="pfixed" title="Built in: for admin, research, webinars and other in-house work">Built in</span>'
                : '<button class="pcl" data-p="' + esc(p) + '" title="Move this project and its items to the Archive">Close</button>' +
                  '<button class="prm" data-p="' + esc(p) + '">Remove</button>') + '</li>';
@@ -3517,7 +3566,7 @@
       var sa = shared[s.repo] && shared[s.repo].archive; if (!sa) return;
       archive.items = archive.items.concat(sharedItems(s.repo, sa.items));
       (sa.projects || []).forEach(function (p) {
-        if (!archive.projects.some(function (x) { return x.name === p.name; })) archive.projects.push(p);
+        if (!archive.projects.some(function (x) { return x.name === p.name; })) archive.projects.push(Object.assign({}, p, { _src: s.repo }));
       });
     });
     applyPending('arch'); // changes not saved yet stay on screen
