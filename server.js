@@ -24,7 +24,7 @@ if (process.env.TRIAGE_NO_DOTENV !== '1') require('./lib/env').loadEnv(path.join
 
 const {
   HttpError, SNIPPET_ID_RE, ITEM_ID_RE, SUBTASK_ID_RE, MAX_SUBTASKS, MAX_SNIPPET_LINKS, sanitizeSubtask,
-  IN_HOUSE, TIME_ID_RE, MAX_TIME_ENTRIES, MAX_ENTRY_MINS, cleanIso, sanitizeTimeEntry, normalizeBoard, cleanProjectColor, STAGES, STAGE_KEYS, projectStage, effectiveStage, oneLine, sanitizeItem, sanitizeSnippet
+  IN_HOUSE, lastCat, TIME_ID_RE, MAX_TIME_ENTRIES, MAX_ENTRY_MINS, cleanIso, sanitizeTimeEntry, normalizeBoard, cleanProjectColor, STAGES, STAGE_KEYS, projectStage, effectiveStage, oneLine, sanitizeItem, sanitizeSnippet
 } = require('./lib/model');
 const { fmtMins } = require('./public/timeutil');
 const { GitHubError, request, authorizeUrl, exchangeCode, refreshToken } = require('./lib/github');
@@ -433,6 +433,7 @@ function addTimeEntry(it, entry) {
   if (!Array.isArray(it.time)) it.time = [];
   if (it.time.some(e => e.id === entry.id)) return;
   if (it.time.length >= MAX_TIME_ENTRIES) throw new HttpError(400, 'This item already has ' + MAX_TIME_ENTRIES + ' time entries.');
+  if (!entry.cat) entry.cat = lastCat(it); // no category sent (e.g. a stopped timer): the item's last one
   it.time.push(entry);
 }
 
@@ -527,7 +528,7 @@ app.patch('/api/items/:id/time/:tid', h(async (req, res) => {
     if (idx < 0) throw new HttpError(404, 'Time entry not found.');
     // Only the fields that were sent change.
     const patch = {};
-    ['day', 'mins', 'note'].forEach(k => { if (k in body) patch[k] = body[k]; });
+    ['day', 'mins', 'note', 'cat'].forEach(k => { if (k in body) patch[k] = body[k]; });
     const next = sanitizeTimeEntry(patch, it.time[idx]);
     if (!next) throw new HttpError(400, BAD_TIME);
     it.time[idx] = next;
@@ -548,6 +549,46 @@ app.delete('/api/items/:id/time/:tid', h(async (req, res) => {
     if (!it.time.length) delete it.time;
   }, () => 'Remove time: ' + title);
   res.json({ ok: true });
+}));
+
+/* ---------- In-house: a new year ---------- */
+
+// The archived copy of an In-house item's old year gets an id made from the item's,
+// so a retry finds the copy it already wrote instead of making a second one.
+function yearCopyId(id, yr) {
+  const [, a, b] = id.split('-');
+  return 'i-' + a.slice(0, 11) + 'y' + yr + '-' + b;
+}
+
+// Start a year on the In-house items: each item's time from before 1 January moves
+// to the Archive as a done copy, "<title> (<last year>)", so old Timesheet weeks
+// still show it, and the item carries on with an empty log. Archive copy first,
+// like the other moves.
+app.post('/api/inhouse/new-year', h(async (req, res) => {
+  const year = req.body && req.body.year;
+  if (!Number.isInteger(year) || year < 2000 || year > 9999) throw new HttpError(400, 'Send the year to start.');
+  const cut = year + '-01-01', now = new Date().toISOString();
+  const board = await req.store.getBoard();
+  const copies = [];
+  board.items.forEach(it => {
+    const old = it.project === IN_HOUSE ? (it.time || []).filter(e => e.day < cut) : [];
+    if (!old.length) return;
+    copies.push({ ...it, id: yearCopyId(it.id, year - 1), title: oneLine(it.title + ' (' + (year - 1) + ')', 200),
+      status: 'done', doneAt: now, time: old, archivedAt: now });
+  });
+  if (!copies.length) return res.json({ ok: true, moved: 0 });
+  const message = 'Start ' + year + ': archive ' + (year - 1) + ' time on ' + copies.length + ' In-house item' + (copies.length === 1 ? '' : 's');
+  await req.store.mutateArchive(a => {
+    copies.forEach(c => { if (!a.items.some(x => x.id === c.id)) a.items.push(c); });
+  }, message);
+  await req.store.mutateBoard(b => {
+    b.items.forEach(it => {
+      if (it.project !== IN_HOUSE || !it.time) return;
+      it.time = it.time.filter(e => e.day >= cut);
+      if (!it.time.length) delete it.time;
+    });
+  }, message);
+  res.json({ ok: true, moved: copies.length });
 }));
 
 /* ---------- linked snippets ---------- */

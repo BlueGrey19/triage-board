@@ -261,6 +261,7 @@
           if ('mins' in b) tpe.mins = b.mins;
           if ('day' in b) tpe.day = b.day;
           if ('note' in b) { if (b.note) tpe.note = b.note; else delete tpe.note; }
+          if ('cat' in b && TU.CATS.indexOf(b.cat) >= 0) tpe.cat = b.cat;
         }
         break;
       case 'time.del':
@@ -326,7 +327,7 @@
     if (!it) return;
     if (!it.time) it.time = [];
     if (it.time.some(function (x) { return x.id === e.id; })) return;
-    var n = { id: e.id, day: e.day, mins: e.mins };
+    var n = { id: e.id, day: e.day, mins: e.mins, cat: TU.CATS.indexOf(e.cat) >= 0 ? e.cat : TU.lastCat(it) };
     if (e.note) n.note = e.note;
     if (e.start) n.start = e.start;
     it.time.push(n);
@@ -746,15 +747,22 @@
     return esc(t.slice(0, cut + 1)) + '<span class="nw">' + esc(t.slice(cut + 1)) + icon + '</span>';
   }
 
+  function weekTime(it) {
+    var wk = TU.weekStart(new Date());
+    return (it.time || []).reduce(function (n, e) { return e.day >= wk ? n + e.mins : n; }, 0);
+  }
   function cardHTML(it, showProject) {
     var st = it.status || 'open';
     var running = !!board.timer && board.timer.item === it.id;
     var h = '<article class="card s-' + st + (running ? ' timing' : '') + '" data-id="' + esc(it.id) + '" draggable="true" tabindex="0" aria-label="' + esc(it.title) + '">';
-    h += '<button class="check" data-act="done" aria-label="' + (st === 'done' ? 'Mark not done' : 'Mark done') + '">' + ICON.check + '</button>';
+    var ih = it.project === IN_HOUSE; // ongoing all year: no done tick or status
+    h += ih ? '<span class="check ongoing" aria-hidden="true">' + ICON.clock + '</span>'
+      : '<button class="check" data-act="done" aria-label="' + (st === 'done' ? 'Mark not done' : 'Mark done') + '">' + ICON.check + '</button>';
     h += '<h3 class="ct">' + titleWithNote(it) + '</h3>';
     h += '<button class="more" data-act="more" aria-label="More actions" aria-haspopup="menu" aria-expanded="false">' + ICON.more + '</button>';
     h += '<div class="meta">';
-    h += '<button class="pill ' + st + '" data-act="status" aria-haspopup="menu" title="Change status">' + SLAB[st] + '</button>';
+    h += ih ? '<span class="pill ongoing" title="In-house items stay open all year">Ongoing</span>'
+      : '<button class="pill ' + st + '" data-act="status" aria-haspopup="menu" title="Change status">' + SLAB[st] + '</button>';
     if (showProject && it.project) h += projChip(it.project);
     // Items left behind in an earlier stage say so; current-stage items stay clean.
     if (staged(it.project) && stageIdx(itemStage(it)) < stageIdx(projStage(it.project))) h += stageChip(itemStage(it), 'From an earlier stage');
@@ -774,9 +782,9 @@
       var llabel = plural(links.length, 'linked snippet', 'linked snippets');
       h += '<span class="links" title="' + llabel + '" aria-label="' + llabel + '">' + ICON.link + links.length + '</span>';
     }
-    var tt = timeTotal(it);
+    var tt = ih ? weekTime(it) : timeTotal(it);
     if (tt) {
-      var tlabel = 'Time logged: ' + TU.fmtMins(tt);
+      var tlabel = ih ? 'This week: ' + TU.fmtMins(tt) : 'Time logged: ' + TU.fmtMins(tt);
       h += '<span class="ttl" title="' + tlabel + '" aria-label="' + tlabel + '">' + ICON.clock + TU.fmtMins(tt) + '</span>';
     }
     if (running) {
@@ -891,10 +899,13 @@
     var done = scoped.filter(function (i) { return i.status === 'done'; }).length;
     archDoneBtn.hidden = !done;
     document.getElementById('archDoneLab').innerHTML = '<span class="lab-long">Archive ' + done + ' done</span><span class="lab-short">Archive ' + done + '</span>';
+    // In-house items never finish, so they stay out of the done count (and the In-house view has no progress).
+    var counted = scoped.filter(function (i) { return i.project !== IN_HOUSE; }).length;
+    document.querySelector('.hero-foot').style.display = filters.project === IN_HOUSE ? 'none' : '';
     document.getElementById('doneN').textContent = done;
-    document.getElementById('totN').textContent = scoped.length;
-    document.getElementById('leftN').textContent = scoped.length - done;
-    var pct = scoped.length ? Math.round(done / scoped.length * 100) : 0;
+    document.getElementById('totN').textContent = counted;
+    document.getElementById('leftN').textContent = counted - done;
+    var pct = counted ? Math.round(done / counted * 100) : 0;
     document.getElementById('barFill').style.width = pct + '%';
     document.getElementById('donePct').textContent = pct + '%';
     var gf = document.getElementById('groupFilter');
@@ -938,6 +949,10 @@
       var hi = board.items.some(function (i) { return i.project === IN_HOUSE; }) ? '' :
         '<p class="stage-hint">Your home for work that isn’t a client project.</p>' +
         '<button type="button" class="btn primary sm" data-starter="1">Add ' + STARTERS.join(', ') + '</button>';
+      var yr = new Date().getFullYear();
+      if (board.items.some(function (i) { return i.project === IN_HOUSE && (i.time || []).some(function (e) { return e.day < yr + '-01-01'; }); })) {
+        hi += '<button type="button" class="btn sm" data-newyear="1" title="Move last year’s In-house time to the Archive and start ' + yr + ' fresh">Start ' + yr + '</button>';
+      }
       hi += snipsBtn(name);
       stageBarEl.innerHTML = hi; stageBarEl.hidden = !hi; return;
     }
@@ -961,6 +976,20 @@
     var tr = stageBarEl.querySelector('.stage-track'), seg = stageBarEl.querySelector('.stage-seg.cur');
     if (tr.scrollWidth > tr.clientWidth) tr.scrollLeft = Math.max(0, seg.offsetLeft - 40);
   }
+  function startNewYear() {
+    var yr = new Date().getFullYear(), last = yr - 1;
+    confirmDialog({ title: 'Start ' + yr + '?', ok: 'Start ' + yr, plain: true,
+      message: 'Time logged on In-house items before 1 January moves to the Archive as “<item> (' + last + ')”, and the items start ' + yr + ' with no time. Old Timesheet weeks still show it.' }).then(function (ok) {
+      if (!ok) return;
+      api('POST', '/api/inhouse/new-year', { year: yr }).then(function (r) {
+        toast(r.moved ? last + ' time archived on ' + plural(r.moved, 'item', 'items') + '. Happy ' + yr + '!' : 'Nothing from ' + last + ' to archive.', true);
+        archive = null; archLoaded = false;
+        return loadBoard().then(function () { if (page === 'timesheet' || page === 'archive') loadArchive(); });
+      }, function (err) {
+        toast(err.offline ? 'You’re offline. Start ' + yr + ' once you’re back online.' : err.message);
+      });
+    });
+  }
   var STARTERS = ['Admin', 'Research', 'Webinars', 'Certification exams'];
   function snipsBtn(name) {
     var psn = projectSnippets(name);
@@ -982,6 +1011,7 @@
       if (html) openPop(sb, '<p class="pop-label">Snippets for ' + esc(name) + '</p>' + html, function (d) { if (d.sid) openSnippetPage(d.sid); });
       return;
     }
+    if (e.target.closest('[data-newyear]')) { startNewYear(); return; }
     if (e.target.closest('[data-starter]')) {
       var items = STARTERS.map(function (t) { return { id: 'i-' + rid(), title: t, project: IN_HOUSE, prio: 'low', group: '', status: 'open' }; });
       change({ t: 'item.batch', m: 'POST', u: '/api/items/batch', b: { items: items }, k: items[0].id, label: items.length + ' items' });
@@ -1917,10 +1947,15 @@
   /* Time section of the popup: total, timer button, entries (newest first), add row.
    * What's typed in the add row, and an entry being edited, live in these variables,
    * so they survive the popup being rebuilt. */
-  var timeDraft = { d: '', y: '', n: '' };   // add row: duration, day, note
+  var timeDraft = { d: '', y: '', n: '', c: '' }; // add row: duration, day, note, category ('' = the item's last one)
+  var timeOlderOpen = false;                  // the "Earlier" entries are folded away until opened
   var timeEdit = null;                        // { tid, d, y, n } while an entry is being edited
   var timeErr = { where: '', msg: '' };       // 'add' or 'edit' + the message under it
-  function resetTimeState() { timeDraft = { d: '', y: '', n: '' }; timeEdit = null; timeErr = { where: '', msg: '' }; }
+  function resetTimeState() { timeDraft = { d: '', y: '', n: '', c: '' }; timeEdit = null; timeErr = { where: '', msg: '' }; timeOlderOpen = false; }
+  function catSelectHTML(f, val, dis) {
+    return '<select class="te-in te-cat-in" data-f="' + f + '" aria-label="Timesheet category" title="Timesheet category"' + (dis ? ' disabled' : '') + '>' +
+      TU.CATS.map(function (c) { return '<option' + (c === val ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select>';
+  }
   function timeUrl(itemId, tid) {
     return '/api/items/' + encodeURIComponent(itemId) + '/time' + (tid ? '/' + encodeURIComponent(tid) : '');
   }
@@ -1933,17 +1968,17 @@
     return '<p class="te-err" data-where="' + where + '" role="alert">' + (timeErr.where === where ? esc(timeErr.msg) : '') + '</p>';
   }
   function timeRowHTML(e) {
-    var label = TU.dayLabel(e.day) + ', ' + TU.fmtMins(e.mins) + (e.note ? ', ' + e.note : '');
+    var label = TU.dayLabel(e.day) + ', ' + TU.fmtMins(e.mins) + ', ' + TU.catOf(e) + (e.note ? ', ' + e.note : '');
     if (timeEdit && timeEdit.tid === e.id) {
       return '<li class="te editing" data-tid="' + esc(e.id) + '"><div class="te-edit">' +
         '<input type="text" class="te-in" data-f="ed-dur" value="' + esc(timeEdit.d) + '" maxlength="12" autocomplete="off" aria-label="Duration">' +
-        '<input type="date" class="te-in" data-f="ed-day" value="' + esc(timeEdit.y) + '" aria-label="Date">' +
+        '<input type="date" class="te-in" data-f="ed-day" value="' + esc(timeEdit.y) + '" aria-label="Date">' + catSelectHTML('ed-cat', timeEdit.c) +
         '<input type="text" class="te-in te-wide" data-f="ed-note" value="' + esc(timeEdit.n) + '" maxlength="200" autocomplete="off" placeholder="Note (optional)" aria-label="Note">' +
         '<span class="te-btns"><button type="button" class="btn sm primary" data-dact="time-save">Save</button>' +
         '<button type="button" class="btn sm" data-dact="time-cancel">Cancel</button></span></div>' + timeErrHTML('edit') + '</li>';
     }
     return '<li class="te" data-tid="' + esc(e.id) + '"><button type="button" class="te-main" title="Click to edit" aria-label="Edit time entry: ' + esc(label) + '">' +
-      '<span class="te-day">' + TU.dayLabel(e.day) + '</span><span class="te-dur">' + TU.fmtMins(e.mins) + '</span>' +
+      '<span class="te-day">' + TU.dayLabel(e.day) + '</span><span class="te-dur">' + TU.fmtMins(e.mins) + '</span><span class="te-cat">' + esc(TU.catOf(e)) + '</span>' +
       (e.note ? '<span class="te-note">' + esc(e.note) + '</span>' : '') + '</button>' +
       '<button type="button" class="te-rm" aria-label="Remove time entry: ' + esc(label) + '" title="Remove">&times;</button></li>';
   }
@@ -1956,16 +1991,34 @@
       ? '<button type="button" class="btn sm te-run on" data-dact="timer-stop" title="Stop the timer"><i class="trun-dot" aria-hidden="true"></i><span class="t-live">' + clockNow() + '</span>' + ICON.stop + 'Stop</button>'
       : '<button type="button" class="btn sm te-run" data-dact="timer-start" title="' + (board.timer ? 'Stops the timer on the other item and starts this one' : 'Start a timer') + '">' + ICON.play + 'Start timer</button>';
     h += '</div>';
-    var list = sortedTime(it);
-    if (list.length) h += '<ul class="te-list">' + list.map(timeRowHTML).join('') + '</ul>';
     h += '<div class="te-add">' +
       '<input type="text" class="te-in" data-f="add-dur" value="' + esc(timeDraft.d) + '" maxlength="12" autocomplete="off" aria-label="Time to add, for example 1h30, 1.5h, 1:30 or 45m" title="For example 1h30, 1.5h, 1:30 or 45m" placeholder="+ Add time"' + (full ? ' disabled' : '') + '>' +
       '<input type="date" class="te-in" data-f="add-day" value="' + esc(timeDraft.y || todayStr()) + '" aria-label="Date"' + (full ? ' disabled' : '') + '>' +
+      catSelectHTML('add-cat', timeDraft.c || TU.lastCat(it), full) +
       '<input type="text" class="te-in te-wide" data-f="add-note" value="' + esc(timeDraft.n) + '" maxlength="200" autocomplete="off" aria-label="Note (optional)" placeholder="Note (optional)"' + (full ? ' disabled' : '') + '>' +
       '<button type="button" class="btn sm" data-dact="time-add"' + (full ? ' disabled' : '') + '>Add</button></div>';
     h += timeErrHTML('add');
+    // This week's entries; older ones fold away by month so the list stays short.
+    var wk = TU.weekStart(new Date()), list = sortedTime(it);
+    var recent = list.filter(function (e) { return e.day >= wk; }), older = list.filter(function (e) { return e.day < wk; });
+    if (recent.length) h += '<ul class="te-list">' + recent.map(timeRowHTML).join('') + '</ul>';
+    if (older.length) {
+      if (timeEdit && older.some(function (e) { return e.id === timeEdit.tid; })) timeOlderOpen = true;
+      var om = older.reduce(function (n, e) { return n + e.mins; }, 0), months = [];
+      older.forEach(function (e) {
+        var k = e.day.slice(0, 7), m = months[months.length - 1];
+        if (!m || m.k !== k) months.push(m = { k: k, mins: 0, list: [] });
+        m.mins += e.mins; m.list.push(e);
+      });
+      h += '<details class="te-older"' + (timeOlderOpen ? ' open' : '') + '><summary>Earlier: ' + plural(older.length, 'entry', 'entries') + ', ' + TU.fmtMins(om) + '</summary>' +
+        months.map(function (m) {
+          return '<p class="te-month">' + monthLabel(m.k) + ' <span>' + TU.fmtMins(m.mins) + '</span></p><ul class="te-list">' + m.list.map(timeRowHTML).join('') + '</ul>';
+        }).join('') + '</details>';
+    }
     return h + '</div>';
   }
+  var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  function monthLabel(ym) { return MONTHS[+ym.slice(5, 7) - 1] + ' ' + ym.slice(0, 4); }
   function setTimeErr(where, msg) {
     timeErr = { where: where, msg: msg };
     var el = detailEl.querySelector('.te-err[data-where="' + where + '"]');
@@ -1980,7 +2033,7 @@
     if (!mins) return setTimeErr('add', timeDraft.d.trim() ? TIME_HELP : 'Type how long, e.g. 1h30 or 45m.');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return setTimeErr('add', 'Pick a date.');
     if ((it.time || []).length >= MAX_TIME) return setTimeErr('add', 'An item can have up to ' + MAX_TIME + ' time entries.');
-    var e = { id: 't-' + rid(), day: day, mins: mins };
+    var e = { id: 't-' + rid(), day: day, mins: mins, cat: timeDraft.c || TU.lastCat(it) };
     var note = timeDraft.n.replace(/[\r\n]+/g, ' ').trim();
     if (note) e.note = note;
     timeDraft.d = ''; timeDraft.n = ''; timeErr = { where: '', msg: '' };
@@ -1997,6 +2050,7 @@
     if (mins !== cur.mins) diff.mins = mins;
     if (ed.y !== cur.day) diff.day = ed.y;
     if (note !== (cur.note || '')) diff.note = note;
+    if (ed.c !== TU.catOf(cur)) diff.cat = ed.c;
     timeEdit = null; timeErr = { where: '', msg: '' };
     if (!Object.keys(diff).length) { renderDetail(); focusTimeRow(ed.tid); return; }
     change({ t: 'time.patch', m: 'PATCH', u: timeUrl(it.id, ed.tid), b: diff, k: it.id, tk: ed.tid, label: it.title });
@@ -2070,7 +2124,9 @@
     groupsOf(it).forEach(function (g) { h += '<span class="chip">' + esc(g) + '</span>'; });
     h += '</div><h2 id="dTitle">' + esc(it.title) + '</h2></div>';
     h += '<div class="d-body">';
-    h += '<div class="d-section"><p class="d-label">Status</p><div class="d-status" role="group" aria-label="Status">' +
+    h += it.project === IN_HOUSE
+      ? '<div class="d-section"><p class="d-label">Status</p><p class="d-note">Ongoing. In-house items stay open all year: log time against them whenever you work on them.</p></div>'
+      : '<div class="d-section"><p class="d-label">Status</p><div class="d-status" role="group" aria-label="Status">' +
       STATUSES.map(function (s) { return '<button data-ds="' + s + '" data-s="' + s + '" aria-pressed="' + (s === st) + '">' + SLAB[s] + '</button>'; }).join('') + '</div></div>';
     h += '<div class="d-section"><p class="d-label">Description</p>' +
       (it.note ? '<p class="d-note">' + esc(it.note) + '</p>' : '<p class="d-note muted">No description yet. Click Edit to add one.</p>') + '</div>';
@@ -2176,7 +2232,7 @@
       else if (e.target.closest('.te-main')) {
         var tit = itemById(detailId), te = tit && timeEntryOf(tit, tid);
         if (te) {
-          timeEdit = { tid: tid, d: TU.fmtMins(te.mins), y: te.day, n: te.note || '' };
+          timeEdit = { tid: tid, d: TU.fmtMins(te.mins), y: te.day, n: te.note || '', c: TU.catOf(te) };
           timeErr = { where: '', msg: '' };
           renderDetail();
           var edIn = detailEl.querySelector('[data-f="ed-dur"]'); if (edIn) { edIn.focus(); edIn.select(); }
@@ -2199,12 +2255,15 @@
     else if (a.dataset.dact === 'del') confirmDelete(id);
     else if (a.dataset.dact === 'archive') { closeDetail(); archiveOne(id); }
   });
+  // Remember whether "Earlier" is open, so a re-render keeps it that way. (toggle doesn't bubble.)
+  detailBg.addEventListener('toggle', function (e) { if (e.target.classList && e.target.classList.contains('te-older')) timeOlderOpen = e.target.open; }, true);
   // What's typed in the Time section is kept in timeDraft / timeEdit.
   detailBg.addEventListener('input', function (e) {
     var f = e.target.dataset && e.target.dataset.f; if (!f) return;
     var v = e.target.value;
-    if (f === 'add-dur') timeDraft.d = v; else if (f === 'add-day') timeDraft.y = v; else if (f === 'add-note') timeDraft.n = v;
+    if (f === 'add-dur') timeDraft.d = v; else if (f === 'add-day') timeDraft.y = v; else if (f === 'add-note') timeDraft.n = v; else if (f === 'add-cat') timeDraft.c = v;
     else if (timeEdit && f === 'ed-dur') timeEdit.d = v; else if (timeEdit && f === 'ed-day') timeEdit.y = v; else if (timeEdit && f === 'ed-note') timeEdit.n = v;
+    else if (timeEdit && f === 'ed-cat') timeEdit.c = v;
     if (timeErr.msg) { timeErr = { where: '', msg: '' }; detailEl.querySelectorAll('.te-err').forEach(function (el) { el.textContent = ''; }); }
   });
   detailBg.addEventListener('change', function (e) {
@@ -2257,8 +2316,7 @@
   var mErr = document.getElementById('mErr');
 
   function fillProjectSelect(sel) {
-    sel.innerHTML = board.projects.map(function (p) { return '<option>' + esc(p) + '</option>'; }).join('')
-      || '<option value="">(add a project first)</option>';
+    sel.innerHTML = '<option value="">(no project)</option>' + board.projects.map(function (p) { return '<option>' + esc(p) + '</option>'; }).join('');
   }
   // The Stage field only shows with a project; it starts at that project's current stage.
   function setStageField(project, stage) {
@@ -2280,6 +2338,8 @@
     var sel = document.getElementById('mProj');
     fillProjectSelect(sel);
     if (filters.project !== 'all' && board.projects.indexOf(filters.project) >= 0) sel.value = filters.project;
+    // In-house is listed first, but a new item is a client item unless you're on the In-house view.
+    else sel.value = board.projects[1] || '';
     document.getElementById('mPrio').value = prio || (filters.prio !== 'all' ? filters.prio : 'medium');
     setStageField(sel.value, '');
     syncSelects();
@@ -3554,7 +3614,7 @@
         if (!row) row = { it: x.it, archived: x.archived, project: proj, cells: [0, 0, 0, 0, 0, 0, 0], ents: [[], [], [], [], [], [], []], total: 0 };
         var v = tsVal(e.mins);
         row.cells[di] += v; row.total += v; row.ents[di].push(e);
-        entries.push({ day: e.day, project: proj, title: x.it.title || '', exact: e.mins, mins: v, note: e.note || '', start: e.start || '' });
+        entries.push({ day: e.day, project: proj, title: x.it.title || '', cat: TU.catOf(e), exact: e.mins, mins: v, note: e.note || '', start: e.start || '' });
       });
       if (row) rows.push(row);
     });
@@ -3651,7 +3711,7 @@
       var di = +cell.dataset.di, html = '<p class="pop-label">' + esc(shortTitle(row.it.title)) + ' · ' + TU.dayLabel(d.days[di]) + '</p>';
       row.ents[di].slice().sort(function (a, b) { return String(a.start || '').localeCompare(String(b.start || '')); }).forEach(function (en) {
         var shown = tsVal(en.mins);
-        html += '<div class="ts-ent"><b>' + TU.fmtMins(en.mins) + '</b>' +
+        html += '<div class="ts-ent"><b>' + TU.fmtMins(en.mins) + '</b><span class="ts-ent-c">' + esc(TU.catOf(en)) + '</span>' +
           (shown !== en.mins ? '<span class="ts-ent-r">counts as ' + TU.fmtMins(shown) + '</span>' : '') +
           (en.note ? '<span class="ts-ent-n">' + esc(en.note) + '</span>' : '') + '</div>';
       });
@@ -3670,20 +3730,20 @@
     v = String(v == null ? '' : v);
     return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
   }
-  // One line per entry: Date, Project, Item, Hours, Note (tabs, so it pastes into cells).
+  // One line per entry: Date, Project, Item, Category, Hours, Note (tabs, so it pastes into cells).
   tsCopyBtn.addEventListener('click', function () {
     var list = tsData().entries; if (!list.length) return;
     var text = list.map(function (e) {
-      return [e.day, tsNoProj(e.project), e.title, tsHours(e.mins), e.note].map(tsClean).join('\t');
+      return [e.day, tsNoProj(e.project), e.title, e.cat, tsHours(e.mins), e.note].map(tsClean).join('\t');
     }).join('\n');
     copyText(text).then(function () { Crew.react('hoot', 'cheer'); Crew.refresh(); toast('Copied ' + plural(list.length, 'entry', 'entries'), true); },
       function () { toast('Could not copy. Try Download CSV instead.'); });
   });
   tsCsvBtn.addEventListener('click', function () {
     var list = tsData().entries; if (!list.length) return;
-    var lines = [['Date', 'Project', 'Item', 'Hours', 'Minutes', 'Note'].join(',')];
+    var lines = [['Date', 'Project', 'Item', 'Category', 'Hours', 'Minutes', 'Note'].join(',')];
     list.forEach(function (e) {
-      lines.push([e.day, tsNoProj(e.project), e.title, tsHours(e.mins), e.mins, e.note].map(csvField).join(','));
+      lines.push([e.day, tsNoProj(e.project), e.title, e.cat, tsHours(e.mins), e.mins, e.note].map(csvField).join(','));
     });
     var blob = new Blob([lines.join('\r\n') + '\r\n'], { type: 'text/csv;charset=utf-8' });
     var url = URL.createObjectURL(blob), a = document.createElement('a');

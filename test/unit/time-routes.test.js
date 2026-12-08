@@ -84,7 +84,7 @@ test('switching timers: one commit, the stopped timer is logged on its own item'
   assert.equal((await api('POST', '/api/timer/start', sw)).status, 200);
   assert.equal(since(n).length, 1, 'one commit for the whole switch');
   assert.match(since(n)[0], /^board\.json \| Start timer: Beta task \(stopped 25m on Alpha task\)$/);
-  assert.deepEqual(item(A1).time, [{ id: 't-aaa-0001', day: '2026-11-24', mins: 25, start: '2026-11-24T09:00:00.000Z' }]);
+  assert.deepEqual(item(A1).time, [{ id: 't-aaa-0001', day: '2026-11-24', mins: 25, cat: 'Other', start: '2026-11-24T09:00:00.000Z' }]);
   assert.deepEqual(B().timer, { item: B2, start: '2026-11-24T09:25:00.000Z', id: 't-bbb-0002' });
   // a retry of the switch: nothing more, no duplicate entry
   n = gh.log.length;
@@ -112,7 +112,7 @@ test('stop: logs the entry, clears the timer; retries and unknown ids', async ()
   assert.equal((await api('POST', '/api/timer/stop', stop)).status, 200);
   assert.deepEqual(since(n), ['board.json | Log 1h 15m: Alpha task']);
   assert.equal(B().timer, undefined);
-  assert.deepEqual(item(A1).time, [{ id: 't-aaa-0001', day: '2026-11-24', mins: 75, note: 'Client call', start: '2026-11-24T09:00:00.000Z' }]);
+  assert.deepEqual(item(A1).time, [{ id: 't-aaa-0001', day: '2026-11-24', mins: 75, cat: 'Other', note: 'Client call', start: '2026-11-24T09:00:00.000Z' }]);
   // retried stop: the timer is gone but the entry exists -> success, no commit, no duplicate
   n = gh.log.length;
   assert.equal((await api('POST', '/api/timer/stop', stop)).status, 200);
@@ -149,7 +149,7 @@ test('manual entries: add, edit, delete, with retries', async () => {
   const add = { id: 't-man-0001', day: '2026-11-23', mins: 90, note: 'Spec' };
   assert.equal((await api('POST', `/api/items/${A1}/time`, add)).status, 200);
   assert.deepEqual(since(n), ['board.json | Log 1h 30m: Alpha task']);
-  assert.deepEqual(item(A1).time, [{ id: 't-man-0001', day: '2026-11-23', mins: 90, note: 'Spec' }]);
+  assert.deepEqual(item(A1).time, [{ id: 't-man-0001', day: '2026-11-23', mins: 90, cat: 'Other', note: 'Spec' }]);
   // retried add
   n = gh.log.length;
   await api('POST', `/api/items/${A1}/time`, add);
@@ -158,9 +158,9 @@ test('manual entries: add, edit, delete, with retries', async () => {
   // edit: only the fields sent change
   assert.equal((await api('PATCH', `/api/items/${A1}/time/t-man-0001`, { mins: 45 })).status, 200);
   assert.deepEqual(since(n), ['board.json | Edit time: Alpha task']);
-  assert.deepEqual(item(A1).time[0], { id: 't-man-0001', day: '2026-11-23', mins: 45, note: 'Spec' });
+  assert.deepEqual(item(A1).time[0], { id: 't-man-0001', day: '2026-11-23', mins: 45, cat: 'Other', note: 'Spec' });
   await api('PATCH', `/api/items/${A1}/time/t-man-0001`, { day: '2026-11-22', note: '' });
-  assert.deepEqual(item(A1).time[0], { id: 't-man-0001', day: '2026-11-22', mins: 45 });
+  assert.deepEqual(item(A1).time[0], { id: 't-man-0001', day: '2026-11-22', mins: 45, cat: 'Other' });
   // retried edit with the same values: no commit
   n = gh.log.length;
   await api('PATCH', `/api/items/${A1}/time/t-man-0001`, { day: '2026-11-22', note: '' });
@@ -248,4 +248,45 @@ test('a timer whose item is not on the board is dropped when the board is read',
   await setup(b => { b.timer = { item: 'i-gone-0001', start: '2026-11-24T09:00:00.000Z', id: 't-aaa-0001' }; });
   const r = await api('GET', '/api/board');
   assert.equal('timer' in r.body, false);
+});
+
+test('categories: sent, remembered per item, edited; unknown ones ignored', async () => {
+  await setup();
+  const url = `/api/items/${A1}/time`;
+  await api('POST', url, { id: 't-cat-0001', day: '2026-11-23', mins: 30, cat: 'Scoping' });
+  await api('POST', url, { id: 't-cat-0002', day: '2026-11-23', mins: 30 });
+  await api('POST', url, { id: 't-cat-0003', day: '2026-11-23', mins: 30, cat: 'Napping' });
+  assert.deepEqual(item(A1).time.map(e => e.cat), ['Scoping', 'Scoping', 'Scoping'], 'no or unknown category: the item’s last one');
+  await api('PATCH', url + '/t-cat-0002', { cat: 'Internal Meetings' });
+  await api('PATCH', url + '/t-cat-0003', { cat: 'Napping' });
+  assert.deepEqual(item(A1).time.map(e => e.cat), ['Scoping', 'Internal Meetings', 'Scoping']);
+  // a stopped timer takes the item's last category
+  await api('POST', '/api/timer/start', { item: A1, start: '2026-11-24T09:00:00.000Z', id: 't-cat-0004' });
+  await api('POST', '/api/timer/stop', { id: 't-cat-0004', mins: 10, day: '2026-11-24' });
+  assert.equal(item(A1).time[3].cat, 'Scoping');
+});
+
+test('In-house: items stay open; a new year archives last year’s time', async () => {
+  const IH = 'i-ihadmin-0001';
+  await setup(b => {
+    b.items.push(sanitizeItem({ id: IH, title: 'Admin', project: 'In-house' }, null));
+    b.items.find(i => i.id === IH).time = [
+      { id: 't-ih-0001', day: '2026-12-30', mins: 60, cat: 'Other' },
+      { id: 't-ih-0002', day: '2027-01-04', mins: 30, cat: 'Other' }
+    ];
+    b.items[0].time = [{ id: 't-cl-0001', day: '2026-12-30', mins: 15 }];
+  });
+  assert.equal((await api('PATCH', `/api/items/${IH}`, { status: 'done' })).body.status, 'open', 'In-house items never close');
+  assert.equal((await api('POST', '/api/inhouse/new-year', { year: 'soon' })).status, 400);
+  const n = gh.log.length;
+  assert.deepEqual((await api('POST', '/api/inhouse/new-year', { year: 2027 })).body, { ok: true, moved: 1 });
+  assert.equal(gh.log.length - n, 2, 'archive write, then board write');
+  assert.deepEqual(item(IH).time.map(e => e.id), ['t-ih-0002'], 'this year stays on the item');
+  assert.equal(item(A1).time.length, 1, 'other projects untouched');
+  const copy = A().items.find(i => i.title === 'Admin (2026)');
+  assert.ok(copy && copy.status === 'done' && copy.project === 'In-house');
+  assert.deepEqual(copy.time.map(e => e.id), ['t-ih-0001']);
+  // a retry (or a second click) changes nothing
+  assert.deepEqual((await api('POST', '/api/inhouse/new-year', { year: 2027 })).body, { ok: true, moved: 0 });
+  assert.equal(A().items.filter(i => i.title === 'Admin (2026)').length, 1);
 });

@@ -84,7 +84,20 @@
     return h ? h + ':' + pad(m) + ':' + pad(s) : m + ':' + pad(s);
   }
 
+  // Timesheet categories, as in the company time log. Every entry has one.
+  var CATS = ['Build', 'Research', 'Scoping', 'Training/Workshop', 'Testing & Troubleshooting', 'Client Amendments',
+    'External Meetings', 'Internal Meetings', 'Brainstorms', 'Other'];
+  // The category of an item's latest entry that has one (the default for its next entry), else 'Other'.
+  function lastCat(it) {
+    var t = (it && it.time) || [];
+    for (var i = t.length - 1; i >= 0; i--) if (CATS.indexOf(t[i].cat) >= 0) return t[i].cat;
+    return 'Other';
+  }
+  // Entries from before categories existed count as 'Other'.
+  function catOf(e) { return CATS.indexOf(e && e.cat) >= 0 ? e.cat : 'Other'; }
+
   return {
+    CATS: CATS, lastCat: lastCat, catOf: catOf,
     MAX_MINS: MAX_MINS, parseDuration: parseDuration, fmtMins: fmtMins, roundUp15: roundUp15,
     localDay: localDay, weekStart: weekStart, addDays: addDays, dayLabel: dayLabel, dowShort: dowShort, fmtClock: fmtClock
   };

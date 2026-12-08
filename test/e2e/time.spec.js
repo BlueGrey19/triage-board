@@ -380,14 +380,14 @@ test.describe('timesheet', () => {
     const clip = async () => (await page.evaluate(() => navigator.clipboard.readText())).split('\r\n').join('\n'); // Windows adds CRs
     const tsv = await clip();
     const wantTsv = [
-      '2026-11-23\tAlpha\tBuild report\t0.50\t',
-      '2026-11-23\tAlpha\tBuild report\t0.25\t',
-      '2026-11-24\tAlpha\tOld migration\t0.75\t',
-      '2026-11-24\tBeta\tFix login\t0.75\t',
-      '2026-11-25\tAlpha\tBuild report\t1.00\t',
-      '2026-11-26\tBeta\tFix login\t0.25\tCall, then "fix"',
-      '2026-11-27\t\tMisc admin\t0.50\t',
-      '2026-11-29\tAlpha\tBuild report\t1.75\tWeekend push'
+      '2026-11-23\tAlpha\tBuild report\tOther\t0.50\t',
+      '2026-11-23\tAlpha\tBuild report\tOther\t0.25\t',
+      '2026-11-24\tAlpha\tOld migration\tOther\t0.75\t',
+      '2026-11-24\tBeta\tFix login\tOther\t0.75\t',
+      '2026-11-25\tAlpha\tBuild report\tOther\t1.00\t',
+      '2026-11-26\tBeta\tFix login\tOther\t0.25\tCall, then "fix"',
+      '2026-11-27\t\tMisc admin\tOther\t0.50\t',
+      '2026-11-29\tAlpha\tBuild report\tOther\t1.75\tWeekend push'
     ].join('\n');
     ok(tsv === wantTsv, 'copied TSV:\n' + JSON.stringify(tsv));
     ok(/Copied 8 entries/.test(await txt(page.locator('.toast'))), 'toast says how many');
@@ -395,7 +395,7 @@ test.describe('timesheet', () => {
     await page.click('#tsExact');
     await page.click('#tsCopy');
     const exact = (await clip()).split('\n');
-    ok(exact[0] === '2026-11-23\tAlpha\tBuild report\t0.33\t' && exact[5].split('\t')[3] === '0.02', 'exact copy uses the real minutes: ' + exact[0] + ' / ' + exact[5]);
+    ok(exact[0] === '2026-11-23\tAlpha\tBuild report\tOther\t0.33\t' && exact[5].split('\t')[4] === '0.02', 'exact copy uses the real minutes: ' + exact[0] + ' / ' + exact[5]);
     await page.click('#tsExact');
 
     // 6. CSV download
@@ -403,15 +403,15 @@ test.describe('timesheet', () => {
     ok(dl.suggestedFilename() === 'timesheet-2026-11-23.csv', 'file name: ' + dl.suggestedFilename());
     const csv = fs.readFileSync(await dl.path(), 'utf8');
     const wantCsv = [
-      'Date,Project,Item,Hours,Minutes,Note',
-      '2026-11-23,Alpha,Build report,0.50,30,',
-      '2026-11-23,Alpha,Build report,0.25,15,',
-      '2026-11-24,Alpha,Old migration,0.75,45,',
-      '2026-11-24,Beta,Fix login,0.75,45,',
-      '2026-11-25,Alpha,Build report,1.00,60,',
-      '2026-11-26,Beta,Fix login,0.25,15,"Call, then ""fix"""',
-      '2026-11-27,,Misc admin,0.50,30,',
-      '2026-11-29,Alpha,Build report,1.75,105,Weekend\tpush'
+      'Date,Project,Item,Category,Hours,Minutes,Note',
+      '2026-11-23,Alpha,Build report,Other,0.50,30,',
+      '2026-11-23,Alpha,Build report,Other,0.25,15,',
+      '2026-11-24,Alpha,Old migration,Other,0.75,45,',
+      '2026-11-24,Beta,Fix login,Other,0.75,45,',
+      '2026-11-25,Alpha,Build report,Other,1.00,60,',
+      '2026-11-26,Beta,Fix login,Other,0.25,15,"Call, then ""fix"""',
+      '2026-11-27,,Misc admin,Other,0.50,30,',
+      '2026-11-29,Alpha,Build report,Other,1.75,105,Weekend\tpush'
     ].join('\r\n') + '\r\n';
     ok(csv === wantCsv, 'CSV:\n' + JSON.stringify(csv));
 

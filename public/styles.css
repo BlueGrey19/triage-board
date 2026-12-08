@@ -461,6 +461,12 @@ h1 .acc { color: var(--acc); }
 .pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .pill:hover { background: color-mix(in srgb, var(--s) 24%, transparent); }
 .pill.doing { --s: var(--st-doing); } .pill.testing { --s: var(--st-testing); } .pill.blocked { --s: var(--st-blocked); } .pill.done { --s: var(--st-done); }
+/* In-house items: ongoing all year, no done tick or status menu */
+.pill.ongoing { --s: var(--acc); cursor: default; }
+.pill.ongoing:hover { background: color-mix(in srgb, var(--s) 14%, transparent); }
+.check.ongoing { cursor: default; border-style: dashed; color: var(--text-3); }
+.check.ongoing:hover { border-color: var(--line-2); }
+.check.ongoing svg { opacity: 1; width: 11px; height: 11px; stroke-width: 2.2; fill: none; stroke: currentColor; }
 .chip {
   display: inline-flex; align-items: center; max-width: 100%; padding: 1px 8px; border-radius: 6px;
   font-size: 11.5px; font-weight: 500; color: var(--text-2); background: var(--panel-3);
@@ -1256,6 +1262,14 @@ svg.solid { fill: currentColor; stroke: none; }
 .te-day { flex: none; width: 86px; font-size: 12.5px; font-weight: 600; color: var(--text-3); }
 .te-dur { flex: none; min-width: 56px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .te-note { flex: 1; min-width: 0; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.te-cat { flex: none; font-size: 11.5px; font-weight: 600; color: var(--text-3); padding: 1px 7px; border-radius: 99px; background: var(--panel-3); }
+.te-add { margin-bottom: 8px; }
+.te-in.te-cat-in { flex: 1 1 150px; }
+.te-older { margin-top: 4px; }
+.te-older > summary { cursor: pointer; padding: 4px 2px; font-size: 12.5px; font-weight: 600; color: var(--text-3); }
+.te-older > summary:hover { color: var(--text); }
+.te-month { margin: 8px 0 2px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); }
+.te-month span { margin-left: 6px; letter-spacing: 0; text-transform: none; font-weight: 600; }
 .te-rm {
   flex: none; width: 24px; height: 24px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 6px;
   background: none; cursor: pointer; font-size: 17px; line-height: 1; color: var(--text-3); opacity: 0; transition: opacity .15s;
@@ -1334,6 +1348,7 @@ svg.solid { fill: currentColor; stroke: none; }
 .ts-table tbody tr:last-child td, .ts-table tbody tr:last-child th { border-bottom: 0; }
 .pop .ts-ent { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; max-width: 300px; padding: 5px 9px; font-size: 13px; }
 .pop .ts-ent-r { font-size: 12px; color: var(--text-3); }
+.pop .ts-ent-c { font-size: 12px; font-weight: 600; color: var(--text-2); }
 .pop .ts-ent-n { flex: 1 1 100%; font-size: 12.5px; color: var(--text-2); word-break: break-word; }
 
 @media (max-width: 900px) {
