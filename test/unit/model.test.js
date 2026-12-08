@@ -128,11 +128,11 @@ test('sanitizeSubtask: create, update, limits', () => {
 
 test('normalizeBoard: defaults for junk and missing fields', () => {
   const b = normalizeBoard(null);
-  assert.deepEqual(b.projects, []);
+  assert.deepEqual(b.projects, ['In-house']);
   assert.deepEqual(b.items, []);
   assert.deepEqual(b.projectColors, {});
   assert.deepEqual(b.projectStages, {});
-  assert.deepEqual(normalizeBoard({ projects: 'x', items: 5 }).projects, []);
+  assert.deepEqual(normalizeBoard({ projects: 'x', items: 5 }).projects, ['In-house']);
 });
 
 test('normalizeBoard: colours and stages are kept only for existing projects with valid values', () => {
@@ -146,10 +146,18 @@ test('normalizeBoard: colours and stages are kept only for existing projects wit
   assert.deepEqual(b.projectStages, { A: 'golive' });
 });
 
-test('normalizeBoard: an old board loads unchanged', () => {
+test('normalizeBoard: In-house is always first, once, with no stage', () => {
+  const b = normalizeBoard({ projects: ['A', 'In-house', 'B'], projectStages: { 'In-house': 'golive' }, items: [] });
+  assert.deepEqual(b.projects, ['In-house', 'A', 'B']);
+  assert.deepEqual(b.projectStages, {});
+  assert.equal(effectiveStage(b, { project: 'In-house', stage: 'golive' }), '');
+  assert.equal(sanitizeItem({ title: 't', project: 'In-house', stage: 'golive' }, null).stage, undefined);
+});
+
+test('normalizeBoard: an old board loads unchanged apart from In-house', () => {
   const old = { projects: ['A'], items: [{ id: 'i-a-1', title: 't' }], updatedAt: 'x' };
   const b = normalizeBoard(JSON.parse(JSON.stringify(old)));
-  assert.deepEqual(b.projects, old.projects);
+  assert.deepEqual(b.projects, ['In-house'].concat(old.projects));
   assert.deepEqual(b.items, old.items);
   assert.equal(b.updatedAt, 'x');
   assert.deepEqual(b.projectColors, {});

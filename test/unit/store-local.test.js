@@ -25,7 +25,7 @@ const leftovers = d => fs.readdirSync(d).filter(f => f.endsWith('.tmp'));
 test('a fresh board is created from the seed', async () => {
   assert.ok(fs.existsSync(path.join(dir, 'board.json')));
   const b = await store.getBoard();
-  assert.deepEqual(b.projects, ['Alpha']);
+  assert.deepEqual(b.projects, ['In-house', 'Alpha']);
   assert.deepEqual(b.items, []);
   assert.ok(b.updatedAt);
 });
@@ -33,7 +33,7 @@ test('a fresh board is created from the seed', async () => {
 test('an existing board is not overwritten', async () => {
   fs.writeFileSync(path.join(dir, 'board.json'), JSON.stringify({ projects: ['Mine'], items: [] }));
   const again = quietly(() => createLocalStore({ dataDir: dir, seed }));
-  assert.deepEqual((await again.getBoard()).projects, ['Mine']);
+  assert.deepEqual((await again.getBoard()).projects, ['In-house', 'Mine']);
 });
 
 test('mutateBoard changes are saved and returned', async () => {

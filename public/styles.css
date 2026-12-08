@@ -813,6 +813,7 @@ button.chip.proj:hover { background: color-mix(in srgb, var(--pc, var(--purple))
 .pop .swatch[aria-checked="true"] .sw { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--c); }
 .addproj .frow { align-items: center; }
 .plist .pcount { font-size: 12px; color: var(--text-3); }
+.plist .pfixed { font-size: 12px; color: var(--text-3); padding: 0 6px; }
 .plist .prm { border: 0; background: none; cursor: pointer; font-size: 12px; font-weight: 600; color: var(--text-3); padding: 2px 6px; border-radius: 6px; }
 .plist .prm:hover { color: var(--crit); background: var(--panel-3); }
 .plist .pcl { border: 0; background: none; cursor: pointer; font-size: 12px; font-weight: 600; color: var(--text-3); padding: 2px 6px; border-radius: 6px; }
@@ -1064,6 +1065,7 @@ button.chip.proj:hover { background: color-mix(in srgb, var(--pc, var(--purple))
 /* ---------- project stage track (board filtered to one project) ---------- */
 .stage-bar { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; margin-top: 14px; }
 .stage-bar[hidden] { display: none; }
+.stage-hint { margin: 0; font-size: 13px; color: var(--text-2); }
 .stage-track { display: flex; min-width: 0; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 .stage-track::-webkit-scrollbar { display: none; }
 .stage-seg {

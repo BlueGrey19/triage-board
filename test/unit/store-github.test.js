@@ -59,10 +59,10 @@ test('snippets: list (GraphQL), get, delete', async () => {
 
 test('a fresh board seeds itself on the first write', async () => {
   const s = gh.store({ projects: ['P'], items: [] });
-  assert.deepEqual((await s.getBoard()).projects, ['P']);
+  assert.deepEqual((await s.getBoard()).projects, ['In-house', 'P']);
   assert.equal(gh.files['board.json'], undefined);
   await s.mutateBoard(() => {}, 'first');
-  assert.deepEqual(board().projects, ['P']);
+  assert.deepEqual(board().projects, ['In-house', 'P']);
 });
 
 test('archive.json only comes into being once something changes (0 commits before)', async () => {

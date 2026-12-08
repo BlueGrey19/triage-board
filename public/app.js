@@ -185,7 +185,7 @@
         (b.items || []).forEach(function (n) {
           if (itemById(n.id)) return;
           var bi = Object.assign({ status: 'open', createdAt: new Date().toISOString() }, n);
-          if (bi.project) bi.stage = projStage(bi.project); else delete bi.stage;
+          if (staged(bi.project)) bi.stage = projStage(bi.project); else delete bi.stage;
           board.items.push(bi);
         });
         break;
@@ -653,10 +653,14 @@
   }
   // An item's stage: its own, or else its project's current one ('' without a project).
   function itemStage(it) {
-    if (!it.project) return '';
+    if (!staged(it.project)) return '';
     return stageIdx(it.stage) >= 0 ? it.stage : projStage(it.project);
   }
+  // The built-in In-house project (see lib/model.js): no stages, can't be closed or removed.
+  var IN_HOUSE = 'In-house';
+  function staged(p) { return !!p && p !== IN_HOUSE; }
   function stageChip(k, tip) {
+    if (!k) return '';
     return '<span class="stagechip" title="' + esc(tip + ': ' + stageName(k)) + '">' + esc(stageName(k)) + '</span>';
   }
   /* ---------- project colours ---------- */
@@ -753,7 +757,7 @@
     h += '<button class="pill ' + st + '" data-act="status" aria-haspopup="menu" title="Change status">' + SLAB[st] + '</button>';
     if (showProject && it.project) h += projChip(it.project);
     // Items left behind in an earlier stage say so; current-stage items stay clean.
-    if (it.project && stageIdx(itemStage(it)) < stageIdx(projStage(it.project))) h += stageChip(itemStage(it), 'From an earlier stage');
+    if (staged(it.project) && stageIdx(itemStage(it)) < stageIdx(projStage(it.project))) h += stageChip(itemStage(it), 'From an earlier stage');
     groupsOf(it).forEach(function (g) {
       var on = filters.group !== 'all' && sameText(g, filters.group);
       h += '<button class="chip grp' + (on ? ' on' : '') + '" data-act="group" data-g="' + esc(g) + '" aria-pressed="' + on + '" title="' +
@@ -929,6 +933,14 @@
     if (name === 'all' || name === '(no project)' || board.projects.indexOf(name) < 0) {
       stageBarEl.hidden = true; stageBarEl.innerHTML = ''; return;
     }
+    if (name === IN_HOUSE) {
+      // No stages: offer the starter items while the project is empty.
+      var hi = board.items.some(function (i) { return i.project === IN_HOUSE; }) ? '' :
+        '<p class="stage-hint">Your home for work that isn’t a client project.</p>' +
+        '<button type="button" class="btn primary sm" data-starter="1">Add ' + STARTERS.join(', ') + '</button>';
+      hi += snipsBtn(name);
+      stageBarEl.innerHTML = hi; stageBarEl.hidden = !hi; return;
+    }
     var cur = stageIdx(projStage(name));
     var h = '<div class="stage-track" role="group" aria-label="Stage of ' + esc(name) + '">';
     STAGES.forEach(function (s, i) {
@@ -942,16 +954,18 @@
     var last = cur === STAGES.length - 1;
     h += '<button type="button" class="btn primary sm stage-next" data-stage-next="1">' +
       (last ? 'Close project' : 'Move to ' + STAGES[cur + 1].name) + '</button>';
-    var psn = projectSnippets(name);
-    if (psn.length) {
-      h += '<button type="button" class="btn sm stage-snips" data-snips="1" aria-haspopup="menu" aria-expanded="false" title="Snippets linked to ' + esc(name) + '">' +
-        ICON.code + 'Snippets <span class="c">' + psn.length + '</span></button>';
-    }
+    h += snipsBtn(name);
     stageBarEl.innerHTML = h;
     stageBarEl.hidden = false;
     // On a narrow screen the track scrolls sideways: keep the current stage in view.
     var tr = stageBarEl.querySelector('.stage-track'), seg = stageBarEl.querySelector('.stage-seg.cur');
     if (tr.scrollWidth > tr.clientWidth) tr.scrollLeft = Math.max(0, seg.offsetLeft - 40);
+  }
+  var STARTERS = ['Admin', 'Research', 'Webinars', 'Certification exams'];
+  function snipsBtn(name) {
+    var psn = projectSnippets(name);
+    return !psn.length ? '' : '<button type="button" class="btn sm stage-snips" data-snips="1" aria-haspopup="menu" aria-expanded="false" title="Snippets linked to ' + esc(name) + '">' +
+        ICON.code + 'Snippets <span class="c">' + psn.length + '</span></button>';
   }
   stageBarEl.addEventListener('click', function (e) {
     var name = filters.project;
@@ -966,6 +980,11 @@
           '<span class="lang">' + esc(LANG_LABEL[r.s.language] || r.s.language) + '</span><span class="pp-how">' + how.join(' + ') + '</span></button>';
       }).join('');
       if (html) openPop(sb, '<p class="pop-label">Snippets for ' + esc(name) + '</p>' + html, function (d) { if (d.sid) openSnippetPage(d.sid); });
+      return;
+    }
+    if (e.target.closest('[data-starter]')) {
+      var items = STARTERS.map(function (t) { return { id: 'i-' + rid(), title: t, project: IN_HOUSE, prio: 'low', group: '', status: 'open' }; });
+      change({ t: 'item.batch', m: 'POST', u: '/api/items/batch', b: { items: items }, k: items[0].id, label: items.length + ' items' });
       return;
     }
     if (e.target.closest('[data-stage-next]')) {
@@ -1021,7 +1040,7 @@
       return '<button class="nav-item" data-nav="project" data-v="' + esc(p) + '"' + (pk ? ' style="--acc:' + pcVar(pk) + '"' : '') +
         (page === 'board' && filters.project === p ? ' aria-current="page"' : '') + '>' +
         '<span class="nav-dot" style="--c:' + pcVar(projColor(p)) + '"></span><span class="nav-name">' + esc(p) +
-        (board.projects.indexOf(p) >= 0 ? '<span class="nav-stage"> · ' + stageName(projStage(p)) + '</span>' : '') +
+        (staged(p) && board.projects.indexOf(p) >= 0 ? '<span class="nav-stage"> · ' + stageName(projStage(p)) + '</span>' : '') +
         '</span><span class="nav-count">' + (n || '') + '</span></button>';
     }).join('') : '<p class="nav-empty">No projects yet</p>';
 
@@ -2244,8 +2263,8 @@
   // The Stage field only shows with a project; it starts at that project's current stage.
   function setStageField(project, stage) {
     var sel = document.getElementById('mStage');
-    document.getElementById('mStageFld').hidden = !project;
-    sel.value = project ? (stage || projStage(project)) : STAGES[0].k;
+    document.getElementById('mStageFld').hidden = !staged(project);
+    sel.value = staged(project) ? (stage || projStage(project)) : STAGES[0].k;
     syncSelect(sel);
   }
   document.getElementById('mStage').innerHTML = STAGES.map(function (s) { return '<option value="' + s.k + '">' + s.name + '</option>'; }).join('');
@@ -2301,7 +2320,7 @@
       note: document.getElementById('mNote').value.trim(),
       stage: ''
     };
-    if (payload.project) {
+    if (staged(payload.project)) {
       payload.stage = document.getElementById('mStage').value;
       // An item with no stage of its own that stays in its project's current stage stays stage-less.
       var cur0 = editingId && itemById(editingId);
@@ -2544,8 +2563,9 @@
              'aria-label="Colour for ' + esc(p) + ': ' + colorName(k) + '" title="Colour: ' + colorName(k) + '">' +
              '<span class="sw" style="--c:' + pcVar(k) + '"></span></button>' +
              '<span class="pn">' + esc(p) + '</span><span class="pcount">' + n + ' item' + (n === 1 ? '' : 's') + '</span>' +
-             '<button class="pcl" data-p="' + esc(p) + '" title="Move this project and its items to the Archive">Close</button>' +
-             '<button class="prm" data-p="' + esc(p) + '">Remove</button></li>';
+             (p === IN_HOUSE ? '<span class="pfixed" title="Built in: for admin, research, webinars and other in-house work">Built in</span>'
+               : '<button class="pcl" data-p="' + esc(p) + '" title="Move this project and its items to the Archive">Close</button>' +
+                 '<button class="prm" data-p="' + esc(p) + '">Remove</button>') + '</li>';
     }).join('');
   }
 

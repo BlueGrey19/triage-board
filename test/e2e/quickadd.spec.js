@@ -84,7 +84,7 @@ test('quickadd', async ({ browser, app }, testInfo) => {
   ok(await page.inputValue('#qaGroup') === 'Docs', 'default group = filtered group');
   ok(await page.inputValue('#qaPrio') === 'medium', 'default priority = medium');
   const projOpts = await page.evaluate(() => Array.from(document.getElementById('qaProj').options).map(o => o.text));
-  ok(same(projOpts, ['(no project)', 'Alpha', 'Beta']), 'project options include (no project)');
+  ok(same(projOpts, ['(no project)', 'In-house', 'Alpha', 'Beta']), 'project options include (no project) and In-house: ' + projOpts.join('|'));
   await closeEmpty();
 
   /* ---------- preview + add ---------- */

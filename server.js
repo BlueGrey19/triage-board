@@ -24,7 +24,7 @@ if (process.env.TRIAGE_NO_DOTENV !== '1') require('./lib/env').loadEnv(path.join
 
 const {
   HttpError, SNIPPET_ID_RE, ITEM_ID_RE, SUBTASK_ID_RE, MAX_SUBTASKS, MAX_SNIPPET_LINKS, sanitizeSubtask,
-  TIME_ID_RE, MAX_TIME_ENTRIES, MAX_ENTRY_MINS, cleanIso, sanitizeTimeEntry, normalizeBoard, cleanProjectColor, STAGES, STAGE_KEYS, projectStage, effectiveStage, oneLine, sanitizeItem, sanitizeSnippet
+  IN_HOUSE, TIME_ID_RE, MAX_TIME_ENTRIES, MAX_ENTRY_MINS, cleanIso, sanitizeTimeEntry, normalizeBoard, cleanProjectColor, STAGES, STAGE_KEYS, projectStage, effectiveStage, oneLine, sanitizeItem, sanitizeSnippet
 } = require('./lib/model');
 const { fmtMins } = require('./public/timeutil');
 const { GitHubError, request, authorizeUrl, exchangeCode, refreshToken } = require('./lib/github');
@@ -270,8 +270,14 @@ app.patch('/api/projects/:name', h(async (req, res) => {
   res.json(board);
 }));
 
+// The In-house project stays: it can't be removed, closed or moved through stages.
+function notInHouse(name) {
+  if (name === IN_HOUSE) throw new HttpError(400, IN_HOUSE + ' is built in and can’t be removed, closed or staged.');
+}
+
 app.delete('/api/projects/:name', h(async (req, res) => {
   const name = req.params.name;
+  notInHouse(name);
   // Items keep their project label even if the project is removed from the
   // list, so nothing is silently lost.
   const board = await req.store.mutateBoard(b => {
@@ -292,7 +298,7 @@ app.post('/api/items', h(async (req, res) => {
     const existing = b.items.find(i => i.id === item.id);
     if (existing) return existing;
     // New items start in their project's current stage.
-    if (item.project && !item.stage) item.stage = projectStage(b, item.project);
+    if (item.project && item.project !== IN_HOUSE && !item.stage) item.stage = projectStage(b, item.project);
     b.items.push(item);
     return item;
   }, 'Add item: ' + item.title);
@@ -313,7 +319,7 @@ app.post('/api/items/batch', h(async (req, res) => {
     const fresh = [];
     items.forEach(it => {
       if (b.items.some(x => x.id === it.id)) return;
-      if (it.project && !it.stage) it.stage = projectStage(b, it.project);
+      if (it.project && it.project !== IN_HOUSE && !it.stage) it.stage = projectStage(b, it.project);
       b.items.push(it);
       fresh.push(it);
     });
@@ -704,6 +710,7 @@ app.post('/api/archive/restore', h(async (req, res) => {
 
 app.post('/api/projects/:name/close', h(async (req, res) => {
   const name = req.params.name;
+  notInHouse(name);
   const board = await req.store.getBoard();
   if (!board.projects.includes(name)) {
     // Already closed (a retry): nothing to do.
@@ -723,6 +730,7 @@ app.post('/api/projects/:name/stage', h(async (req, res) => {
   const name = req.params.name;
   const stage = req.body && req.body.stage;
   if (!STAGE_KEYS.includes(stage)) throw new HttpError(400, 'Unknown stage.');
+  notInHouse(name);
   const board = await req.store.getBoard();
   if (!board.projects.includes(name)) throw new HttpError(404, 'That project no longer exists.');
   const from = STAGE_KEYS.indexOf(projectStage(board, name));

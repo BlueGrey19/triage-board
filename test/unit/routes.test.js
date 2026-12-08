@@ -217,6 +217,20 @@ test('stages: moves, repeats, failure recovery, close and reopen', async () => {
 
 /* ---------- quick add ---------- */
 
+test('In-house: built in, no stage, can’t be removed, closed or staged', async () => {
+  useStore({ projects: ['P'], items: [] });
+  const ih = '/api/projects/' + encodeURIComponent('In-house');
+  assert.equal((await api('DELETE', ih)).status, 400);
+  assert.equal((await api('POST', ih + '/close')).status, 400);
+  assert.equal((await api('POST', ih + '/stage', { stage: 'golive' })).status, 400);
+  assert.equal((await api('PATCH', ih, { color: 'teal' })).status, 200, 'colour can change');
+  await api('POST', '/api/items', { id: 'i-ih-1', title: 'Admin', project: 'In-house' });
+  await api('POST', '/api/items/batch', { items: [{ id: 'i-ih-2', title: 'Research', project: 'In-house' }] });
+  const b = B();
+  assert.equal(b.projects[0], 'In-house');
+  assert.ok(b.items.every(i => !('stage' in i)), 'no stage stamped');
+});
+
 test('quick add: POST /api/items/batch', async () => {
   useStore({ projects: ['P'], projectStages: { P: 'golive' }, items: [] });
   await store.mutateBoard(x => { x.items.push(sanitizeItem({ id: 'i-seed-1', title: 'Seed', project: 'P' }, null)); }, 'seed');
