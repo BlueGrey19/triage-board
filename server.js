@@ -145,6 +145,8 @@ async function getSession(req, res) {
   return s;
 }
 
+if (process.env.SHARE_CHECK === '1') require('./scripts/share-check')(app, getSession); // TEMPORARY, #52 step 0
+
 /* ---------- auth routes ---------- */
 
 app.get('/auth/login', (req, res) => {
