@@ -88,17 +88,24 @@ test('weekHealth: each day is capped at 6h, so a big Friday cannot fill Tuesday'
   const h = H(D(4), { [D(0)]: 360, [D(1)]: 0, [D(2)]: 360, [D(3)]: 360, [D(4)]: 1000 }, { [D(0)]: 360, [D(1)]: 360, [D(2)]: 360, [D(3)]: 360 });
   assert.equal(h.target, 4 * 360);
   assert.equal(h.board.num, 360 * 4); // Mon, Wed, Thu and Fri(capped)
-  assert.equal(h.board.halves, 10);
+  assert.equal(h.board.halves, 7); // Tuesday missed costs 1¼ icons; Friday's extra can't refill it
   const g = H(D(3), { [D(0)]: 360, [D(2)]: 1000 });  // Tue empty, Wed huge
   assert.equal(g.board.num, 720);
-  assert.equal(g.board.halves, Math.floor(720 * 10 / 1080)); // 6
+  assert.equal(g.board.halves, 7);
 });
 
-test('weekHealth: halves are floored', () => {
+test('weekHealth: shortfall drains the bars, any shortfall shows', () => {
   const h = H(D(1), { [D(0)]: 359 }, { [D(0)]: 180 });
   assert.equal(h.board.halves, 9);
-  assert.equal(h.log.halves, 5);
-  assert.equal(H(D(1), { [D(0)]: 35 }).board.halves, 0);
+  assert.equal(h.log.halves, 8); // 3h short = 1¼ halves, rounded up
+  assert.equal(H(D(1), { [D(0)]: 35 }).board.halves, 7);
+  assert.equal(H(D(1)).log.halves, 7, 'Tuesday with nothing logged Monday: 1½ icons gone, not all');
+});
+
+test('weekHealth: only a whole week with nothing logged empties the bars', () => {
+  assert.equal(H(D(4)).log.halves, 0, 'Friday: Mon–Thu missed, empty');
+  assert.equal(H(D(3)).log.halves, 2, 'Thursday: Mon–Wed missed, 1 icon left');
+  assert.equal(H(D(5)).log.halves, 0, 'weekend: all five days missed');
 });
 
 test('weekHealth: the nudge names the day with the biggest shortfall, and only the short bars', () => {

@@ -42,13 +42,13 @@ test.describe('health', () => {
     const tick = d => page.locator('#tsBody tr.ts-ptot input[data-day="' + d + '"]');
     const heartsAre = async (v, what) => ok(await label('Hearts') === 'Hearts ' + v + ' of 5', what + ': ' + await label('Hearts'));
 
-    ok(await label('Droplets') === 'Droplets 3.5 of 5', 'droplets: ' + await label('Droplets'));
+    ok(await label('Droplets') === 'Droplets 4 of 5', 'droplets: ' + await label('Droplets'));
     ok(await page.$eval('#tsHealth .ts-bar-ico svg', el => getComputedStyle(el).stroke) === 'none', 'pixel bars have no outline (global svg stroke would blur them into blobs)');
-    await heartsAre('0.5', 'hearts from the stale Monday tick (2h stored)');
+    await heartsAre('2.5', 'hearts from the stale Monday tick (2h stored): 10h short over Mon–Tue drains half the bar');
     ok(await page.locator('#tsHealth .ts-bar-num').count() === 0 && !/\d+h of \d+h|Week starts/.test(await page.textContent('#tsHealth')), 'bars have no numbers');
-    ok(await mood() === 'fainted', 'Hoot has fainted: ' + await mood());
+    ok(await mood() === 'idle', 'mid-week shortfall is not fatal: ' + await mood());
     ok(await nudge() === 'Tuesday is 6h short in the company system and 3h short on the board.', 'nudge: ' + await nudge());
-    ok((await page.locator('#tsHealth .ts-bar-ico.shake').count()) === 1, 'the near-empty bar shakes');
+    ok((await page.locator('#tsHealth .ts-bar-ico.shake').count()) === 0, 'no bar is near empty, nothing shakes');
     ok((await page.locator('#tsHealth svg[shape-rendering="crispEdges"]').count()) === 2, 'two pixel bars');
     ok(await page.evaluate(() => { const h = document.querySelector('.ts-headrow'); return h.querySelector('h1').getBoundingClientRect().right < h.querySelector('#tsHealth').getBoundingClientRect().left; }), 'wide: bars sit right of the title');
 
@@ -69,13 +69,13 @@ test.describe('health', () => {
     await tick('2026-12-07').click();
     await until(() => disk().coTicks['2026-12-07'] && disk().coTicks['2026-12-07'].Alpha === 360, 'Mon re-ticked at 6h');
     ok(await tick('2026-12-07').isChecked() && await page.locator('#tsBody label.ts-tick.stale').count() === 0, 'no longer stale');
-    await heartsAre('2.5', 'hearts after the re-tick');
-    ok(await mood() === 'idle', 'Hoot has recovered: ' + await mood());
+    await heartsAre('3.5', 'hearts after the re-tick');
 
     // ticking Tuesday stores its total
     await tick('2026-12-08').click();
     await until(() => (disk().coTicks['2026-12-08'] || {}).Alpha === 180, 'Tue ticked at 3h');
-    await heartsAre('3.5', 'hearts with Tue');
+    await heartsAre('4', 'hearts with Tue');
+    ok(await mood() === 'happy', 'both bars at 4 icons: Hoot is happy: ' + await mood());
     ok(await nudge() === 'Tuesday is 3h short in the company system and 3h short on the board.', 'nudge: ' + await nudge());
 
     // more time on Tuesday: the tick goes stale until ticked again
@@ -84,7 +84,7 @@ test.describe('health', () => {
     ok(add === 200, 'time added Tuesday');
     await page.reload();
     await page.waitForSelector('#tsBody .ts-table');
-    await heartsAre('3.5', 'hearts persist across a reload');
+    await heartsAre('4', 'hearts persist across a reload');
     ok(await tick('2026-12-08').isChecked() && await tick('2026-12-08').locator('xpath=..').getAttribute('title') === 'Logged 3h, now 3h 30m — tick again to update', 'Tue is stale (25m rounds to 30m)');
     await tick('2026-12-08').click();
     await until(() => disk().coTicks['2026-12-08'].Alpha === 210, 'Tue re-ticked at 3h 30m');
@@ -93,18 +93,18 @@ test.describe('health', () => {
     // unticking deletes; hearts sum every tick, including projects not in the table
     await tick('2026-12-07').click();
     await until(() => !disk().coTicks['2026-12-07'], 'Mon unticked');
-    await heartsAre('1', 'hearts after unticking Mon');
+    await heartsAre('3', 'hearts after unticking Mon');
     const ghost = await page.evaluate(() => fetch('/api/co-ticks/2026-12-07', { method: 'PUT', headers: { 'X-Triage': '1', 'Content-Type': 'application/json' },
-      body: JSON.stringify({ project: 'Ghost', mins: 60 }) }).then(r => r.status));
+      body: JSON.stringify({ project: 'Ghost', mins: 240 }) }).then(r => r.status));
     ok(ghost === 200, 'tick for a project with no rows');
     await page.reload();
     await page.waitForSelector('#tsBody .ts-table');
-    await heartsAre('1.5', 'hearts count ticks that have no visible row');
+    await heartsAre('4', 'hearts count ticks that have no visible row');
 
     // weekend columns appear for a week with weekend time; the bars stay on this week
     await page.click('#tsPrev');
     ok((await page.locator('#tsBody thead .ts-day').allTextContents()).join('|') === 'Mon30|Tue1|Wed2|Thu3|Fri4|Sat5', 'Saturday shown: ' + (await page.locator('#tsBody thead .ts-day').allTextContents()).join('|'));
-    await heartsAre('1.5', 'bars stay on this week');
+    await heartsAre('4', 'bars stay on this week');
     await page.click('#tsThis');
 
     // crew off: no Hoot, the bars and nudge stay
