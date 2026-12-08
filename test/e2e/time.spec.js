@@ -321,7 +321,7 @@ test.describe('timesheet', () => {
     ok((await txt(page.locator('#tsRange'))) === 'Mon 23 Nov – Sun 29 Nov 2026', 'week range: ' + await txt(page.locator('#tsRange')));
     ok(await page.locator('#tsThis').isDisabled(), 'This week is disabled on this week');
     ok((await page.evaluate(() => location.hash)) === '#timesheet', 'page is in the address');
-    ok((await page.getAttribute('#tsHoot svg.sp', 'data-who')) === 'hoot' && (await page.getAttribute('#tsHoot svg.sp', 'data-mood')) === 'happy', 'Hoot leads the Timesheet, happy with time logged');
+    ok((await page.getAttribute('#tsHoot svg.sp', 'data-who')) === 'hoot' && (await page.getAttribute('#tsHoot svg.sp', 'data-mood')) === 'fainted', 'Hoot leads the Timesheet (his mood follows this week bars; see health.spec.js)');
 
     // 1. rounded up to 15 minutes per entry (sum of rounded entries)
     // Build report: Mon 20+10 -> 30+15 = 45; Wed 60; Sun 95 -> 105; total 210 = 3h 30m
@@ -425,7 +425,7 @@ test.describe('timesheet', () => {
     await page.click('#tsNext');
     ok(await page.locator('#tsBody .ts-table').count() === 0 && /Nothing logged this week/.test(await txt(page.locator('#tsBody'))) && (await page.getAttribute('#tsBody svg.sp', 'data-who')) === 'hoot', 'empty week: a sleeping Hoot and a friendly message');
     await page.clock.runFor(7000); // let the cheer from copying finish
-    ok((await page.getAttribute('#tsHoot svg.sp', 'data-mood')) === 'sleep', 'empty week: Hoot in the header is asleep');
+    ok((await page.getAttribute('#tsHoot svg.sp', 'data-mood')) === 'fainted', 'empty week: Hoot mood follows the current week, not the one shown');
     ok(await page.locator('#tsCopy').isDisabled() && await page.locator('#tsCsv').isDisabled(), 'nothing to copy or download');
     await page.click('#tsThis');
     ok(await page.locator('#tsBody .ts-table').count() === 1, 'This week brings it back');

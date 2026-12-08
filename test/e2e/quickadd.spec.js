@@ -95,7 +95,7 @@ test('quickadd', async ({ browser, app }, testInfo) => {
   ok(await page.getAttribute('#qaCount', 'aria-live') === 'polite', 'count is aria-live polite');
   ok(same(await titles(), ['Fix login redirect', 'Update invoice template', 'Send release notes', 'Throwaway item']), 'preview titles');
   await page.locator('.qa-title').nth(1).fill('Update invoice layout');
-  await page.locator('.qa-prio').nth(2).selectOption('high');
+  await page.locator('.sel-qa').nth(2).click(); await page.click('#pop [data-v="high"]');
   await page.click('[aria-label="Remove Throwaway item"]');
   await page.click('[aria-label="Remove step Test on Safari"]');
   ok(/^3 items · 2 steps/.test(await count()), 'count after removals: ' + (await count()));
@@ -262,7 +262,7 @@ test('quickadd', async ({ browser, app }, testInfo) => {
   await page.click('#navBoard');
   await open();
   await fillList(list);
-  await page.locator('.qa-prio').nth(1).selectOption('high');
+  await page.locator('.sel-qa').nth(1).click(); await page.click('#pop [data-v="high"]');
   await page.evaluate(() => document.querySelector('#themeSw [data-theme-pref="light"]').click());
   await wait(300);
   await page.evaluate(() => document.querySelector('#themeSw [data-theme-pref="dark"]').click());

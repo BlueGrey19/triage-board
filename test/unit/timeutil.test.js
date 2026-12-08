@@ -65,3 +65,58 @@ test('dayLabel and fmtClock', () => {
   assert.equal(TU.fmtClock(754), '12:34');
   assert.equal(TU.fmtClock(3725), '1:02:05');
 });
+
+/* ---------- weekHealth: Hoot's bars ---------- */
+// 2026-12-07 is a Monday.
+const D = n => TU.addDays('2026-12-07', n); // 0 Mon ... 6 Sun
+const H = (today, b, l) => TU.weekHealth(today, b || {}, l || {});
+
+test('weekHealth: Monday has no target, so both bars are full', () => {
+  const h = H(D(0));
+  assert.deepEqual([h.target, h.board.halves, h.log.halves, h.nudge], [0, 10, 10, '']);
+});
+
+test('weekHealth: today counts but is never a target', () => {
+  const h = H(D(1), { [D(0)]: 360, [D(1)]: 600 }, { [D(0)]: 360 });
+  assert.equal(h.target, 360);
+  assert.equal(h.board.num, 720); // Mon 6h + Tue capped at 6h
+  assert.equal(h.board.halves, 10);
+  assert.equal(h.log.halves, 10);
+});
+
+test('weekHealth: each day is capped at 6h, so a big Friday cannot fill Tuesday', () => {
+  const h = H(D(4), { [D(0)]: 360, [D(1)]: 0, [D(2)]: 360, [D(3)]: 360, [D(4)]: 1000 }, { [D(0)]: 360, [D(1)]: 360, [D(2)]: 360, [D(3)]: 360 });
+  assert.equal(h.target, 4 * 360);
+  assert.equal(h.board.num, 360 * 4); // Mon, Wed, Thu and Fri(capped)
+  assert.equal(h.board.halves, 10);
+  const g = H(D(3), { [D(0)]: 360, [D(2)]: 1000 });  // Tue empty, Wed huge
+  assert.equal(g.board.num, 720);
+  assert.equal(g.board.halves, Math.floor(720 * 10 / 1080)); // 6
+});
+
+test('weekHealth: halves are floored', () => {
+  const h = H(D(1), { [D(0)]: 359 }, { [D(0)]: 180 });
+  assert.equal(h.board.halves, 9);
+  assert.equal(h.log.halves, 5);
+  assert.equal(H(D(1), { [D(0)]: 35 }).board.halves, 0);
+});
+
+test('weekHealth: the nudge names the day with the biggest shortfall, and only the short bars', () => {
+  // Mon: log full, board 3h short (3h). Tue: log empty, board full (6h). Wed: both 2h short (4h).
+  const h = H(D(3), { [D(0)]: 180, [D(1)]: 360, [D(2)]: 240 }, { [D(0)]: 360, [D(2)]: 240 });
+  assert.equal(h.nudge, 'Tuesday is 6h short in the company system.');
+  const k = H(D(1), { [D(0)]: 180 }, {});
+  assert.equal(k.nudge, 'Monday is 6h short in the company system and 3h short on the board.');
+  assert.equal(H(D(2), { [D(0)]: 360, [D(1)]: 360 }, { [D(0)]: 360, [D(1)]: 400 }).nudge, '');
+});
+
+test('weekHealth: weekends add to the numerator but are not targets or nudged', () => {
+  const full = { [D(0)]: 360, [D(1)]: 360, [D(2)]: 360, [D(3)]: 360, [D(4)]: 360 };
+  const h = H(D(6), Object.assign({ [D(5)]: 500 }, full), full);
+  assert.equal(h.target, 5 * 360);
+  assert.equal(h.board.halves, 10);
+  assert.equal(h.nudge, '');
+  const miss = H(D(5), { [D(5)]: 360 }, {}); // Saturday only
+  assert.equal(miss.target, 5 * 360);
+  assert.equal(miss.nudge, 'Monday is 6h short in the company system and 6h short on the board.');
+});

@@ -96,8 +96,39 @@
   // Entries from before categories existed count as 'Other'.
   function catOf(e) { return CATS.indexOf(e && e.cat) >= 0 ? e.cat : 'Other'; }
 
+  /* ---------- Hoot's health: this week's board time (droplets) and company-system time (hearts) ---------- */
+  var DAY_CAP = 360; // 6h a day is the target; more than that doesn't make up for another day
+  var FULL_DOW = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  function dowFull(day) { return FULL_DOW[toDate(day).getDay()]; }
+
+  // boardMins / logMins: { 'YYYY-MM-DD': mins }. Target: 6h per workday (Mon-Fri) up to yesterday.
+  // Each bar is 0..10 halves; the numerator counts every day Mon..today, each capped at 6h.
+  function weekHealth(today, boardMins, logMins) {
+    var mon = weekStart(today), n = (toDate(today).getDay() + 6) % 7 + 1, target = 0, i, day;
+    var out = { target: 0, board: { num: 0, halves: 10 }, log: { num: 0, halves: 10 }, nudge: '' }, worst = null;
+    for (i = 0; i < n; i++) {
+      day = addDays(mon, i);
+      var b = Math.min(boardMins[day] || 0, DAY_CAP), l = Math.min(logMins[day] || 0, DAY_CAP);
+      out.board.num += b; out.log.num += l;
+      if (i < 5 && day < today) {
+        target += DAY_CAP;
+        var short = (DAY_CAP - b) + (DAY_CAP - l);
+        if (short && (!worst || short > worst.short)) worst = { day: day, short: short, b: DAY_CAP - b, l: DAY_CAP - l };
+      }
+    }
+    out.target = target;
+    if (target) [out.board, out.log].forEach(function (bar) { bar.halves = Math.min(10, Math.floor(bar.num * 10 / target)); });
+    if (worst) {
+      var parts = [];
+      if (worst.l) parts.push(fmtMins(worst.l) + ' short in the company system');
+      if (worst.b) parts.push(fmtMins(worst.b) + ' short on the board');
+      out.nudge = dowFull(worst.day) + ' is ' + parts.join(' and ') + '.';
+    }
+    return out;
+  }
+
   return {
-    CATS: CATS, lastCat: lastCat, catOf: catOf,
+    weekHealth: weekHealth, dowFull: dowFull, CATS: CATS, lastCat: lastCat, catOf: catOf,
     MAX_MINS: MAX_MINS, parseDuration: parseDuration, fmtMins: fmtMins, roundUp15: roundUp15,
     localDay: localDay, weekStart: weekStart, addDays: addDays, dayLabel: dayLabel, dowShort: dowShort, fmtClock: fmtClock
   };

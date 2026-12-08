@@ -39,7 +39,7 @@
   var Crew = {
     ANIM: 6000,
     BAND: { critical: 'siren', high: 'ember', medium: 'mint', low: 'drift' },
-    MOODS: ['idle', 'happy', 'worried', 'cheer', 'gasp', 'sleep']
+    MOODS: ['idle', 'happy', 'worried', 'cheer', 'gasp', 'sleep', 'thirsty', 'hurt', 'fainted']
   };
 
   function px(x, y, f, cls) {
@@ -56,10 +56,25 @@
         body.push(px(x, ry, P[ch], isBeacon ? 'beacon' : isFlick ? 'flick' : ''));
       });
     });
-    var eyes = [], mouth = [], extra = [];
+    var eyes = [], mouth = [], extra = [], over = [], hoot = who === 'hoot';
+    function cells(list, f, dst) { list.forEach(function (p) { (dst || over).push(px(p[0], p[1], f)); }); }
+    if (hoot && mood === 'thirsty') { // droopy lids, pale chest, open beak, a sweat drop
+      cells([[2, 3], [3, 3], [4, 3], [7, 3], [8, 3], [9, 3]], P.b);
+      cells([2, 3, 4, 5, 6, 7, 8, 9].map(function (x) { return [x, 8]; }), '#e7c39b');
+      cells([[5, 7], [6, 7]], P.k, mouth);
+      extra.push('<g class="drop">' + px(12, 1, '#60a5fa') + px(12, 2, '#60a5fa') + px(11, 2, '#93c5fd') + '</g>');
+    }
+    if (hoot && mood === 'hurt') { // plaster on the head, one eye squeezed shut
+      cells([6, 7, 8, 9, 10].map(function (x) { return [x, 1]; }), '#fde7d0');
+      cells([[8, 1]], '#e8a48a'); cells([[7, 1], [9, 1]], '#f3c7b0');
+      extra.push(px(-1, 5, '#f43f5e'), px(-1, 6, '#f43f5e'));
+    }
     [[3, -1], [8, 1]].forEach(function (e) {
       var x = e[0], side = e[1];
-      if (mood === 'happy' || mood === 'cheer') eyes.push(px(x - 1, y + 1, ec), px(x, y, ec), px(x + 1, y + 1, ec));
+      if (hoot && mood === 'thirsty') eyes.push(px(x, y + 1, ec));
+      else if (hoot && mood === 'hurt') { if (side < 0) eyes.push(px(x, y, ec), px(x, y + 1, ec)); else eyes.push(px(x - 1, y + 1, ec), px(x, y + 1, ec), px(x + 1, y + 1, ec)); }
+      else if (hoot && mood === 'fainted') eyes.push(px(x - 1, y, ec), px(x + 1, y, ec), px(x, y + 1, ec), px(x - 1, y + 2, ec), px(x + 1, y + 2, ec));
+      else if (mood === 'happy' || mood === 'cheer') eyes.push(px(x - 1, y + 1, ec), px(x, y, ec), px(x + 1, y + 1, ec));
       else if (mood === 'sleep') eyes.push(px(x, y + 1, ec), px(x - side, y + 1, ec));
       else if (mood === 'gasp') eyes.push(px(x, y, ec), px(x, y + 1, ec), px(x - side, y, ec), px(x - side, y + 1, ec));
       else if (mood === 'idle' && C.halfEyes) eyes.push(px(x, y + 1, ec), px(x - side, y + 1, ec), px(x, y, P.G || ec));
@@ -74,12 +89,15 @@
       if (mood === 'cheer') mouth.push(px(4, my, k), px(5, my, k), px(6, my, k), px(7, my, k), px(5, my + 1, k), px(6, my + 1, k));
       if (mood === 'gasp') mouth.push(px(5, my, k), px(6, my, k), px(5, my + 1, k), px(6, my + 1, k));
     }
+    if (hoot && mood === 'fainted') [[0, -2], [5, -3], [10, -2]].forEach(function (c) {
+      extra.push('<g class="spark">' + [[0, 0], [-1, 0], [1, 0], [0, -1], [0, 1]].map(function (d) { return px(c[0] + d[0], c[1] + d[1], '#fde047'); }).join('') + '</g>');
+    });
     if (mood === 'worried') extra.push('<g class="drop">' + px(12, 2, '#60a5fa') + px(12, 3, '#60a5fa') + '</g>');
     if (mood === 'gasp') extra.push('<g class="bang">' + px(12, -3, '#f59e0b') + px(12, -2, '#f59e0b') + px(12, 0, '#f59e0b') + '</g>');
     if (mood === 'sleep') extra.push('<g class="zz">' + [[10, -3], [11, -3], [12, -3], [11, -2], [10, -1], [11, -1], [12, -1]].map(function (p) { return px(p[0], p[1], 'var(--zz)'); }).join('') + '</g>');
     if (mood === 'cheer') extra.push('<g class="spark">' + [[-1, 2], [-2, 3], [0, 3], [-1, 4]].map(function (p) { return px(p[0], p[1], '#f59e0b'); }).join('') + '</g>' +
       '<g class="spark">' + [[12, 0], [11, 1], [13, 1], [12, 2]].map(function (p) { return px(p[0], p[1], '#f472b6'); }).join('') + '</g>');
-    return '<svg class="sp crew ' + mood + (still ? ' still' : '') + '" data-who="' + who + '" data-mood="' + mood + '" style="--g:' + C.g + ';width:' + size + 'px;height:' + size + 'px" width="' + size + '" height="' + size + '" viewBox="-2 -4 16 16" aria-hidden="true"><g class="body">' + body.join('') +
+    return '<svg class="sp crew ' + mood + (still ? ' still' : '') + '" data-who="' + who + '" data-mood="' + mood + '" style="--g:' + C.g + ';width:' + size + 'px;height:' + size + 'px" width="' + size + '" height="' + size + '" viewBox="-2 -4 16 16" aria-hidden="true"><g class="body"' + (hoot && mood === 'fainted' ? ' transform="rotate(-14 6 6)"' : '') + '>' + body.join('') + over.join('') +
       '<g class="eyes">' + eyes.join('') + '</g>' + mouth.join('') + '</g>' + extra.join('') + '</svg>';
   };
 
@@ -87,11 +105,14 @@
   function allDone(items) { return items.length > 0 && items.every(function (i) { return i.status === 'done'; }); }
   function anyBlocked(items) { return items.some(function (i) { return i.status === 'blocked'; }); }
 
-  /* Hoot on the Timesheet: worried while a timer has run too long, happy when the
-     week shown has time logged, asleep on an empty week. */
-  Crew.timesheetMood = function (weekMins, longTimer) {
+  /* Hoot on the Timesheet: worried while a timer has run too long, then by how this
+     week's two bars stand (TU.weekHealth): fainted, hurt (hearts), thirsty (droplets), happy. */
+  Crew.timesheetMood = function (h, longTimer) {
     if (longTimer) return 'worried';
-    return weekMins > 0 ? 'happy' : 'sleep';
+    if (h.board.halves <= 1 || h.log.halves <= 1) return 'fainted';
+    if (h.log.halves <= 4) return 'hurt';
+    if (h.board.halves <= 4) return 'thirsty';
+    return h.board.halves >= 8 && h.log.halves >= 8 ? 'happy' : 'idle';
   };
 
   Crew.boardMood = function (items) {

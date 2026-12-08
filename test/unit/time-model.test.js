@@ -79,3 +79,10 @@ test('normalizeBoard: old boards (no timer, no time) load unchanged', () => {
   assert.deepEqual(b.items, old.items);
   assert.equal('timer' in normalizeBoard(null), false);
 });
+
+test('normalizeBoard: companyLog keeps only valid days and minutes', () => {
+  assert.deepEqual(normalizeBoard({ items: [] }).companyLog, {});
+  assert.deepEqual(normalizeBoard({ items: [], companyLog: [1] }).companyLog, {});
+  const b = normalizeBoard({ items: [], companyLog: { '2026-12-07': 360, '2026-02-30': 60, 'x': 5, '2026-12-08': 0, '2026-12-09': 1441, '2026-12-10': 1.5, '2026-12-11': '60', '2026-12-12': 1440 } });
+  assert.deepEqual(b.companyLog, { '2026-12-07': 360, '2026-12-12': 1440 });
+});

@@ -279,6 +279,10 @@
           if (!tdi.time.length) delete tdi.time;
         }
         break;
+      case 'co.set': // hours logged in the company system for one day (op.k)
+        board.companyLog = Object.assign({}, board.companyLog);
+        if (b.mins) board.companyLog[op.k] = b.mins; else delete board.companyLog[op.k];
+        break;
       case 'proj.add':
         if (!board.projects.some(function (p) { return p.toLowerCase() === b.name.toLowerCase(); })) {
           board.projects.push(b.name);
@@ -1501,14 +1505,17 @@
     if (!sel._btn) return;
     var o = sel.options[sel.selectedIndex];
     sel._btn.innerHTML = '<span class="sel-val">' + selDot(sel, sel.value) + esc(o ? o.text : '') + '</span>' + SEL_CHEV;
+    var lab = sel.getAttribute('aria-label'); // selects built in markup carry their label here
+    if (lab) sel._btn.setAttribute('aria-label', lab + ': ' + (o ? o.text : ''));
   }
   function enhanceSelect(sel) {
     var btn = document.createElement('button');
-    btn.type = 'button'; btn.className = 'sel-btn'; btn.id = sel.id + 'Btn';
+    btn.type = 'button'; btn.className = 'sel-btn' + (sel.dataset.btn ? ' ' + sel.dataset.btn : ''); if (sel.id) btn.id = sel.id + 'Btn';
+    btn.disabled = sel.disabled; if (sel.title) btn.title = sel.title;
     btn.setAttribute('aria-haspopup', 'menu'); btn.setAttribute('aria-expanded', 'false');
     sel.hidden = true; sel.tabIndex = -1;
     sel.parentNode.insertBefore(btn, sel.nextSibling);
-    var lab = document.querySelector('label[for="' + sel.id + '"]'); if (lab) lab.htmlFor = btn.id;
+    var lab = sel.id && document.querySelector('label[for="' + sel.id + '"]'); if (lab) lab.htmlFor = btn.id;
     sel._btn = btn;
     function open() {
       if (popAnchor === btn) return closePop(true);
@@ -1518,6 +1525,7 @@
       }).join('');
       openPop(btn, html, function (d) {
         sel.value = d.v; syncSelect(sel);
+        sel.dispatchEvent(new Event('input', { bubbles: true })); // a native select fires both
         sel.dispatchEvent(new Event('change', { bubbles: true }));
       }, { matchWidth: true });
     }
@@ -2013,7 +2021,7 @@
   var timeErr = { where: '', msg: '' };       // 'add' or 'edit' + the message under it
   function resetTimeState() { timeDraft = { d: '', y: '', n: '', c: '' }; timeEdit = null; timeErr = { where: '', msg: '' }; timeOlderOpen = false; }
   function catSelectHTML(f, val, dis) {
-    return '<select class="te-in te-cat-in" data-f="' + f + '" aria-label="Timesheet category" title="Timesheet category"' + (dis ? ' disabled' : '') + '>' +
+    return '<select class="te-in te-cat-in" data-btn="sel-te" data-f="' + f + '" aria-label="Timesheet category" title="Timesheet category"' + (dis ? ' disabled' : '') + '>' +
       TU.CATS.map(function (c) { return '<option' + (c === val ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select>';
   }
   function timeUrl(itemId, tid) {
@@ -2200,6 +2208,7 @@
       '<button class="btn sm" data-dact="close">Close</button><button class="btn sm primary" data-dact="edit">Edit</button></div>';
     detailRendering = true;
     detailEl.innerHTML = h;
+    detailEl.querySelectorAll('select.te-cat-in').forEach(enhanceSelect);
     detailRendering = false;
 
     var body1 = detailEl.querySelector('.d-body'); if (body1 && keep.scroll) body1.scrollTop = keep.scroll;
@@ -2335,6 +2344,8 @@
   detailBg.addEventListener('keydown', function (e) {
     var t = e.target;
     if (!t.classList) return;
+    // The category dropdown button stands in for its hidden select: Enter adds/saves like the rest of the row.
+    if (t.classList.contains('sel-te')) { if (e.key !== 'Enter') return; t = t.previousElementSibling; }
     if (t.classList.contains('sub-edit')) {
       if (e.key !== 'Enter' && e.key !== 'Escape') return;
       e.preventDefault(); e.stopPropagation(); // Esc cancels the edit, not the popup
@@ -2353,7 +2364,7 @@
           e.stopPropagation();
           var eid = timeEdit && timeEdit.tid; timeEdit = null; timeErr = { where: '', msg: '' };
           renderDetail(); if (eid) focusTimeRow(eid);
-        } else if (tf !== 'add-day' && t.value) { e.stopPropagation(); t.value = ''; if (tf === 'add-dur') timeDraft.d = ''; else timeDraft.n = ''; }
+        } else if ((tf === 'add-dur' || tf === 'add-note') && t.value) { e.stopPropagation(); t.value = ''; if (tf === 'add-dur') timeDraft.d = ''; else timeDraft.n = ''; }
       }
     } else if (t.classList.contains('sub-add')) {
       if (e.key === 'Escape' && t.value) { e.stopPropagation(); t.value = ''; return; }
@@ -2550,7 +2561,7 @@
     qaList.forEach(function (n, i) {
       h += '<div class="qa-item" data-i="' + i + '"><div class="qa-row">' +
         '<input class="qa-title" aria-label="Item title" maxlength="200" value="' + esc(n.title) + '">' +
-        '<select class="qa-prio" aria-label="Item ' + (qaIH() ? 'category' : 'priority') + '">' +
+        '<select class="qa-prio" data-btn="sel-qa" aria-label="Item ' + (qaIH() ? 'category' : 'priority') + '">' +
         (qaIH() ? CATS : PRIOS).map(function (p) {
           return '<option value="' + p.k + '"' + (p.k === (qaIH() ? n.cat : n.prio) ? ' selected' : '') + '>' + p.name + '</option>';
         }).join('') + '</select>' +
@@ -2569,6 +2580,7 @@
       h += '</div>';
     });
     qaPrev.innerHTML = h;
+    qaPrev.querySelectorAll('select.qa-prio').forEach(enhanceSelect);
     qaPrev.hidden = !qaList.length;
     qaUpdate();
   }
@@ -3728,6 +3740,77 @@
     return { days: days, rows: rows, groups: groups, entries: entries, dayTotals: dayTotals, week: week };
   }
 
+  /* ---------- Hoot's health: this week's bars (Mon..today), whatever week is shown ---------- */
+  var HEART = ['.KK.KK.', 'KRWKRRK', 'KRRRRRK', 'KRRRRRK', '.KRRRK.', '..KRK..', '...K...'];
+  var DROP = ['...K...', '..KBK..', '.KBBBK.', 'KBWBBBK', 'KBBBBBK', '.KBBBK.', '..KKK..'];
+  var BARS = {
+    heart: { rows: HEART, name: 'Hearts', col: { K: '#3b0712', R: '#f43f5e', W: '#fecdd3' } },
+    drop: { rows: DROP, name: 'Droplets', col: { K: '#0b2447', B: '#38bdf8', W: '#e0f2fe' } }
+  };
+  // Five 7x7 icons, 1px apart, two halves each; they empty from the right. One path per colour.
+  function barSVG(kind, halves) {
+    var d = BARS[kind], paths = {};
+    for (var i = 0; i < 5; i++) {
+      var st = halves >= 2 * i + 2 ? 2 : halves === 2 * i + 1 ? 1 : 0;
+      d.rows.forEach(function (row, y) {
+        row.split('').forEach(function (ch, x) {
+          if (ch === '.') return;
+          var c = ch === 'K' || st === 2 || (st === 1 && x <= 3) ? ch : 'E';
+          (paths[c] = paths[c] || []).push('M' + (i * 8 + x) + ' ' + y + 'h1v1h-1z');
+        });
+      });
+    }
+    return '<svg viewBox="0 0 39 7" width="156" height="28" shape-rendering="crispEdges" role="img" aria-label="' + d.name + ' ' + halves / 2 + ' of 5">' +
+      Object.keys(paths).map(function (c) { return '<path style="fill:' + (c === 'E' ? 'var(--ts-empty)' : d.col[c]) + '" d="' + paths[c].join('') + '"/>'; }).join('') + '</svg>';
+  }
+  // The board's minutes per day, counted like the Timesheet's day totals (archive too, In-house included).
+  function tsBoardMins() {
+    var m = {};
+    tsItems().forEach(function (x) { (x.it.time || []).forEach(function (e) { m[e.day] = (m[e.day] || 0) + tsVal(e.mins); }); });
+    return m;
+  }
+  // True when the bar has dropped since it was last shown here (remembered per browser).
+  function tsDropped(key, halves) {
+    var k = 'tb-health-' + key, prev = pref(k, '');
+    setPref(k, String(halves));
+    return prev !== '' && +prev > halves;
+  }
+  function tsHealthHTML(hl) {
+    function bar(kind, label, b) {
+      var flash = archLoaded && tsDropped(kind, b.halves); // not before the archive's time is in, or it would flash on every visit
+      return '<div class="ts-bar"><span class="ts-bar-lab">' + label + '</span><span class="ts-bar-ico' + (flash ? ' flash' : '') + (b.halves <= 2 ? ' shake' : '') + '">' + barSVG(kind, b.halves) +
+        '</span><span class="ts-bar-num">' + (hl.target ? TU.fmtMins(b.num) + ' of ' + TU.fmtMins(hl.target) : 'Week starts today') + '</span></div>';
+    }
+    return '<div class="ts-hbars">' + bar('drop', 'Board time', hl.board) + bar('heart', 'Company log', hl.log) + '</div>' +
+      (hl.nudge ? '<p class="ts-nudge">' + esc(hl.nudge) + '</p>' : '');
+  }
+
+  // The "Logged in company system" row: one input per day of the week shown. Updated in place
+  // (never rebuilt while typing) so Tab and Enter keep their focus when a save re-renders.
+  var tsCoEl = document.getElementById('tsCo');
+  function coText(day) { var m = (board.companyLog || {})[day]; return m ? TU.fmtMins(m) : ''; }
+  function renderTsCo() {
+    if (tsCoEl.dataset.week !== tsWeek) {
+      tsCoEl.dataset.week = tsWeek;
+      var h = '<h2 class="ts-co-h">Logged in company system</h2><div class="ts-co-row">';
+      for (var i = 0; i < 7; i++) {
+        var day = TU.addDays(tsWeek, i);
+        h += '<label class="ts-co-day"><span class="ts-dow">' + TU.dowShort(day) + ' ' + (+day.slice(8)) + '</span><input class="te-in ts-co-in" data-day="' + day +
+          '" autocomplete="off" placeholder="–" aria-label="' + TU.dowFull(day) + ' hours logged in company system"></label>';
+      }
+      tsCoEl.innerHTML = h + '</div>';
+    }
+    tsCoEl.querySelectorAll('.ts-co-in').forEach(function (inp) { if (inp !== document.activeElement) inp.value = coText(inp.dataset.day); });
+  }
+  tsCoEl.addEventListener('change', function (e) {
+    var inp = e.target, day = inp.dataset.day, t = inp.value.trim();
+    var mins = t === '' || t === '0' ? 0 : TU.parseDuration(/^\d+(?:[.,]\d+)?$/.test(t) ? t + 'h' : t); // a bare number is hours here
+    if (mins == null) { inp.value = coText(day); toast('Enter hours like 6, 5.5h or 5h30.'); return; }
+    inp.value = mins ? TU.fmtMins(mins) : '';
+    if (mins === ((board.companyLog || {})[day] || 0)) return;
+    change({ t: 'co.set', m: 'PUT', u: '/api/company-log/' + day, b: { mins: mins }, k: day, label: 'Company log' });
+  });
+
   function tsCell(v) { return v ? TU.fmtMins(v) : '<span class="ts-nil" aria-label="nothing">–</span>'; }
 
   function renderTimesheet() {
@@ -3743,9 +3826,11 @@
     tsExactBtn.setAttribute('aria-checked', String(tsExact));
     tsCopyBtn.disabled = tsCsvBtn.disabled = !d.entries.length;
     // Hoot looks after the Timesheet
-    var weekMins = d.entries.reduce(function (n, e) { return n + e.mins; }, 0);
     var longRun = !!board.timer && timerMins(board.timer, Date.now()) > LONG_TIMER_MINS;
-    document.getElementById('tsHoot').innerHTML = Crew.slotHTML('hoot', 'hoot', Crew.timesheetMood(weekMins, longRun), 38);
+    var hl = TU.weekHealth(today, tsBoardMins(), board.companyLog || {});
+    document.getElementById('tsHealth').innerHTML = tsHealthHTML(hl);
+    document.getElementById('tsHoot').innerHTML = Crew.slotHTML('hoot', 'hoot', Crew.timesheetMood(hl, longRun), 38);
+    renderTsCo();
 
     if (!d.entries.length) {
       tsBodyEl.innerHTML = Crew.bubble('hoot', 'sleep', 52, 'Nothing logged this week.<br>Start a timer on a card, or add time from an item’s popup.');

@@ -24,7 +24,7 @@ if (process.env.TRIAGE_NO_DOTENV !== '1') require('./lib/env').loadEnv(path.join
 
 const {
   HttpError, SNIPPET_ID_RE, ITEM_ID_RE, SUBTASK_ID_RE, MAX_SUBTASKS, MAX_SNIPPET_LINKS, sanitizeSubtask,
-  IN_HOUSE, lastCat, TIME_ID_RE, MAX_TIME_ENTRIES, MAX_ENTRY_MINS, cleanIso, sanitizeTimeEntry, normalizeBoard, cleanProjectColor, STAGES, STAGE_KEYS, projectStage, effectiveStage, oneLine, sanitizeItem, sanitizeSnippet
+  IN_HOUSE, lastCat, TIME_ID_RE, MAX_TIME_ENTRIES, MAX_ENTRY_MINS, validDay, cleanIso, sanitizeTimeEntry, normalizeBoard, cleanProjectColor, STAGES, STAGE_KEYS, projectStage, effectiveStage, oneLine, sanitizeItem, sanitizeSnippet
 } = require('./lib/model');
 const { fmtMins } = require('./public/timeutil');
 const { GitHubError, request, authorizeUrl, exchangeCode, refreshToken } = require('./lib/github');
@@ -548,6 +548,19 @@ app.delete('/api/items/:id/time/:tid', h(async (req, res) => {
     it.time = it.time.filter(e => e.id !== tid);
     if (!it.time.length) delete it.time;
   }, () => 'Remove time: ' + title);
+  res.json({ ok: true });
+}));
+
+// Hours logged in the company system for one day (Timesheet health bars). 0 or empty clears it.
+app.put('/api/company-log/:day', h(async (req, res) => {
+  const day = req.params.day;
+  const raw = req.body && req.body.mins;
+  const mins = raw == null || raw === '' ? 0 : raw;
+  if (!validDay(day) || !Number.isInteger(mins) || mins < 0 || mins > MAX_ENTRY_MINS) throw new HttpError(400, 'Enter a time up to 24 hours, and a valid date.');
+  await req.store.mutateBoard(b => {
+    if (!b.companyLog || typeof b.companyLog !== 'object') b.companyLog = {};
+    if (mins) b.companyLog[day] = mins; else delete b.companyLog[day];
+  }, () => 'Company log ' + day + ': ' + (mins ? fmtMins(mins) : 'cleared'));
   res.json({ ok: true });
 }));
 

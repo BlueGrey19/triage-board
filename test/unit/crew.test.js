@@ -96,10 +96,16 @@ test('reactions: overlapping reactions each settle to still on a timer', async (
 });
 
 test('timesheetMood: Hoot', () => {
-  assert.equal(Crew.timesheetMood(0, false), 'sleep');
-  assert.equal(Crew.timesheetMood(45, false), 'happy');
-  assert.equal(Crew.timesheetMood(45, true), 'worried');
-  assert.equal(Crew.timesheetMood(0, true), 'worried');
+  const h = (b, l) => ({ board: { halves: b }, log: { halves: l } });
+  assert.equal(Crew.timesheetMood(h(10, 10), false), 'happy');
+  assert.equal(Crew.timesheetMood(h(10, 10), true), 'worried');
+  assert.equal(Crew.timesheetMood(h(0, 0), true), 'worried');
+  assert.equal(Crew.timesheetMood(h(1, 10), false), 'fainted');
+  assert.equal(Crew.timesheetMood(h(10, 1), false), 'fainted');
+  assert.equal(Crew.timesheetMood(h(3, 3), false), 'hurt'); // hurt beats thirsty
+  assert.equal(Crew.timesheetMood(h(3, 5), false), 'thirsty');
+  assert.equal(Crew.timesheetMood(h(7, 9), false), 'idle');
+  assert.equal(Crew.timesheetMood(h(8, 8), false), 'happy');
 });
 
 test('svg: Hoot draws every mood and has no mouth pixels', () => {

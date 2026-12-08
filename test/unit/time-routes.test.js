@@ -290,3 +290,22 @@ test('In-house: items stay open; a new year archives last year’s time', async 
   assert.deepEqual((await api('POST', '/api/inhouse/new-year', { year: 2027 })).body, { ok: true, moved: 0 });
   assert.equal(A().items.filter(i => i.title === 'Admin (2026)').length, 1);
 });
+
+test('company log: set, replace, clear and bad input', async () => {
+  let n = await setup();
+  assert.deepEqual((await api('PUT', '/api/company-log/2026-12-07', { mins: 330 })).body, { ok: true });
+  assert.deepEqual(since(n), ['board.json | Company log 2026-12-07: 5h 30m']);
+  assert.equal((await api('PUT', '/api/company-log/2026-12-08', { mins: 60 })).status, 200);
+  assert.equal((await api('PUT', '/api/company-log/2026-12-07', { mins: 360 })).status, 200);
+  assert.deepEqual(B().companyLog, { '2026-12-07': 360, '2026-12-08': 60 });
+  assert.equal((await api('PUT', '/api/company-log/2026-12-08', { mins: 0 })).status, 200);
+  assert.equal((await api('PUT', '/api/company-log/2026-12-07', {})).status, 200); // empty clears too
+  assert.deepEqual(B().companyLog, {});
+  n = gh.log.length;
+  for (const [url, body] of [['/api/company-log/2026-13-01', { mins: 60 }], ['/api/company-log/soon', { mins: 60 }],
+    ['/api/company-log/2026-12-07', { mins: -5 }], ['/api/company-log/2026-12-07', { mins: 1441 }],
+    ['/api/company-log/2026-12-07', { mins: 1.5 }], ['/api/company-log/2026-12-07', { mins: '60' }]]) {
+    assert.equal((await api('PUT', url, body)).status, 400, url + JSON.stringify(body));
+  }
+  assert.equal(gh.log.length, n, 'bad input: no commit');
+});

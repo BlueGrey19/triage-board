@@ -70,7 +70,7 @@ test.describe('in-house and categories', () => {
     // the add row defaults to the item's last category; a pick is kept for the next entry
     ok((await page.inputValue('#timeSec [data-f="add-cat"]')) === 'Internal Meetings', 'default: last used category');
     await page.fill('#timeSec [data-f="add-dur"]', '45m');
-    await page.selectOption('#timeSec [data-f="add-cat"]', 'Research');
+    await page.click('#timeSec [data-f="add-cat"] + .sel-btn'); await page.click('#pop [data-v="Research"]');
     await page.keyboard.press('Enter');
     await saved();
     const added = disk().items.find(i => i.id === 'i-ih-adm1').time.slice(-1)[0];
@@ -80,7 +80,8 @@ test.describe('in-house and categories', () => {
 
     // edit the category of an entry
     await page.locator('#timeSec > .te-list .te-main', { hasText: 'Other' }).click();
-    await page.selectOption('#timeSec [data-f="ed-cat"]', 'Brainstorms');
+    ok(await page.locator('#timeSec select.te-cat-in:visible').count() === 0, 'category pickers are the styled dropdown, not native selects');
+    await page.click('#timeSec [data-f="ed-cat"] + .sel-btn'); await page.click('#pop [data-v="Brainstorms"]');
     await page.click('#timeSec [data-dact="time-save"]');
     await saved();
     ok(disk().items.find(i => i.id === 'i-ih-adm1').time.find(e => e.id === 't-ih-0001').cat === 'Brainstorms', 'category edited');
