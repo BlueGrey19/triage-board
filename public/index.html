@@ -84,6 +84,16 @@
         </div>
       </div>
 
+      <div class="nav-group board-acc">
+        <div class="nav-row">
+          <button class="nav-item" data-nav="invites" id="navInv" hidden>
+            <svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><polyline points="3 7 12 13 21 7"/></svg>
+            <span>Invitations</span>
+            <span class="nav-count" id="navInvCount" aria-label="pending"></span>
+          </button>
+        </div>
+      </div>
+
       <div class="nav-group snip-acc">
         <div class="nav-row">
           <button class="nav-item" data-nav="snippets" id="navSnips">
@@ -380,7 +390,31 @@
         <button class="btn primary" id="pAdd" style="flex:none">Add</button>
       </div>
     </div>
-    <div class="macts"><button class="btn" id="pClose">Done</button></div>
+    <div class="macts"><button class="btn" id="pShareNew">New shared project</button><span class="grow"></span><button class="btn" id="pClose">Done</button></div>
+  </div>
+</div>
+
+<!-- Share a project (or start a new shared one) -->
+<div class="modal-bg" id="shareBg">
+  <div class="modal share" role="dialog" aria-modal="true" aria-labelledby="shTitle">
+    <h2 id="shTitle">Share project</h2>
+    <div class="fld" id="shNameFld" hidden><label for="shName">Project name</label><input id="shName" maxlength="80" autocomplete="off"></div>
+    <div class="fld"><label for="shUser">Their GitHub username</label><input id="shUser" maxlength="39" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+    <p class="psub" id="shBusy" role="status" hidden>Creating the shared project… this takes a few seconds</p>
+    <p class="merr" id="shErr" role="alert"></p>
+    <div class="macts">
+      <button class="btn" id="shCancel">Cancel</button>
+      <button class="btn primary" id="shGo">Share</button>
+    </div>
+  </div>
+</div>
+
+<!-- Invitations to shared projects -->
+<div class="modal-bg" id="invBg">
+  <div class="modal share" role="dialog" aria-modal="true" aria-labelledby="invTitle">
+    <h2 id="invTitle">Invitations</h2>
+    <ul class="plist inv-list" id="invList"></ul>
+    <div class="macts"><button class="btn" id="invClose">Close</button></div>
   </div>
 </div>
 

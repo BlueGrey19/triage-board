@@ -10,6 +10,14 @@
  *   gh.store()  a real lib/store-github.js store talking to this fake
  *   gh.store(seed, { owner, repo, shared, by })   same, for another repo
  *   gh.repo('owner/repo')   { files, log } of any repo (made on first use)
+ *
+ * Sharing: the caller is the token 'tok-<login>' (any other token is 'me').
+ *   gh.meta     'owner/repo' -> { description, collaborators: [] } of repos created through
+ *               POST /user/repos (or set up by a test); GET /repos/o/r is 404 without one,
+ *               and for anyone who is not the owner or a collaborator
+ *   gh.invites  [{ id, repo, from, to }] pending collaborator invitations
+ *   gh.refuseAccept(true)   accepting an invitation answers 403
+ *   gh.failNext(method, part, status)   the next such request that has `part` in its path fails
  */
 
 const crypto = require('crypto');
@@ -32,6 +40,11 @@ function createFakeGithub() {
   let realFetch = null;
   let failWrite = null;     // { path, status }: reject the next write to path
   let dropReply = null;     // path (or true for any): next write lands, but its reply is lost
+  const meta = {};
+  const invites = [];
+  let nextInvite = 1;
+  let refuseAccept = false;
+  let failReq = null;       // { method, part, status }
   let networkErrors = 0;    // the next N requests fail like a dropped socket
 
   async function fake(url, opt = {}) {
@@ -39,6 +52,13 @@ function createFakeGithub() {
     if (u.host !== 'api.github.com') return realFetch(url, opt);
     if (networkErrors > 0) { networkErrors--; throw socketDrop(); }
     const method = opt.method || 'GET';
+    if (failReq && failReq.method === method && u.pathname.includes(failReq.part)) {
+      const status = failReq.status;
+      failReq = null;
+      return json({ message: 'boom' }, status);
+    }
+    const sharing = sharingApi(method, u, opt);
+    if (sharing) return sharing;
 
     if (u.pathname === '/graphql') {
       const v = JSON.parse(opt.body).variables;
@@ -82,9 +102,65 @@ function createFakeGithub() {
     throw new Error('unexpected ' + method + ' ' + url);
   }
 
+  const none = (s = 204) => new Response(null, { status: s });
+  const inviteJson = i => ({ id: i.id, invitee: { login: i.to }, inviter: { login: i.from },
+    repository: { full_name: i.repo, description: (meta[i.repo] || {}).description || '' } });
+
+  // Repos, collaborators and invitations. Returns undefined for anything else.
+  function sharingApi(method, u, opt) {
+    const hdr = (opt.headers || {}).Authorization || '';
+    const who = (/^Bearer tok-(.+)$/.exec(hdr) || [])[1] || 'me';
+    const body = opt.body ? JSON.parse(opt.body) : {};
+    let m;
+    if (method === 'POST' && u.pathname === '/user/repos') {
+      const key = who + '/' + body.name;
+      if (meta[key]) return json({ message: 'name already exists on this account' }, 422);
+      meta[key] = { description: body.description || '', collaborators: [] };
+      repo(key);
+      return json({ full_name: key, name: body.name, private: true, description: meta[key].description }, 201);
+    }
+    if (u.pathname === '/user/repository_invitations' && method === 'GET') {
+      return json(invites.filter(i => i.to === who).map(inviteJson));
+    }
+    if ((m = /^\/user\/repository_invitations\/(\d+)$/.exec(u.pathname))) {
+      const i = invites.find(x => x.id === +m[1] && x.to === who);
+      if (method === 'PATCH' && refuseAccept) return json({ message: 'Forbidden' }, 403);
+      if (!i) return json({ message: 'Not Found' }, 404);
+      invites.splice(invites.indexOf(i), 1);
+      if (method === 'PATCH') meta[i.repo].collaborators.push(who);
+      return none();
+    }
+    if (!(m = /^\/repos\/([^/]+)\/([^/]+)(\/(?:collaborators|invitations).*)?$/.exec(u.pathname))) return undefined;
+    const key = decodeURIComponent(m[1]) + '/' + decodeURIComponent(m[2]), rest = m[3] || '', info = meta[key];
+    if (!info || (who !== m[1] && !info.collaborators.includes(who))) return json({ message: 'Not Found' }, 404);
+    if (!rest) return method === 'GET' ? json({ full_name: key, private: true, description: info.description }) : undefined;
+    let c;
+    if ((c = /^\/collaborators\/([^/]+)$/.exec(rest))) {
+      const user = decodeURIComponent(c[1]);
+      if (method === 'PUT') {
+        if (user === m[1] || info.collaborators.includes(user)) return none();
+        const i = invites.find(x => x.repo === key && x.to === user) || (invites.push({ id: nextInvite++, repo: key, from: who, to: user }), invites[invites.length - 1]);
+        return json(inviteJson(i), 201);
+      }
+      if (method === 'DELETE') { info.collaborators = info.collaborators.filter(x => x !== user); return none(); }
+    }
+    if (rest === '/invitations' && method === 'GET') return json(invites.filter(i => i.repo === key).map(inviteJson));
+    if ((c = /^\/invitations\/(\d+)$/.exec(rest)) && method === 'DELETE') {
+      const i = invites.findIndex(x => x.repo === key && x.id === +c[1]);
+      if (i < 0) return json({ message: 'Not Found' }, 404);
+      invites.splice(i, 1);
+      return none();
+    }
+    return undefined;
+  }
+
   return {
     files,
     log,
+    meta,
+    invites,
+    refuseAccept(v = true) { refuseAccept = v; },
+    failNext(method, part, status = 500) { failReq = { method, part, status }; },
     install() { if (!realFetch) { realFetch = global.fetch; global.fetch = fake; } },
     uninstall() { if (realFetch) { global.fetch = realFetch; realFetch = null; } },
     // The next write to this path is rejected with a status (500 by default).

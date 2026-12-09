@@ -214,3 +214,163 @@ test.describe('shared', () => {
     done();
   });
 });
+
+// Step 5: sharing from the Projects modal, invitations, leaving and stopping.
+test.describe('shared: sharing UI', () => {
+  const readJ = f => JSON.parse(fs.readFileSync(f, 'utf8'));
+  const sharedDir = (app, repo) => path.join(app.dataDir, 'shared', ...repo.split('/'));
+  const mkRepo = (app, repo, board, meta) => {
+    const dir = sharedDir(app, repo);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'board.json'), JSON.stringify(Object.assign({ projectColors: {} }, board)));
+    fs.writeFileSync(path.join(dir, 'meta.json'), JSON.stringify(meta));
+  };
+  const wait = async (ok, cond, what) => {
+    for (let n = 0; n < 80; n++) { try { if (cond()) return true; } catch (_) { /* not yet */ } await new Promise(r => setTimeout(r, 100)); }
+    ok(false, 'timed out: ' + what); return false;
+  };
+  const open = async (browser, app, ok, sel) => {
+    const ctx = await browser.newContext({ viewport: { width: 1300, height: 900 } });
+    const page = await ctx.newPage();
+    page.on('pageerror', e => ok(false, 'page error: ' + e.message));
+    await page.goto(app.baseURL);
+    await page.waitForSelector(sel);
+    return page;
+  };
+  const badge = (page, p) => page.locator('#navProjects [data-v="' + p + '"] .sbadge');
+  const timesheetRow = async (page, title) => {
+    await page.click('#navTimesheet');
+    const row = page.locator('#tsBody tr.ts-item', { hasText: title });
+    await row.waitFor();
+    return row.textContent();
+  };
+
+  test.describe('own projects', () => {
+    test.use({ seed: {
+      projects: ['Mine', 'Plan'], projectColors: {},
+      items: [item('i-sh-p1', 'Plan task one', 'Plan', { time: [{ id: 't-p1', day: TODAY, mins: 45, cat: 'Build' }] }), item('i-sh-m1', 'Mine task', 'Mine')]
+    } });
+
+    test('share an existing project, and a bad name is refused', async ({ browser, app }, testInfo) => {
+      const { ok, done } = checks(testInfo);
+      const page = await open(browser, app, ok, '.card[data-id="i-sh-p1"]');
+      const own = () => readJ(path.join(app.dataDir, 'board.json'));
+
+      await page.click('#manageProj');
+      ok(await page.locator('#plist .psh[data-p="Mine"]').count() === 1 && await page.locator('#plist .psh[data-p="In-house"]').count() === 0, 'Share… on own projects only');
+      // refused: inviting yourself
+      await page.click('#plist .psh[data-p="Plan"]');
+      ok(await page.evaluate(() => document.activeElement.id) === 'shUser', 'first input focused');
+      await page.fill('#shUser', 'me');
+      await page.click('#shGo');
+      await page.locator('#shErr', { hasText: 'yourself' }).waitFor();
+      ok(await page.locator('#shareBg.open').count() === 1, 'dialog stays open on error');
+      ok(await page.locator('#shErr').getAttribute('role') === 'alert', 'error is an alert');
+      ok(own().projects.includes('Plan') && !(own().shared || []).length, 'nothing changed');
+
+      // retry with a real name
+      await page.fill('#shUser', 'matt');
+      await page.click('#shGo');
+      await page.waitForFunction(() => !document.getElementById('shareBg').classList.contains('open'));
+      await page.locator('.toast', { hasText: 'Shared Plan with @matt. They’ll see an invitation in Triage Board.' }).waitFor({ state: 'attached' });
+      const dir = sharedDir(app, 'me/triage-shared-plan');
+      const sb = readJ(path.join(dir, 'board.json'));
+      ok(sb.items.length === 1 && sb.items[0].id === 'i-sh-p1' && !sb.items[0].time, 'shared board has the item without time');
+      ok(sb.members.length === 2 && sb.members.includes('me') && sb.members.includes('matt'), 'members me and matt: ' + sb.members);
+      await wait(ok, () => !own().projects.includes('Plan') && own().shared.some(s => s.repo === 'me/triage-shared-plan'), 'own board updated');
+      ok(own().sharedTime['i-sh-p1'].length === 1, 'my time is in sharedTime');
+      await page.click('#pClose');
+      await page.waitForSelector('#navProjects [data-v="Plan"] .sbadge');
+      ok(await badge(page, 'Plan').getAttribute('title') === 'Shared with @matt', 'badge says Shared with @matt');
+      ok(/45m/.test(await timesheetRow(page, 'Plan task one')), 'timesheet still has my 45m');
+      done();
+    });
+
+    test('a new shared project', async ({ browser, app }, testInfo) => {
+      const { ok, done } = checks(testInfo);
+      const page = await open(browser, app, ok, '.card[data-id="i-sh-p1"]');
+      await page.click('#manageProj');
+      await page.click('#pShareNew');
+      ok(await page.evaluate(() => document.activeElement.id) === 'shName', 'name input focused');
+      await page.click('#shGo');
+      await page.locator('#shErr', { hasText: 'project name' }).waitFor();
+      await page.fill('#shName', 'Fresh start');
+      await page.fill('#shUser', '@matt');
+      await page.click('#shGo');
+      await page.waitForFunction(() => !document.getElementById('shareBg').classList.contains('open'));
+      const sb = readJ(path.join(sharedDir(app, 'me/triage-shared-fresh-start'), 'board.json'));
+      ok(sb.projects.length === 1 && sb.projects[0] === 'Fresh start' && sb.members.includes('matt'), 'shared repo created');
+      await page.click('#pClose');
+      await page.waitForSelector('#navProjects [data-v="Fresh start"] .sbadge');
+      ok(await badge(page, 'Fresh start').getAttribute('title') === 'Shared with @matt', 'badge');
+      done();
+    });
+  });
+
+  test.describe('invitations and leaving', () => {
+    test.use({ seed: {
+      projects: ['Mine'], projectColors: {}, items: [item('i-sh-m1', 'Mine task', 'Mine')],
+      shared: [{ name: 'Old', repo: 'matt/triage-shared-old' }, { name: 'Own', repo: 'me/triage-shared-own' }],
+      sharedTime: { 'i-sh-o1': [{ id: 't-o1', day: TODAY, mins: 30, cat: 'Build' }] }
+    } });
+
+    test('join and decline invitations', async ({ browser, app }, testInfo) => {
+      const { ok, done } = checks(testInfo);
+      mkRepo(app, 'matt/triage-shared-old', { projects: ['Old'], items: [], members: ['matt', 'me'] }, { description: 'Old', owner: 'matt', collaborators: ['me'] });
+      mkRepo(app, 'matt/triage-shared-joint', { projects: ['Joint'], items: [item('i-sh-j1', 'Joint task', 'Joint')], members: ['matt'] }, { description: 'Joint', owner: 'matt', collaborators: [] });
+      mkRepo(app, 'matt/triage-shared-other', { projects: ['Other'], items: [], members: ['matt'] }, { description: 'Other', owner: 'matt', collaborators: [] });
+      fs.writeFileSync(path.join(app.dataDir, 'shared', 'invites.json'), JSON.stringify([
+        { id: 1, repo: 'matt/triage-shared-joint', project: 'Joint', from: 'matt', to: 'me' },
+        { id: 2, repo: 'matt/triage-shared-other', project: 'Other', from: 'matt', to: 'me' }]));
+      const page = await open(browser, app, ok, '.card[data-id="i-sh-m1"]');
+      await page.locator('#navInv').waitFor();
+      ok((await page.locator('#navInvCount').textContent()) === '2', 'count 2');
+      await page.click('#navInv');
+      ok(await page.locator('#invList li').count() === 2, 'two invitations listed');
+      ok(/Joint — from @matt/.test(await page.locator('#invList li').first().textContent()), 'row text');
+      await page.locator('#invList li', { hasText: 'Joint' }).locator('[data-a="join"]').click();
+      await page.waitForSelector('.card[data-id="i-sh-j1"]');
+      ok(await badge(page, 'Joint').getAttribute('title') === 'Shared with @matt', 'joined project has its badge');
+      ok(await page.locator('#invList li').count() === 1 && await page.locator('#navInvCount').textContent() === '1', 'list and count updated');
+      await page.locator('#invList li', { hasText: 'Other' }).locator('[data-a="decline"]').click();
+      await page.waitForFunction(() => !document.getElementById('invBg').classList.contains('open'));
+      ok(await page.locator('#navInv').isHidden(), 'Invitations entry hidden when none');
+      ok(readJ(path.join(app.dataDir, 'shared', 'invites.json')).length === 0, 'invites.json empty');
+      ok(await page.locator('#navProjects [data-v="Other"]').count() === 0, 'declined project not joined');
+      done();
+    });
+
+    test('leave keeps my time; stop sharing keeps the project', async ({ browser, app }, testInfo) => {
+      const { ok, done } = checks(testInfo);
+      mkRepo(app, 'matt/triage-shared-old', { projects: ['Old'], items: [item('i-sh-o1', 'Old task', 'Old')], members: ['matt', 'me'] }, { description: 'Old', owner: 'matt', collaborators: ['me'] });
+      mkRepo(app, 'me/triage-shared-own', { projects: ['Own'], items: [], members: ['me', 'matt'] }, { description: 'Own', owner: 'me', collaborators: ['matt'] });
+      const page = await open(browser, app, ok, '.card[data-id="i-sh-o1"]');
+      const own = () => readJ(path.join(app.dataDir, 'board.json'));
+      await badge(page, 'Own').waitFor();
+      ok(await badge(page, 'Own').getAttribute('title') === 'Shared with @matt', 'owner badge');
+
+      await page.click('#manageProj');
+      ok(await page.locator('#plist .pleave[data-p="Old"]').textContent() === 'Leave', 'Leave for a joined project');
+      ok(await page.locator('#plist .prm[data-p="Old"]').count() === 0, 'no Remove on shared');
+      await page.click('#plist .pleave[data-p="Own"]');
+      ok(/Stop sharing Own with @matt\? They lose access\. You keep the project\./.test(await page.locator('#cMsg').textContent()), 'stop-sharing words');
+      await page.click('#cOk');
+      await wait(ok, () => readJ(path.join(sharedDir(app, 'me/triage-shared-own'), 'board.json')).members.join() === 'me', 'members [me] on disk');
+      await page.locator('#plist li', { hasText: 'Own' }).locator('.sbadge[title="Not shared with anyone"]').waitFor();
+      ok(await page.locator('#plist .pleave[data-p="Own"]').count() === 0, 'no Stop sharing once alone');
+
+      await page.click('#plist .pleave[data-p="Old"]');
+      ok(/Leave Old\? You’ll lose access to it\. Your time on it stays in your Timesheet\./.test(await page.locator('#cMsg').textContent()), 'leave words');
+      await page.click('#cOk');
+      await wait(ok, () => !own().shared.some(s => s.repo === 'matt/triage-shared-old'), 'shared entry gone');
+      await page.waitForFunction(() => !document.querySelector('#plist .pleave[data-p="Old"]'));
+      await page.click('#pClose');
+      ok(await page.locator('.card[data-id="i-sh-o1"]').count() === 0, 'project gone from the board');
+      const arch = readJ(path.join(app.dataDir, 'archive.json'));
+      ok(arch.items.some(i => i.id === 'i-sh-o1' && i.time && i.time.length === 1), 'archived copy holds my time');
+      ok(/30m/.test(await timesheetRow(page, 'Old task')), 'timesheet still shows my 30m');
+      done();
+    });
+  });
+});
+

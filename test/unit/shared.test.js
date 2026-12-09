@@ -1,4 +1,4 @@
-// Shared projects (#52 step 1): model fields, the shared store, and the /api/s/<owner>/<repo>/ routes.
+// Shared projects (#52): model fields, the shared store, the /api/s/<owner>/<repo>/ routes, time on shared items, and the share / invite / join / leave routes.
 const { test, before, after, beforeEach, afterEach } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -73,7 +73,7 @@ test('timer with shared is kept only when its repo is listed', () => {
 
 let gh;
 beforeEach(() => { gh = createFakeGithub(); gh.install(); });
-afterEach(() => { gh.uninstall(); delete app.locals.storeOverride; delete app.locals.sharedStoreFactory; });
+afterEach(() => { gh.uninstall(); delete app.locals.storeOverride; delete app.locals.sharedStoreFactory; delete app.locals.githubUser; });
 after(() => fs.rmSync(dataDir, { recursive: true, force: true }));
 
 test('shared store: empty board when missing, no In-house, commits say who', async () => {
@@ -269,4 +269,273 @@ test('shared time: cancel drops a shared timer without logging', async () => {
   assert.equal((await api('POST', '/api/timer/cancel', { id: 't-a-1' })).status, 200); // retry
   assert.equal(OB().timer, undefined);
   assert.deepEqual(OB().sharedTime, {});
+});
+
+/* ---------- share, invitations, join, leave (#52 step 5) ---------- */
+
+const R = 'me/triage-shared-alpha';
+const NOW_ISO = '2026-01-05T10:00:00.000Z';
+// Act as a user (their own repo is <login>/data) with the GitHub calls going to the fake.
+function asUser(login, seed) {
+  app.locals.githubUser = { login, token: 'tok-' + login };
+  app.locals.storeOverride = gh.store(seed, { owner: login, repo: 'data' });
+  app.locals.sharedStoreFactory = repo => {
+    const [owner, name] = repo.split('/');
+    return gh.store(undefined, { owner, repo: name, shared: true });
+  };
+}
+const file = (repo, f) => JSON.parse(gh.repo(repo).files[f]);
+const putFile = (repo, f, data) => { gh.repo(repo).files[f] = JSON.stringify(data); };
+const ownSeed = () => ({
+  projects: ['Alpha', 'Mine'], projectColors: { Alpha: 'blue' }, projectStages: { Alpha: 'golive' },
+  items: [
+    { id: 'i-a-1', title: 'One', project: 'Alpha', status: 'open', time: [T('t-a-1')] },
+    { id: 'i-m-1', title: 'Mine', project: 'Mine', status: 'open', time: [T('t-m-1')] }
+  ]
+});
+const ownArchive = () => putFile('me/data', 'archive.json', {
+  items: [
+    { id: 'i-z-1', title: 'Old', project: 'Alpha', status: 'done', time: [T('t-z-1', '2026-01-02', 10)], archivedAt: NOW_ISO },
+    { id: 'i-y-1', title: 'Other', project: 'Mine', status: 'done', archivedAt: NOW_ISO }
+  ],
+  projects: [{ name: 'Alpha', color: '', closedAt: NOW_ISO }]
+});
+const share = (project = 'Alpha', invite = 'ipl') => api('POST', '/api/shared', { project, invite });
+
+test('share: repo, shared board and archive without time, invite, own board and archive moved', async () => {
+  asUser('me', ownSeed()); ownArchive();
+  const r = await share();
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body, { shared: { name: 'Alpha', repo: R } });
+  assert.equal(gh.meta[R].description, 'Alpha');
+  const sb = file(R, 'board.json');
+  assert.deepEqual(sb.projects, ['Alpha']);
+  assert.deepEqual(sb.items.map(i => i.id), ['i-a-1']);
+  assert.deepEqual([sb.projectColors, sb.projectStages, sb.members], [{ Alpha: 'blue' }, { Alpha: 'golive' }, ['me', 'ipl']]);
+  const sa = file(R, 'archive.json');
+  assert.deepEqual(sa.items.map(i => i.id), ['i-z-1']);
+  assert.deepEqual(sa.projects.map(p => p.name), ['Alpha']);
+  assert.ok(!gh.repo(R).files['board.json'].includes('"time"') && !gh.repo(R).files['archive.json'].includes('"time"'));
+  assert.deepEqual(gh.invites.map(i => [i.repo, i.to]), [[R, 'ipl']]);
+  const ob = file('me/data', 'board.json');
+  assert.ok(!ob.projects.includes('Alpha') && !('Alpha' in ob.projectColors) && !('Alpha' in ob.projectStages));
+  assert.deepEqual(ob.items.map(i => i.id), ['i-m-1']);
+  assert.deepEqual(ob.sharedTime, { 'i-a-1': [T('t-a-1')], 'i-z-1': [T('t-z-1', '2026-01-02', 10)] });
+  assert.deepEqual(ob.shared, [{ name: 'Alpha', repo: R }]);
+  const oa = file('me/data', 'archive.json');
+  assert.deepEqual(oa.items.map(i => i.id), ['i-y-1']);
+  assert.deepEqual(oa.projects, []);
+});
+
+test('share: a running timer on a moved item survives', async () => {
+  asUser('me', { ...ownSeed(), timer: { item: 'i-a-1', start: NOW_ISO, id: 't-r-1' } });
+  assert.equal((await share()).status, 200);
+  assert.deepEqual(file('me/data', 'board.json').timer, { item: 'i-a-1', start: NOW_ISO, id: 't-r-1', shared: R });
+});
+
+test('share: a retry after the invite failed reuses the repo and duplicates nothing', async () => {
+  asUser('me', ownSeed()); ownArchive();
+  gh.failNext('PUT', '/collaborators/');
+  const bad = await share();
+  assert.equal(bad.status, 502);
+  assert.match(bad.body.error, /^Couldn't invite ipl: /);
+  assert.equal(gh.repo('me/data').files['board.json'], undefined); // my board untouched so far
+  assert.equal((await share()).status, 200);
+  assert.deepEqual(Object.keys(gh.meta), [R]);
+  assert.equal(file(R, 'board.json').items.length, 1);
+  assert.equal(file(R, 'archive.json').items.length, 1);
+  assert.equal(gh.invites.length, 1);
+  assert.deepEqual(file(R, 'board.json').members, ['me', 'ipl']);
+});
+
+test('share: a repo name taken by another project gets -2', async () => {
+  asUser('me', ownSeed());
+  gh.meta[R] = { description: 'Other', collaborators: [] };
+  putFile(R, 'board.json', { projects: ['Other'], items: [] });
+  const r = await share();
+  assert.equal(r.body.shared.repo, R + '-2');
+  assert.deepEqual(file(R, 'board.json').projects, ['Other']);
+});
+
+test('share: a new project name works and creates an empty shared board', async () => {
+  asUser('me', ownSeed());
+  const r = await share('Fresh start!');
+  assert.equal(r.body.shared.repo, 'me/triage-shared-fresh-start');
+  assert.deepEqual(file('me/triage-shared-fresh-start', 'board.json').projects, ['Fresh start!']);
+  assert.deepEqual(file('me/data', 'board.json').shared.map(s => s.name), ['Fresh start!']);
+});
+
+test('share: In-house, already shared, bad login and yourself are refused, nothing created', async () => {
+  asUser('me', { ...ownSeed(), shared: [{ name: 'Beta', repo: 'ipl/triage-shared-beta' }] });
+  assert.equal((await share('In-house')).status, 400);
+  assert.equal((await share('beta')).status, 400);
+  assert.equal((await share('Alpha', 'not a login!')).status, 400);
+  assert.equal((await share('Alpha', '')).status, 400);
+  assert.equal((await share('Alpha', 'ME')).status, 400);
+  assert.equal((await share('')).status, 400);
+  assert.deepEqual(Object.keys(gh.meta), []);
+});
+
+test('invites: only triage-shared repos are listed; join adds the entry', async () => {
+  asUser('me', ownSeed());
+  gh.meta['ipl/triage-shared-x'] = { description: 'Cool', collaborators: [] };
+  gh.meta['ipl/triage-shared-new-thing'] = { description: '', collaborators: [] };
+  gh.meta['ipl/other'] = { description: 'No', collaborators: [] };
+  gh.invites.push({ id: 1, repo: 'ipl/triage-shared-x', from: 'ipl', to: 'me' },
+    { id: 2, repo: 'ipl/other', from: 'ipl', to: 'me' },
+    { id: 3, repo: 'ipl/triage-shared-new-thing', from: 'ipl', to: 'me' },
+    { id: 4, repo: 'ipl/triage-shared-x', from: 'ipl', to: 'someone' });
+  assert.deepEqual((await api('GET', '/api/shared/invites')).body, [
+    { id: 1, repo: 'ipl/triage-shared-x', from: 'ipl', project: 'Cool' },
+    { id: 3, repo: 'ipl/triage-shared-new-thing', from: 'ipl', project: 'new thing' }
+  ]);
+  putFile('ipl/triage-shared-x', 'board.json', { projects: ['Cool'], items: [] });
+  assert.equal((await api('POST', '/api/shared/join', { id: 2 })).status, 404); // not a shared project invite
+  const r = await api('POST', '/api/shared/join', { id: 1 });
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body, { shared: { name: 'Cool', repo: 'ipl/triage-shared-x' } });
+  assert.deepEqual(file('me/data', 'board.json').shared, [{ name: 'Cool', repo: 'ipl/triage-shared-x' }]);
+  assert.ok(gh.meta['ipl/triage-shared-x'].collaborators.includes('me'));
+  assert.deepEqual(gh.invites.map(i => i.id), [2, 3, 4]);
+  // decline: only my own shared invites; one that is gone counts as done
+  assert.equal((await api('POST', '/api/shared/decline', { id: 3 })).status, 200);
+  assert.equal((await api('POST', '/api/shared/decline', { id: 3 })).status, 200);
+  assert.deepEqual(gh.invites.map(i => i.id), [2, 4]);
+});
+
+test('join: a name clash is 409 and nothing is added', async () => {
+  asUser('me', ownSeed());
+  gh.meta['ipl/triage-shared-x'] = { description: 'Mine', collaborators: [] };
+  putFile('ipl/triage-shared-x', 'board.json', { projects: ['mine'], items: [] });
+  gh.invites.push({ id: 1, repo: 'ipl/triage-shared-x', from: 'ipl', to: 'me' });
+  const r = await api('POST', '/api/shared/join', { id: 1 });
+  assert.equal(r.status, 409);
+  assert.equal(r.body.error, 'You already have a project called mine. Rename it first.');
+  assert.equal(r.body.code, 'name');
+  assert.equal(gh.repo('me/data').files['board.json'], undefined);
+});
+
+test('join: GitHub refusing the accept gives accept-manual, then join {repo} works once accepted', async () => {
+  asUser('me', ownSeed());
+  gh.meta['ipl/triage-shared-x'] = { description: 'Cool', collaborators: [] };
+  putFile('ipl/triage-shared-x', 'board.json', { projects: ['Cool'], items: [] });
+  gh.invites.push({ id: 1, repo: 'ipl/triage-shared-x', from: 'ipl', to: 'me' });
+  gh.refuseAccept();
+  const url = 'https://github.com/ipl/triage-shared-x/invitations';
+  const a = await api('POST', '/api/shared/join', { id: 1 });
+  assert.equal(a.status, 409);
+  assert.deepEqual(a.body, { error: a.body.error, code: 'accept-manual', url, repo: 'ipl/triage-shared-x' });
+  assert.equal((await api('POST', '/api/shared/join', { repo: 'ipl/triage-shared-x' })).body.code, 'accept-manual'); // not accepted yet
+  gh.invites.length = 0; gh.meta['ipl/triage-shared-x'].collaborators.push('me'); // accepted on github.com
+  const b = await api('POST', '/api/shared/join', { repo: 'ipl/triage-shared-x' });
+  assert.equal(b.status, 200);
+  assert.deepEqual(file('me/data', 'board.json').shared, [{ name: 'Cool', repo: 'ipl/triage-shared-x' }]);
+  assert.equal((await api('POST', '/api/shared/join', { repo: 'bad' })).status, 400);
+});
+
+// ipl is in project Alpha of me's shared repo and has time on two of its items.
+function iplInAlpha(extra = {}) {
+  asUser('ipl', { projects: [], items: [], shared: [{ name: 'Alpha', repo: R }], sharedTime: {
+    'i-a-1': [T('t-a-1')], 'i-z-1': [T('t-z-1', '2026-01-02', 10)], 'i-b-1': [T('t-b-1')]
+  }, ...extra });
+  gh.meta[R] = { description: 'Alpha', collaborators: ['ipl'] };
+  putFile(R, 'board.json', { projects: ['Alpha'], items: [{ id: 'i-a-1', title: 'One', project: 'Alpha', status: 'open', subtasks: [{ id: 's-a-b', text: 'x', done: false }] }], members: ['me', 'ipl'] });
+  putFile(R, 'archive.json', { items: [{ id: 'i-z-1', title: 'Old', project: 'Alpha', status: 'done' }], projects: [] });
+}
+
+test('leave: timer logged, archived copies with my time, sharedTime and entry cleared, collaborator removed', async () => {
+  iplInAlpha({ timer: { item: 'i-a-1', start: NOW_ISO, id: 't-r-1', shared: R } });
+  const r = await api('POST', '/api/shared/leave', { repo: R });
+  assert.deepEqual(r.body, { ok: true });
+  const ob = file('ipl/data', 'board.json');
+  assert.equal(ob.timer, undefined);
+  assert.deepEqual(ob.shared, []);
+  assert.deepEqual(Object.keys(ob.sharedTime), ['i-b-1']); // another project's time stays
+  const oa = file('ipl/data', 'archive.json');
+  const one = oa.items.find(i => i.id === 'i-a-1'), old = oa.items.find(i => i.id === 'i-z-1');
+  assert.deepEqual(oa.items.map(i => i.id).sort(), ['i-a-1', 'i-z-1']);
+  assert.deepEqual([one.title, one.project, one.status, old.title], ['One', 'Alpha', 'open', 'Old']);
+  assert.deepEqual(one.time.map(e => e.id), ['t-a-1', 't-r-1']); // the stopped timer was logged first
+  assert.deepEqual(old.time, [T('t-z-1', '2026-01-02', 10)]);
+  assert.ok(one.archivedAt && !('subtasks' in one));
+  assert.deepEqual(gh.meta[R].collaborators, []);
+  assert.deepEqual(file(R, 'board.json').members, ['me']);
+  // a repeat is refused: the entry is gone
+  assert.equal((await api('POST', '/api/shared/leave', { repo: R })).status, 404);
+});
+
+test('leave: when the shared repo is unreadable the browser titles are used; a refused removal is a note', async () => {
+  asUser('ipl', { projects: [], items: [], shared: [{ name: 'Alpha', repo: R }], sharedTime: { 'i-a-1': [T('t-a-1')], 'i-b-1': [T('t-b-1')] } });
+  const r = await api('POST', '/api/shared/leave', { repo: R, titles: {
+    'i-a-1': { title: 'One', project: 'Alpha' }, 'i-q-1': { title: 'No time', project: 'Alpha' }, 'i-b-1': 'nope'
+  } });
+  assert.equal(r.status, 200);
+  assert.match(r.body.note, /collaborator list/);
+  const ob = file('ipl/data', 'board.json');
+  assert.deepEqual(ob.sharedTime, { 'i-b-1': [T('t-b-1')] });
+  assert.deepEqual(ob.shared, []);
+  const oa = file('ipl/data', 'archive.json');
+  assert.deepEqual(oa.items.map(i => [i.id, i.title, i.project]), [['i-a-1', 'One', 'Alpha']]);
+});
+
+test('stop sharing: the owner removes the collaborator and pending invites, members [me], entry kept', async () => {
+  asUser('me', { projects: [], items: [], shared: [{ name: 'Alpha', repo: R }] });
+  gh.meta[R] = { description: 'Alpha', collaborators: ['ipl'] };
+  gh.invites.push({ id: 5, repo: R, from: 'me', to: 'bob' }, { id: 6, repo: 'x/y', from: 'x', to: 'z' });
+  putFile(R, 'board.json', { projects: ['Alpha'], items: [], members: ['me', 'ipl'] });
+  const r = await api('POST', '/api/shared/leave', { repo: R });
+  assert.deepEqual(r.body, { ok: true, stopped: true });
+  assert.deepEqual(gh.meta[R].collaborators, []);
+  assert.deepEqual(gh.invites.map(i => i.id), [6]);
+  assert.deepEqual(file(R, 'board.json').members, ['me']);
+  assert.deepEqual(file(R, 'board.json').projects, ['Alpha']);
+  assert.equal(gh.repo('me/data').files['board.json'], undefined); // my entry untouched
+});
+
+test('leave: a repo not on my board is refused', async () => {
+  asUser('me', ownSeed());
+  const r = await api('POST', '/api/shared/leave', { repo: R });
+  assert.equal(r.status, 404);
+  assert.equal(r.body.code, 'shared');
+  assert.equal((await api('POST', '/api/shared/leave', { repo: 'nope' })).status, 400);
+});
+
+test('local mode: share, invite, join and leave run on the folder and invites.json backend', async () => {
+  const dir = path.join(dataDir, 'shared');
+  const inv = () => JSON.parse(fs.readFileSync(path.join(dir, 'invites.json'), 'utf8'));
+  await api('POST', '/api/projects', { name: 'Loc' });
+  await api('POST', '/api/items', { id: 'i-l-1', title: 'L', project: 'Loc' });
+  await api('POST', '/api/items/i-l-1/time', T('t-l-1'));
+  assert.equal((await api('GET', '/api/session')).body.login, 'me');
+  const s = await share('Loc');
+  assert.deepEqual(s.body, { shared: { name: 'Loc', repo: 'me/triage-shared-loc' } });
+  const meta = () => JSON.parse(fs.readFileSync(path.join(dir, 'me', 'triage-shared-loc', 'meta.json'), 'utf8'));
+  assert.deepEqual([meta().description, meta().owner], ['Loc', 'me']);
+  assert.deepEqual(inv().map(i => [i.repo, i.project, i.from, i.to]), [['me/triage-shared-loc', 'Loc', 'me', 'ipl']]);
+  const sb = (await api('GET', '/api/s/me/triage-shared-loc/board')).body;
+  assert.deepEqual([sb.projects, sb.items.map(i => i.id), sb.members], [['Loc'], ['i-l-1'], ['me', 'ipl']]);
+  const mine = (await api('GET', '/api/board')).body;
+  assert.deepEqual(mine.shared, [{ name: 'Loc', repo: 'me/triage-shared-loc' }]);
+  assert.deepEqual(mine.sharedTime['i-l-1'].map(e => e.id), ['t-l-1']);
+  // stop sharing: the invitation is cancelled
+  assert.equal((await api('POST', '/api/shared/leave', { repo: 'me/triage-shared-loc' })).body.stopped, true);
+  assert.deepEqual(inv(), []);
+
+  // someone else's project: I am invited, join, log time, leave
+  const theirs = path.join(dir, 'ipl', 'triage-shared-th');
+  fs.mkdirSync(theirs, { recursive: true });
+  fs.writeFileSync(path.join(theirs, 'meta.json'), JSON.stringify({ description: 'Theirs', owner: 'ipl', collaborators: [] }));
+  fs.writeFileSync(path.join(theirs, 'board.json'), JSON.stringify({ projects: ['Theirs'], items: [{ id: 'i-t-1', title: 'T', project: 'Theirs', status: 'open' }], members: ['ipl', 'me'] }));
+  fs.writeFileSync(path.join(dir, 'invites.json'), JSON.stringify([{ id: 9, repo: 'ipl/triage-shared-th', project: 'Theirs', from: 'ipl', to: 'me' }]));
+  assert.deepEqual((await api('GET', '/api/shared/invites')).body, [{ id: 9, repo: 'ipl/triage-shared-th', project: 'Theirs', from: 'ipl' }]);
+  assert.equal((await api('POST', '/api/shared/join', { id: 9 })).status, 200);
+  assert.deepEqual(inv(), []);
+  assert.equal((await api('POST', '/api/items/i-t-1/time?shared=ipl/triage-shared-th&title=T', T('t-t-1', '2026-01-06'))).status, 200);
+  assert.equal((await api('POST', '/api/shared/leave', { repo: 'ipl/triage-shared-th' })).status, 200);
+  const arch = (await api('GET', '/api/archive')).body.items.find(i => i.id === 'i-t-1');
+  assert.deepEqual([arch.title, arch.project, arch.time.map(e => e.id)], ['T', 'Theirs', ['t-t-1']]);
+  const after = (await api('GET', '/api/board')).body;
+  assert.deepEqual(after.shared.map(x => x.name), ['Loc']);
+  assert.ok(!('i-t-1' in after.sharedTime));
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(theirs, 'meta.json'), 'utf8')).collaborators, []);
 });

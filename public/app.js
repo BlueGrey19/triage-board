@@ -119,6 +119,7 @@
           if (data.code === 'auth' || data.code === 'setup') setTimeout(boot, 0);
           var e = new Error(data.error || ('Request failed (' + r.status + ')'));
           e.code = data.code; // 'shared' = no access to a shared project (not a sign-in problem)
+          e.status = r.status; e.data = data; // the sharing dialogs read these (404, accept-manual url)
           // GitHub (or a proxy in front of us) unreachable: worth showing the saved copy.
           e.offline = r.status === 502 || r.status === 503 || r.status === 504;
           throw e;
@@ -126,7 +127,7 @@
         return data;
       });
     }, function () {
-      var e = new Error('Can’t reach the server.'); e.offline = true; throw e;
+      var e = new Error('Can’t reach the server.'); e.offline = true; e.code = 'network'; throw e;
     });
   }
 
@@ -654,7 +655,17 @@
     for (var i = 0; i < l.length; i++) if (l[i].name === name) return l[i];
     return null;
   }
-  function sharedTip(s) { var o = s.repo.split('/')[0]; return o.toLowerCase() === who ? 'Shared' : 'Shared with @' + o; }
+  var myLogin = '';             // my GitHub login ('me' in local mode), from /api/session
+  function sharedMine(s) { return s.repo.split('/')[0].toLowerCase() === myLogin; }
+  function sharedOthers(s) { // members other than me (owner view)
+    var d = shared[s.repo], m = d && d.board && d.board.members;
+    return m ? m.filter(function (x) { return String(x).toLowerCase() !== myLogin; }) : null;
+  }
+  function sharedTip(s) {
+    if (!sharedMine(s)) return 'Shared with @' + s.repo.split('/')[0];
+    var o = sharedOthers(s);
+    return !o ? 'Shared' : o.length ? 'Shared with ' + o.map(function (x) { return '@' + x; }).join(', ') : 'Not shared with anyone';
+  }
   function sharedBadge(name) {
     var s = sharedOf(name); if (!s) return '';
     return '<span class="sbadge" title="' + esc(sharedTip(s)) + '">Shared</span>';
@@ -1299,6 +1310,7 @@
   document.getElementById('nav').addEventListener('click', function (e) {
     var b = e.target.closest('[data-nav]'); if (!b) return;
     var k = b.dataset.nav;
+    if (k === 'invites') { closeMenu(); return openInv(); }
     if (k === 'snippets' || k === 'archive' || k === 'timesheet') { showPage(k); }
     else {
       filters.prio = k === 'prio' ? b.dataset.v : 'all';
@@ -2870,6 +2882,11 @@
   var projBg = document.getElementById('projBg');
   var pErr = document.getElementById('pErr');
 
+  // Owner with someone else in it: Stop sharing. Not the owner: Leave. Owner alone: nothing.
+  function leaveBtn(s) {
+    var o = sharedMine(s) ? sharedOthers(s) : [1];
+    return o && o.length ? '<button class="pleave" data-p="' + esc(s.name) + '">' + (sharedMine(s) ? 'Stop sharing' : 'Leave') + '</button>' : '';
+  }
   function renderProjList() {
     var ul = document.getElementById('plist');
     if (!board.projects.length) { ul.innerHTML = '<li><span class="pn" style="color:var(--text-3)">No projects yet. Add one below.</span></li>'; return; }
@@ -2880,10 +2897,11 @@
              'aria-label="Colour for ' + esc(p) + ': ' + colorName(k) + '" title="Colour: ' + colorName(k) + '">' +
              '<span class="sw" style="--c:' + pcVar(k) + '"></span></button>' +
              '<span class="pn">' + esc(p) + '</span><span class="pcount">' + n + ' item' + (n === 1 ? '' : 's') + '</span>' +
-             (sharedOf(p) ? sharedBadge(p).replace('class="sbadge"', 'class="sbadge pfixed"') + // Remove is for leaving/stopping (not built yet)
-                 '<button class="pcl" data-p="' + esc(p) + '" title="Move this project and its items to the Archive">Close</button>'
+             (sharedOf(p) ? sharedBadge(p).replace('class="sbadge"', 'class="sbadge pfixed"') + // no Remove: leave or stop sharing instead
+                 '<button class="pcl" data-p="' + esc(p) + '" title="Move this project and its items to the Archive">Close</button>' + leaveBtn(sharedOf(p))
              : p === IN_HOUSE ? '<span class="pfixed" title="Built in: for admin, research, webinars and other in-house work">Built in</span>'
-               : '<button class="pcl" data-p="' + esc(p) + '" title="Move this project and its items to the Archive">Close</button>' +
+               : '<button class="psh" data-p="' + esc(p) + '" title="Share this project with someone on GitHub">Share…</button>' +
+                 '<button class="pcl" data-p="' + esc(p) + '" title="Move this project and its items to the Archive">Close</button>' +
                  '<button class="prm" data-p="' + esc(p) + '">Remove</button>') + '</li>';
     }).join('');
   }
@@ -2979,6 +2997,135 @@
       });
     });
   }
+
+  /* ---------- sharing: share dialog, leave / stop sharing, invitations ----------
+   * These are direct requests (not queued changes): they need the network, so offline says so. */
+  var OFFLINE_MSG = 'You’re offline — try again when you’re connected.';
+  function sharingErr(e) { return e.code === 'network' ? OFFLINE_MSG : e.message; }
+  // Pick up what the server changed: own board, shared boards, and the archive (leaving leaves archived copies).
+  function reloadSharing() {
+    return loadBoard().then(function () { if (archLoaded) return loadArchive(); }).then(function () {
+      if (projBg.classList.contains('open')) renderProjList();
+    });
+  }
+
+  var shareBg = document.getElementById('shareBg'), shName = document.getElementById('shName'), shUser = document.getElementById('shUser');
+  var shErr = document.getElementById('shErr'), shBusy = document.getElementById('shBusy'), shGo = document.getElementById('shGo'), shCancel = document.getElementById('shCancel');
+  var shareProj = '', shareWorking = false;
+  function openShare(project) { // project '' = a new shared project (asks for its name)
+    shareProj = project;
+    document.getElementById('shTitle').textContent = project ? 'Share ' + project : 'New shared project';
+    document.getElementById('shNameFld').hidden = !!project;
+    shName.value = shUser.value = ''; shErr.textContent = ''; shBusy.hidden = true;
+    setShareBusy(false);
+    shareBg.classList.add('open');
+    (project ? shUser : shName).focus();
+  }
+  function closeShare() { if (shareWorking) return; shareBg.classList.remove('open'); }
+  function setShareBusy(on) {
+    shareWorking = on;
+    shName.disabled = shUser.disabled = shGo.disabled = shCancel.disabled = on;
+    shBusy.hidden = !on;
+  }
+  function submitShare() {
+    if (shareWorking) return;
+    var project = shareProj || shName.value.trim(), invite = shUser.value.trim().replace(/^@/, '');
+    if (!project) { shErr.textContent = 'Type a project name.'; shName.focus(); return; }
+    if (!invite) { shErr.textContent = 'Type their GitHub username.'; shUser.focus(); return; }
+    shErr.textContent = ''; setShareBusy(true);
+    api('POST', '/api/shared', { project: project, invite: invite }).then(function (r) {
+      setShareBusy(false); closeShare();
+      toast('Shared ' + r.shared.name + ' with @' + invite + '. They’ll see an invitation in Triage Board.'); // long: stays the default 3s
+      reloadSharing();
+    }, function (e) {
+      setShareBusy(false); shErr.textContent = sharingErr(e);
+      (shareProj || !shName.value.trim() ? shUser : shName).focus();
+    });
+  }
+  shGo.addEventListener('click', submitShare);
+  shCancel.addEventListener('click', closeShare);
+  shareBg.addEventListener('click', function (e) { if (e.target === shareBg) closeShare(); });
+  shareBg.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); submitShare(); } });
+  document.getElementById('pShareNew').addEventListener('click', function () { openShare(''); });
+
+  document.getElementById('plist').addEventListener('click', function (e) {
+    var b = e.target.closest('.psh'); if (b) openShare(b.dataset.p);
+    b = e.target.closest('.pleave'); if (!b) return;
+    var s = sharedOf(b.dataset.p); if (!s) return;
+    var mine = sharedMine(s), name = s.name, others = (sharedOthers(s) || []).map(function (x) { return '@' + x; }).join(', ');
+    confirmDialog({
+      title: mine ? 'Stop sharing ' + name + '?' : 'Leave ' + name + '?', ok: mine ? 'Stop sharing' : 'Leave',
+      message: mine ? 'Stop sharing ' + name + ' with ' + others + '? They lose access. You keep the project.'
+        : 'Leave ' + name + '? You’ll lose access to it. Your time on it stays in your Timesheet. A timer running on it is stopped and logged first.'
+    }).then(function (ok) {
+      if (!ok) return;
+      var titles = {}, d = shared[s.repo] || {};
+      [d.board, d.archive].forEach(function (x) {
+        ((x && x.items) || []).forEach(function (it) { titles[it.id] = { title: it.title, project: it.project }; });
+      });
+      api('POST', '/api/shared/leave', { repo: s.repo, titles: titles }).then(function (r) {
+        toast((r.stopped ? 'Stopped sharing ' : 'Left ') + name + '.' + (r.note ? ' ' + r.note : ''), true);
+        delete shared[s.repo];
+        if (filters.project === name && !r.stopped) filters.project = 'all';
+        reloadSharing();
+      }, function (er) { toast(sharingErr(er)); });
+    });
+  });
+
+  // Invitations: sidebar entry with a count, and a dialog to join or decline each.
+  var invBg = document.getElementById('invBg'), invListEl = document.getElementById('invList'), navInv = document.getElementById('navInv');
+  var invites = [], invCount = 0, invState = {}; // invState[id] = { busy, err, mode: 'manual' | 'name' | 'retry', url }
+  function setInvites(list) { invites = list; invCount = list.length; showInvCount(); if (invBg.classList.contains('open')) renderInv(); }
+  function showInvCount() {
+    navInv.hidden = !invCount;
+    document.getElementById('navInvCount').textContent = invCount || '';
+  }
+  function fetchInvites() {
+    if (appEl.classList.contains('gated') || document.visibilityState !== 'visible') return;
+    api('GET', '/api/shared/invites').then(setInvites, function () {});
+  }
+  document.addEventListener('visibilitychange', fetchInvites);
+
+  function renderInv() {
+    if (!invites.length) { invBg.classList.remove('open'); return; }
+    invListEl.innerHTML = invites.map(function (v) {
+      var st = invState[v.id] || {}, id = esc(String(v.id)), dis = st.busy ? ' disabled' : '';
+      var note = st.mode === 'manual'
+        ? '<p class="inv-note">GitHub wants you to accept this on github.com first. <a href="' + esc(st.url) + '" target="_blank" rel="noopener">Open GitHub</a></p>' : '';
+      var go = st.mode === 'manual' ? 'I’ve accepted' : st.mode ? 'Try again' : 'Join';
+      return '<li><div class="inv-top"><span class="pn">' + esc(v.project || v.repo) + ' — from @' + esc(v.from) + '</span>' +
+        '<span class="inv-btns"><button class="btn primary" data-a="join" data-id="' + id + '"' + dis + '>' + go + '</button>' +
+        (st.mode === 'name' ? '' : '<button class="btn" data-a="decline" data-id="' + id + '"' + dis + '>Decline</button>') + '</span></div>' +
+        note + (st.err ? '<p class="merr" role="alert">' + esc(st.err) + '</p>' : '') + '</li>';
+    }).join('');
+  }
+  function openInv() { renderInv(); if (!invites.length) return; invBg.classList.add('open'); var b = invListEl.querySelector('button'); if (b) b.focus(); }
+  function dropInvite(id) { setInvites(invites.filter(function (v) { return String(v.id) !== String(id); })); }
+  invListEl.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-a]'); if (!b) return;
+    var v = invites.filter(function (x) { return String(x.id) === b.dataset.id; })[0]; if (!v) return;
+    var st = invState[v.id] = invState[v.id] || {};
+    st.busy = true; st.err = ''; renderInv();
+    if (b.dataset.a === 'decline') {
+      api('POST', '/api/shared/decline', { id: v.id }).then(function () { dropInvite(v.id); },
+        function (er) { st.busy = false; st.err = sharingErr(er); renderInv(); });
+      return;
+    }
+    // once GitHub has the acceptance, joining again goes by repo (the invitation id is spent)
+    api('POST', '/api/shared/join', st.mode ? { repo: v.repo } : { id: v.id }).then(function (r) {
+      toast('Joined ' + r.shared.name + '.', true);
+      dropInvite(v.id); reloadSharing();
+    }, function (er) {
+      st.busy = false;
+      if (er.status === 404) { toast(er.message); return dropInvite(v.id); }
+      if (er.code === 'accept-manual') { st.mode = 'manual'; st.url = er.data.url; st.err = ''; }
+      else if (er.status === 409) { st.mode = er.code === 'name' ? 'name' : 'retry'; st.err = er.message; }
+      else st.err = sharingErr(er);
+      renderInv();
+    });
+  });
+  document.getElementById('invClose').addEventListener('click', function () { invBg.classList.remove('open'); });
+  invBg.addEventListener('click', function (e) { if (e.target === invBg) invBg.classList.remove('open'); });
 
   /* ---------- toast ---------- */
   // A message at the bottom of the screen. With `undo` it also shows an Undo
@@ -4122,6 +4269,8 @@
       if (qaBg.classList.contains('open')) return qaClose();
       if (modalBg.classList.contains('open')) return closeModal();
       if (snipBg.classList.contains('open')) return closeSnip();
+      if (shareBg.classList.contains('open')) return closeShare();
+      if (invBg.classList.contains('open')) return invBg.classList.remove('open');
       if (projBg.classList.contains('open')) return closeProj();
       if (detailBg.classList.contains('open')) return closeDetail();
       if (appEl.classList.contains('menu-open')) return closeMenu();
@@ -4230,6 +4379,8 @@
     // Changes waiting to be saved belong to this user (or to local mode).
     syncMode = s.mode;
     who = gh ? s.user.login.toLowerCase() : 'local';
+    myLogin = String(s.login || (gh ? s.user.login : 'me')).toLowerCase();
+    invites = []; invCount = s.invites || 0; invState = {}; showInvCount();
     QKEY = 'tb-queue:' + who;
     // Remembered so the app can still open from the saved copy when offline.
     try { localStorage.setItem('tb-last-session', JSON.stringify(s)); } catch (_) {}
@@ -4256,6 +4407,7 @@
     archLoaded = false; archive = null; ownArchive = null; ownBoard = null; shared = {};
     showPage(location.hash === '#snippets' ? 'snippets' : location.hash === '#archive' ? 'archive' : location.hash === '#timesheet' ? 'timesheet' : 'board');
     loadBoard();
+    fetchInvites(); // the session's count shows until this answers
     if (!snipsLoaded) loadSnippets(); // for the sidebar count
     flush(); // send anything left over from last time (or from before signing in again)
   }

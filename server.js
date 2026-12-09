@@ -24,13 +24,14 @@ if (process.env.TRIAGE_NO_DOTENV !== '1') require('./lib/env').loadEnv(path.join
 
 const {
   HttpError, SNIPPET_ID_RE, ITEM_ID_RE, SUBTASK_ID_RE, MAX_SUBTASKS, MAX_SNIPPET_LINKS, sanitizeSubtask,
-  IN_HOUSE, lastCat, TIME_ID_RE, MAX_TIME_ENTRIES, MAX_ENTRY_MINS, validDay, cleanIso, sanitizeTimeEntry, normalizeBoard, SHARED_REPO_RE, isSharedMember, cleanProjectColor, STAGES, STAGE_KEYS, projectStage, effectiveStage, oneLine, sanitizeItem, sanitizeSnippet
+  IN_HOUSE, lastCat, TIME_ID_RE, MAX_TIME_ENTRIES, MAX_ENTRY_MINS, validDay, cleanIso, sanitizeTimeEntry, normalizeBoard, SHARED_REPO_RE, LOGIN_RE, isSharedMember, cleanProjectColor, STAGES, STAGE_KEYS, projectStage, effectiveStage, oneLine, sanitizeItem, sanitizeSnippet
 } = require('./lib/model');
 const { fmtMins } = require('./public/timeutil');
 const { GitHubError, request, authorizeUrl, exchangeCode, refreshToken } = require('./lib/github');
 const { parseCookies, serializeCookie, createSealer } = require('./lib/session');
 const { createLocalStore } = require('./lib/store-local');
 const { createGithubStore } = require('./lib/store-github');
+const { githubOps, localOps } = require('./lib/sharing');
 
 /* ---------- config ---------- */
 
@@ -227,12 +228,12 @@ app.use('/api', (req, res, next) => {
 });
 
 app.get('/api/session', h(async (req, res) => {
-  if (MODE === 'local') return res.json({ mode: 'local', signedIn: true, ready: true, storage: 'this computer' });
+  if (MODE === 'local') return res.json({ mode: 'local', signedIn: true, ready: true, storage: 'this computer', login: LOCAL_ME });
   const s = await getSession(req, res);
   if (!s) return res.json({ mode: 'github', signedIn: false });
 
   const out = {
-    mode: 'github', signedIn: true,
+    mode: 'github', signedIn: true, login: s.login,
     user: { login: s.login, avatar: s.a },
     repo: s.login + '/' + DATA_REPO,
     ready: false,
@@ -247,6 +248,7 @@ app.get('/api/session', h(async (req, res) => {
     if (e.status === 401) { clearSession(res); return res.json({ mode: 'github', signedIn: false }); }
     if (e.status !== 404 && e.status !== 403) throw e;
   }
+  out.invites = await pendingInvites(s);
   res.json(out);
 }));
 
@@ -259,6 +261,19 @@ async function ownStore(req, res) {
   if (!s) throw new HttpError(401, 'Sign in with GitHub to continue.', 'auth');
   return createGithubStore({ token: s.t, owner: s.login, repo: DATA_REPO, seed: SEED });
 }
+// The store of a shared project's repo (the caller has checked it's on the user's board).
+async function sharedStore(req, res, repo) {
+  if (typeof app.locals.sharedStoreFactory === 'function') return app.locals.sharedStoreFactory(repo); // tests only
+  const [owner, name] = repo.split('/');
+  if (MODE === 'local') {
+    if (!localShared.has(repo.toLowerCase())) {
+      localShared.set(repo.toLowerCase(), createLocalStore({ dataDir: path.join(DATA_DIR, 'shared', owner, name), shared: true }));
+    }
+    return localShared.get(repo.toLowerCase());
+  }
+  const s = await getSession(req, res);
+  return createGithubStore({ token: s.t, owner, repo: name, shared: true, by: s.login });
+}
 const withStore = h(async (req, res, next) => {
   req.store = await ownStore(req, res);
   if (!req.sharedRepo) return next();
@@ -267,18 +282,7 @@ const withStore = h(async (req, res, next) => {
     throw new HttpError(404, "That shared project isn't on your board.", 'shared');
   }
   req.ownStore = req.store;
-  const repo = req.sharedRepo;
-  const [owner, name] = repo.split('/');
-  if (typeof app.locals.sharedStoreFactory === 'function') req.store = app.locals.sharedStoreFactory(repo); // tests only
-  else if (MODE === 'local') {
-    if (!localShared.has(repo.toLowerCase())) {
-      localShared.set(repo.toLowerCase(), createLocalStore({ dataDir: path.join(DATA_DIR, 'shared', owner, name), shared: true }));
-    }
-    req.store = localShared.get(repo.toLowerCase());
-  } else {
-    const s = await getSession(req, res);
-    req.store = createGithubStore({ token: s.t, owner, repo: name, shared: true, by: s.login });
-  }
+  req.store = await sharedStore(req, res, req.sharedRepo);
   next();
 });
 app.use('/api', withStore);
@@ -914,6 +918,274 @@ app.post('/api/projects/:name/reopen', h(async (req, res) => {
   }
   await restoreItems(req.store, archive, items, 'Reopen project: ' + name, name);
   res.json({ ok: true });
+}));
+
+/* ---------- shared projects: share, invitations, join, leave ---------- */
+
+// Local mode has one user; this is their login (and the owner of the repos they create).
+const LOCAL_ME = 'me';
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+// Who I am and how to reach GitHub (or the local stand-in) for the sharing calls.
+async function sharing(req, res) {
+  const o = app.locals.githubUser; // tests only: { login, token } uses the GitHub calls even in local mode
+  if (o || MODE === 'github') {
+    const s = o ? { login: o.login, t: o.token } : await getSession(req, res);
+    if (!s) throw new HttpError(401, 'Sign in with GitHub to continue.', 'auth');
+    return { me: s.login, ops: githubOps(s.t) };
+  }
+  return { me: LOCAL_ME, ops: localOps(DATA_DIR, LOCAL_ME) };
+}
+
+// One step of a multi-step route: a GitHub failure says which step it was (anything else passes through).
+async function step(what, fn) {
+  try { return await fn(); }
+  catch (e) {
+    if (!(e instanceof GitHubError) || e.status === 401) throw e;
+    throw new HttpError(e.network ? 503 : 502, what + ': ' + e.message, e.network ? 'network' : undefined);
+  }
+}
+
+const sameLogin = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
+const sharedSlug = name => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50).replace(/-+$/, '') || 'project';
+
+// My pending invitations to shared projects (repos named triage-shared-*).
+async function inviteList(ops) {
+  return (await ops.listMyInvitations())
+    .filter(i => typeof i.repo === 'string' && SHARED_REPO_RE.test(i.repo))
+    .map(i => ({
+      id: i.id, repo: i.repo, from: i.from,
+      project: oneLine(i.description, 80) || i.repo.split('/')[1].slice('triage-shared-'.length).replace(/-/g, ' ')
+    }));
+}
+
+// The count for the sidebar, from GitHub at most once a minute per user; any failure counts as none.
+const inviteCache = new Map(); // login -> { at, n }
+async function pendingInvites(s) {
+  const c = inviteCache.get(s.login);
+  if (c && Date.now() - c.at < 60000) return c.n;
+  let n = 0;
+  try { n = (await inviteList(githubOps(s.t))).length; } catch (_) { /* best effort */ }
+  inviteCache.set(s.login, { at: Date.now(), n });
+  return n;
+}
+
+// Time on shared items lives in my board's sharedTime: add entries not already there.
+function mergeTime(b, id, entries) {
+  const cur = b.sharedTime[id] || (b.sharedTime[id] = []);
+  entries.forEach(e => { if (!cur.some(x => x.id === e.id)) cur.push(e); });
+}
+const withoutTime = it => { const c = { ...it }; delete c.time; return c; };
+
+app.get('/api/shared/invites', h(async (req, res) => {
+  const { ops } = await sharing(req, res);
+  res.json(await step("Couldn't load your invitations", () => inviteList(ops)));
+}));
+
+// Share a project (mine, or a new name) with one other person. Every step can be retried.
+// Order: the shared repo first, my own board last, so a failure never loses anything.
+app.post('/api/shared', h(async (req, res) => {
+  const { me, ops } = await sharing(req, res);
+  const body = req.body || {};
+  const project = oneLine(body.project, 80);
+  const invite = typeof body.invite === 'string' ? body.invite.trim() : '';
+  if (!project) throw new HttpError(400, 'Project name required.');
+  if (project.toLowerCase() === IN_HOUSE.toLowerCase()) throw new HttpError(400, IN_HOUSE + ' is built in and can’t be shared.');
+  if (!LOGIN_RE.test(invite)) throw new HttpError(400, 'Enter a valid GitHub username.');
+  if (sameLogin(invite, me)) throw new HttpError(400, "You can't share a project with yourself.");
+  const own = req.store;
+  const board = await own.getBoard(), archive = await own.getArchive();
+  const lc = project.toLowerCase();
+  const entry = board.shared.find(s => s.name.toLowerCase() === lc);
+  const name = entry ? entry.name : (board.projects.find(p => p.toLowerCase() === lc) || project);
+  // An earlier try that stopped before it cleaned my archive: carry on instead of refusing.
+  if (entry && !archive.items.some(i => i.project === name)) throw new HttpError(400, name + ' is already shared.');
+  const items = board.items.filter(i => i.project === name);
+  const archived = archive.items.filter(i => i.project === name);
+  const record = archive.projects.find(p => p.name === name);
+
+  // a. the repo: reuse the one holding this project (a retry), else a free name
+  const slug = sharedSlug(name);
+  const made = await step("Couldn't create the shared repo", async () => {
+    for (let n = 1; n < 20; n++) {
+      const rn = 'triage-shared-' + slug + (n > 1 ? '-' + n : '');
+      let info = null;
+      try { info = await ops.getRepo(me, rn); } catch (e) { if (e.status !== 404) throw e; }
+      if (!info) { await ops.createRepo(rn, name); return { rn, fresh: true }; }
+      const b = await (await sharedStore(req, res, me + '/' + rn)).getBoard();
+      if (b.projects.includes(name) || (!b.projects.length && info.description === name)) return { rn, fresh: false };
+    }
+    throw new HttpError(409, 'There are too many shared repos with a similar name.');
+  });
+  const { rn } = made, repo = me + '/' + rn;
+  if (!SHARED_REPO_RE.test(repo)) throw new HttpError(400, 'That project name can’t be shared.');
+  // b. GitHub can answer 404 for a moment after creating a repo
+  if (made.fresh) {
+    await step("The new repo isn't ready yet", async () => {
+      for (let i = 0; ; i++) {
+        try { return await ops.getRepo(me, rn); } catch (e) { if (e.status !== 404 || i >= 5) throw e; await sleep(1000); }
+      }
+    });
+  }
+  const shared = await sharedStore(req, res, repo);
+  const message = 'Share project: ' + name;
+  // c. the shared board (items merged by id, never wiped); no time goes there
+  await step("Couldn't write the shared board", () => shared.mutateBoard(b => {
+    if (!b.projects.includes(name)) b.projects.push(name);
+    if (board.projectColors[name]) b.projectColors[name] = board.projectColors[name];
+    if (projectStage(board, name) !== STAGE_KEYS[0]) b.projectStages[name] = projectStage(board, name);
+    items.forEach(it => { if (!b.items.some(x => x.id === it.id)) b.items.push(withoutTime(it)); });
+    [me, invite].forEach(m => { if (!b.members.some(x => sameLogin(x, m))) b.members.push(m); });
+  }, message));
+  // d. the shared archive
+  await step("Couldn't write the shared archive", () => shared.mutateArchive(a => {
+    archived.forEach(it => { if (!a.items.some(x => x.id === it.id)) a.items.push(withoutTime(it)); });
+    if (record && !a.projects.some(p => p.name === name)) a.projects.push(record);
+  }, message));
+  // e. the invitation
+  await step("Couldn't invite " + invite, () => ops.addCollaborator(me, rn, invite));
+  // f. my board: the project leaves, its time moves to sharedTime, the timer keeps pointing at its item
+  const gone = new Set(items.map(i => i.id)), goneArch = new Set(archived.map(i => i.id));
+  await step("Couldn't update your board", () => own.mutateBoard(b => {
+    b.items.forEach(it => { if (gone.has(it.id) && it.time) mergeTime(b, it.id, it.time); });
+    archived.forEach(it => { if (it.time) mergeTime(b, it.id, it.time); });
+    if (b.timer && gone.has(b.timer.item) && !b.timer.shared) b.timer.shared = repo;
+    b.items = b.items.filter(i => !gone.has(i.id));
+    b.projects = b.projects.filter(p => p !== name);
+    delete b.projectColors[name];
+    delete b.projectStages[name];
+    if (!isSharedMember(b, repo)) b.shared.push({ name, repo });
+  }, message));
+  // g. my archive, only after the time is safe in my board
+  await step("Couldn't clean up your archive", () => own.mutateArchive(a => {
+    a.items = a.items.filter(i => !goneArch.has(i.id));
+    a.projects = a.projects.filter(p => p.name !== name);
+  }, message));
+  res.json({ shared: { name, repo } });
+}));
+
+// Answer GitHub refusing to let the app accept for the user: send them to accept it there.
+const refused = e => e instanceof GitHubError && (e.status === 403 || e.status === 404);
+const acceptManual = (res, repo) => res.status(409).json({
+  error: 'GitHub needs you to accept this invitation yourself.',
+  code: 'accept-manual', url: 'https://github.com/' + repo + '/invitations', repo
+});
+
+// Join with { id } (accepts the invitation) or, after accepting on github.com, with { repo }.
+app.post('/api/shared/join', h(async (req, res) => {
+  const { me, ops } = await sharing(req, res);
+  const body = req.body || {};
+  let repo;
+  if (body.id !== undefined) {
+    if (!/^\d{1,15}$/.test(String(body.id))) throw new HttpError(400, 'Bad invitation.');
+    const inv = (await step("Couldn't load your invitations", () => inviteList(ops))).find(i => String(i.id) === String(body.id));
+    if (!inv) throw new HttpError(404, 'That invitation is gone.');
+    repo = inv.repo;
+    try { await ops.acceptInvitation(inv.id); }
+    catch (e) { if (refused(e)) return acceptManual(res, repo); await step("Couldn't accept the invitation", () => { throw e; }); }
+  } else {
+    repo = body.repo;
+    if (typeof repo !== 'string' || !SHARED_REPO_RE.test(repo)) throw new HttpError(400, 'Bad shared project.', 'shared');
+    try { await ops.getRepo(...repo.split('/')); }
+    catch (e) { if (refused(e)) return acceptManual(res, repo); await step("Couldn't reach the shared project", () => { throw e; }); }
+  }
+  inviteCache.delete(me);
+  const sb = await step("Couldn't read the shared project", async () => (await sharedStore(req, res, repo)).getBoard());
+  const name = sb.projects[0];
+  if (!name) throw new HttpError(409, "Couldn't read the shared project yet. Try again in a moment.");
+  await req.store.mutateBoard(b => {
+    if (isSharedMember(b, repo)) return;
+    const lc = name.toLowerCase();
+    if (b.projects.some(p => p.toLowerCase() === lc) || b.shared.some(s => s.name.toLowerCase() === lc)) {
+      throw new HttpError(409, 'You already have a project called ' + name + '. Rename it first.', 'name');
+    }
+    b.shared.push({ name, repo });
+  }, 'Join shared project: ' + name);
+  res.json({ shared: { name, repo } });
+}));
+
+// Already gone counts as done.
+app.post('/api/shared/decline', h(async (req, res) => {
+  const { me, ops } = await sharing(req, res);
+  const id = req.body && req.body.id;
+  if (!/^\d{1,15}$/.test(String(id))) throw new HttpError(400, 'Bad invitation.');
+  await step("Couldn't decline the invitation", async () => {
+    const inv = (await inviteList(ops)).find(i => String(i.id) === String(id));
+    if (inv) await ops.declineInvitation(inv.id);
+  });
+  inviteCache.delete(me);
+  res.json({ ok: true });
+}));
+
+// The creator stops sharing; anyone else leaves. See the order notes below.
+app.post('/api/shared/leave', h(async (req, res) => {
+  const { me, ops } = await sharing(req, res);
+  const body = req.body || {};
+  const repo = typeof body.repo === 'string' ? body.repo : '';
+  if (!SHARED_REPO_RE.test(repo)) throw new HttpError(400, 'Bad shared project.', 'shared');
+  const own = req.store;
+  const ob = await own.getBoard();
+  if (!isSharedMember(ob, repo)) throw new HttpError(404, "That shared project isn't on your board.", 'shared');
+  const entry = ob.shared.find(s => sameLogin(s.repo, repo));
+  const [owner, name] = repo.split('/');
+  const store = await sharedStore(req, res, repo);
+
+  if (sameLogin(owner, me)) {
+    // Stop sharing: the other people lose access, the repo and my entry stay.
+    await step("Couldn't stop sharing", async () => {
+      for (const m of (await store.getBoard()).members) if (!sameLogin(m, me)) await ops.removeCollaborator(owner, name, m);
+      for (const i of await ops.listRepoInvitations(owner, name)) await ops.deleteRepoInvitation(owner, name, i.id);
+      await store.mutateBoard(b => { b.members = [me]; }, 'Stop sharing');
+    });
+    return res.json({ ok: true, stopped: true });
+  }
+
+  const now = new Date().toISOString();
+  const message = 'Leave shared project: ' + entry.name;
+  // 1. a timer running on this repo is stopped and logged
+  const sharedTime = await own.mutateBoard(b => {
+    if (b.timer && b.timer.shared && sameLogin(b.timer.shared, repo)) logTimer(b, 0, '', '', now, '');
+    return b.sharedTime;
+  }, message);
+  // 2. which items my time is on (access may already be gone: then use the titles the browser sent)
+  let sb = null, sa = null;
+  try { [sb, sa] = await Promise.all([store.getBoard(), store.getArchive()]); }
+  catch (e) { if (!refused(e)) throw e; }
+  const known = {};
+  [...(sb ? sb.items : []), ...(sa ? sa.items : [])].forEach(i => { known[i.id] = i; });
+  const titles = body.titles && typeof body.titles === 'object' && !Array.isArray(body.titles) ? body.titles : {};
+  const copies = [];
+  Object.keys(sharedTime).forEach(id => {
+    const t = titles[id] && typeof titles[id] === 'object' ? titles[id] : null;
+    if (!known[id] && !t) return; // not an item of this shared project
+    const base = known[id] ? withoutTime(known[id]) : {
+      id, title: oneLine(t.title, 200) || 'Shared item', project: oneLine(t.project, 80) || entry.name, status: 'open'
+    };
+    delete base.subtasks; delete base.snippets; // steps and snippet links aren't mine to keep
+    copies.push({ ...base, time: sharedTime[id], archivedAt: now });
+  });
+  // 3. archived copies in my own archive (a retry doesn't add them twice)
+  await own.mutateArchive(a => {
+    copies.forEach(c => { if (!a.items.some(x => x.id === c.id)) a.items.push(c); });
+  }, message);
+  // 4. my board: that time and the shared entry go
+  await own.mutateBoard(b => {
+    copies.forEach(c => {
+      const done = new Set(c.time.map(e => e.id));
+      const left = (b.sharedTime[c.id] || []).filter(e => !done.has(e.id));
+      if (left.length) b.sharedTime[c.id] = left; else delete b.sharedTime[c.id];
+    });
+    b.shared = b.shared.filter(s => !sameLogin(s.repo, repo));
+  }, message);
+  // 5. out of the shared project. Best effort from here: my side is already done.
+  try { await store.mutateBoard(b => { b.members = b.members.filter(m => !sameLogin(m, me)); }, 'Leave'); } catch (_) { /* may be gone already */ }
+  let note;
+  try { await ops.removeCollaborator(owner, name, me); }
+  catch (e) {
+    if (!(e instanceof GitHubError)) throw e;
+    note = "You've left, but GitHub kept you on the repo's collaborator list. You can remove yourself at https://github.com/" + repo + ".";
+  }
+  res.json(note ? { ok: true, note } : { ok: true });
 }));
 
 /* ---------- snippets API ---------- */
