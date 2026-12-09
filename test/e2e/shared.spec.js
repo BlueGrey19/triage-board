@@ -245,31 +245,33 @@ test.describe('shared: sharing UI', () => {
     return row.textContent();
   };
 
+  // Sharing needs a unit: one with me and matt in it.
+  const seedUnit = app => fs.writeFileSync(path.join(app.dataDir, 'units.json'), JSON.stringify({ units: [{
+    id: 'u-e2e00001', name: 'Code Red', members: ['me', 'matt'], createdBy: 'me', createdAt: '2026-12-01T00:00:00.000Z',
+    char: { body: 0, color: 0, eyes: 'dots', hat: 'none', hatColor: null }
+  }] }));
+
   test.describe('own projects', () => {
     test.use({ seed: {
       projects: ['Mine', 'Plan'], projectColors: {},
       items: [item('i-sh-p1', 'Plan task one', 'Plan', { time: [{ id: 't-p1', day: TODAY, mins: 45, cat: 'Build' }] }), item('i-sh-m1', 'Mine task', 'Mine')]
     } });
 
-    test('share an existing project, and a bad name is refused', async ({ browser, app }, testInfo) => {
+    test('share an existing project with the ticked unit members', async ({ browser, app }, testInfo) => {
       const { ok, done } = checks(testInfo);
+      seedUnit(app);
       const page = await open(browser, app, ok, '.card[data-id="i-sh-p1"]');
       const own = () => readJ(path.join(app.dataDir, 'board.json'));
 
       await page.click('#manageProj');
       ok(await page.locator('#plist .psh[data-p="Mine"]').count() === 1 && await page.locator('#plist .psh[data-p="In-house"]').count() === 0, 'Share… on own projects only');
-      // refused: inviting yourself
+      // with a unit the dialog lists its other members, ticked; with nobody ticked Share is off
       await page.click('#plist .psh[data-p="Plan"]');
-      ok(await page.evaluate(() => document.activeElement.id) === 'shUser', 'first input focused');
-      await page.fill('#shUser', 'me');
-      await page.click('#shGo');
-      await page.locator('#shErr', { hasText: 'yourself' }).waitFor();
-      ok(await page.locator('#shareBg.open').count() === 1, 'dialog stays open on error');
-      ok(await page.locator('#shErr').getAttribute('role') === 'alert', 'error is an alert');
+      ok(await page.locator('#shUnitFld input[data-l="matt"]:checked').count() === 1 && await page.locator('#shUnitFld input').count() === 1, 'matt is ticked, I am not listed');
+      await page.uncheck('#shUnitFld input[data-l="matt"]');
+      ok(await page.locator('#shGo').isDisabled(), 'Share is off with nobody ticked');
       ok(own().projects.includes('Plan') && !(own().shared || []).length, 'nothing changed');
-
-      // retry with a real name
-      await page.fill('#shUser', 'matt');
+      await page.check('#shUnitFld input[data-l="matt"]');
       await page.click('#shGo');
       await page.waitForFunction(() => !document.getElementById('shareBg').classList.contains('open'));
       await page.locator('.toast', { hasText: 'Shared Plan with @matt. They’ll see an invitation in Triage Board.' }).waitFor({ state: 'attached' });
@@ -288,6 +290,7 @@ test.describe('shared: sharing UI', () => {
 
     test('a new shared project', async ({ browser, app }, testInfo) => {
       const { ok, done } = checks(testInfo);
+      seedUnit(app);
       const page = await open(browser, app, ok, '.card[data-id="i-sh-p1"]');
       await page.click('#manageProj');
       await page.click('#pShareNew');
@@ -295,7 +298,6 @@ test.describe('shared: sharing UI', () => {
       await page.click('#shGo');
       await page.locator('#shErr', { hasText: 'project name' }).waitFor();
       await page.fill('#shName', 'Fresh start');
-      await page.fill('#shUser', '@matt');
       await page.click('#shGo');
       await page.waitForFunction(() => !document.getElementById('shareBg').classList.contains('open'));
       const sb = readJ(path.join(sharedDir(app, 'me/triage-shared-fresh-start'), 'board.json'));

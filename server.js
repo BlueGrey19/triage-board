@@ -32,6 +32,7 @@ const { parseCookies, serializeCookie, createSealer } = require('./lib/session')
 const { createLocalStore } = require('./lib/store-local');
 const { createGithubStore } = require('./lib/store-github');
 const { githubOps, localOps } = require('./lib/sharing');
+const units = require('./lib/units');
 
 /* ---------- config ---------- */
 
@@ -65,10 +66,13 @@ const SEED = (() => {
 
 const localStore = MODE === 'local' ? createLocalStore({ dataDir: DATA_DIR, seed: SEED }) : null;
 const sealer = MODE === 'github' ? createSealer(SESSION_SECRET) : null;
+// Where units live (see lib/units.js); null = units are off (GitHub mode without the App env vars).
+const defaultUnits = MODE === 'local' ? units.createLocalUnitsStore(DATA_DIR) : units.unitsFromEnv(process.env);
 
 /* ---------- app ---------- */
 
 const app = express();
+const unitsStore = () => (app.locals.unitsStoreOverride !== undefined ? app.locals.unitsStoreOverride : defaultUnits); // override: tests only
 app.disable('x-powered-by');
 app.use(express.json({ limit: '2mb' }));
 
@@ -228,7 +232,7 @@ app.use('/api', (req, res, next) => {
 });
 
 app.get('/api/session', h(async (req, res) => {
-  if (MODE === 'local') return res.json({ mode: 'local', signedIn: true, ready: true, storage: 'this computer', login: LOCAL_ME });
+  if (MODE === 'local') return res.json({ mode: 'local', signedIn: true, ready: true, storage: 'this computer', login: LOCAL_ME, ...await unitFields(LOCAL_ME) });
   const s = await getSession(req, res);
   if (!s) return res.json({ mode: 'github', signedIn: false });
 
@@ -249,6 +253,7 @@ app.get('/api/session', h(async (req, res) => {
     if (e.status !== 404 && e.status !== 403) throw e;
   }
   out.invites = await pendingInvites(s);
+  Object.assign(out, await unitFields(s.login));
   res.json(out);
 }));
 
@@ -988,18 +993,37 @@ app.post('/api/shared', h(async (req, res) => {
   const { me, ops } = await sharing(req, res);
   const body = req.body || {};
   const project = oneLine(body.project, 80);
-  const invite = typeof body.invite === 'string' ? body.invite.trim() : '';
+  const given = Array.isArray(body.invite) ? body.invite : [body.invite]; // a single string still works
+  const invites = [];
+  given.slice(0, 50).forEach(v => {
+    const l = typeof v === 'string' ? v.trim() : '';
+    if (!LOGIN_RE.test(l)) throw new HttpError(400, 'Enter a valid GitHub username.');
+    if (sameLogin(l, me)) throw new HttpError(400, "You can't share a project with yourself.");
+    if (!invites.some(x => sameLogin(x, l))) invites.push(l);
+  });
+  if (!invites.length) throw new HttpError(400, 'Enter a valid GitHub username.');
   if (!project) throw new HttpError(400, 'Project name required.');
   if (project.toLowerCase() === IN_HOUSE.toLowerCase()) throw new HttpError(400, IN_HOUSE + ' is built in and can’t be shared.');
-  if (!LOGIN_RE.test(invite)) throw new HttpError(400, 'Enter a valid GitHub username.');
-  if (sameLogin(invite, me)) throw new HttpError(400, "You can't share a project with yourself.");
+  let skip = []; // unit members left unticked
+  if (unitsStore()) {
+    const unit = await myUnit(me);
+    if (!unit) throw new HttpError(400, 'Join a unit to share projects.', 'no-unit');
+    const out = invites.find(l => !unit.members.some(m => sameLogin(m, l)));
+    if (out) throw new HttpError(400, '@' + out + ' isn’t in your unit.');
+    skip = unit.members.filter(m => !sameLogin(m, me) && !invites.some(l => sameLogin(l, m)));
+  }
   const own = req.store;
   const board = await own.getBoard(), archive = await own.getArchive();
   const lc = project.toLowerCase();
   const entry = board.shared.find(s => s.name.toLowerCase() === lc);
   const name = entry ? entry.name : (board.projects.find(p => p.toLowerCase() === lc) || project);
   // An earlier try that stopped before it cleaned my archive: carry on instead of refusing.
-  if (entry && !archive.items.some(i => i.project === name)) throw new HttpError(400, name + ' is already shared.');
+  if (entry && !archive.items.some(i => i.project === name)) {
+    // Mine and already shared: invite the new people (and un-pause it). Someone else's: refused.
+    if (!sameLogin(entry.repo.split('/')[0], me)) throw new HttpError(400, name + ' is already shared.');
+    await addMembers(req, res, ops, entry.repo, invites, 'Share project: ' + name, skip);
+    return res.json({ shared: { name, repo: entry.repo } });
+  }
   const items = board.items.filter(i => i.project === name);
   const archived = archive.items.filter(i => i.project === name);
   const record = archive.projects.find(p => p.name === name);
@@ -1035,7 +1059,9 @@ app.post('/api/shared', h(async (req, res) => {
     if (board.projectColors[name]) b.projectColors[name] = board.projectColors[name];
     if (projectStage(board, name) !== STAGE_KEYS[0]) b.projectStages[name] = projectStage(board, name);
     items.forEach(it => { if (!b.items.some(x => x.id === it.id)) b.items.push(withoutTime(it)); });
-    [me, invite].forEach(m => { if (!b.members.some(x => sameLogin(x, m))) b.members.push(m); });
+    [me, ...invites].forEach(m => { if (!b.members.some(x => sameLogin(x, m))) b.members.push(m); });
+    setNoAuto(b, invites, skip);
+    delete b.paused;
   }, message));
   // d. the shared archive
   await step("Couldn't write the shared archive", () => shared.mutateArchive(a => {
@@ -1043,7 +1069,7 @@ app.post('/api/shared', h(async (req, res) => {
     if (record && !a.projects.some(p => p.name === name)) a.projects.push(record);
   }, message));
   // e. the invitation
-  await step("Couldn't invite " + invite, () => ops.addCollaborator(me, rn, invite));
+  for (const invite of invites) await step("Couldn't invite " + invite, () => ops.addCollaborator(me, rn, invite));
   // f. my board: the project leaves, its time moves to sharedTime, the timer keeps pointing at its item
   const gone = new Set(items.map(i => i.id)), goneArch = new Set(archived.map(i => i.id));
   await step("Couldn't update your board", () => own.mutateBoard(b => {
@@ -1123,6 +1149,11 @@ app.post('/api/shared/leave', h(async (req, res) => {
   const body = req.body || {};
   const repo = typeof body.repo === 'string' ? body.repo : '';
   if (!SHARED_REPO_RE.test(repo)) throw new HttpError(400, 'Bad shared project.', 'shared');
+  res.json(await leaveShared(req, res, me, ops, repo, body.titles));
+}));
+
+// Returns the JSON answer: { ok, stopped } for the owner, { ok, note? } for anyone else.
+async function leaveShared(req, res, me, ops, repo, rawTitles) {
   const own = req.store;
   const ob = await own.getBoard();
   if (!isSharedMember(ob, repo)) throw new HttpError(404, "That shared project isn't on your board.", 'shared');
@@ -1135,9 +1166,9 @@ app.post('/api/shared/leave', h(async (req, res) => {
     await step("Couldn't stop sharing", async () => {
       for (const m of (await store.getBoard()).members) if (!sameLogin(m, me)) await ops.removeCollaborator(owner, name, m);
       for (const i of await ops.listRepoInvitations(owner, name)) await ops.deleteRepoInvitation(owner, name, i.id);
-      await store.mutateBoard(b => { b.members = [me]; }, 'Stop sharing');
+      await store.mutateBoard(b => { b.members = [me]; b.paused = true; }, 'Stop sharing');
     });
-    return res.json({ ok: true, stopped: true });
+    return { ok: true, stopped: true };
   }
 
   const now = new Date().toISOString();
@@ -1153,7 +1184,7 @@ app.post('/api/shared/leave', h(async (req, res) => {
   catch (e) { if (!refused(e)) throw e; }
   const known = {};
   [...(sb ? sb.items : []), ...(sa ? sa.items : [])].forEach(i => { known[i.id] = i; });
-  const titles = body.titles && typeof body.titles === 'object' && !Array.isArray(body.titles) ? body.titles : {};
+  const titles = rawTitles && typeof rawTitles === 'object' && !Array.isArray(rawTitles) ? rawTitles : {};
   const copies = [];
   Object.keys(sharedTime).forEach(id => {
     const t = titles[id] && typeof titles[id] === 'object' ? titles[id] : null;
@@ -1178,14 +1209,194 @@ app.post('/api/shared/leave', h(async (req, res) => {
     b.shared = b.shared.filter(s => !sameLogin(s.repo, repo));
   }, message);
   // 5. out of the shared project. Best effort from here: my side is already done.
-  try { await store.mutateBoard(b => { b.members = b.members.filter(m => !sameLogin(m, me)); }, 'Leave'); } catch (_) { /* may be gone already */ }
+  try { await store.mutateBoard(b => { b.members = b.members.filter(m => !sameLogin(m, me)); setNoAuto(b, [], [me]); }, 'Leave'); } catch (_) { /* may be gone already */ }
   let note;
   try { await ops.removeCollaborator(owner, name, me); }
   catch (e) {
     if (!(e instanceof GitHubError)) throw e;
     note = "You've left, but GitHub kept you on the repo's collaborator list. You can remove yourself at https://github.com/" + repo + ".";
   }
-  res.json(note ? { ok: true, note } : { ok: true });
+  return note ? { ok: true, note } : { ok: true };
+}
+
+/* ---------- units ---------- */
+
+// Only the unit store's own failures (GitHub or disk) are turned into an answer here.
+async function unitsDo(fn) {
+  try { return await fn(); }
+  catch (e) {
+    if (!(e instanceof GitHubError)) throw e;
+    throw new HttpError(e.network ? 503 : 502, 'Couldn’t reach the unit list: ' + e.message, e.network ? 'network' : undefined);
+  }
+}
+const unitView = u => ({ id: u.id, name: u.name, char: u.char, members: u.members });
+const inUnit = (u, login) => u.members.some(m => sameLogin(m, login));
+
+async function myUnit(me) {
+  return (await unitsDo(() => unitsStore().read())).units.find(u => inUnit(u, me)) || null;
+}
+
+// For /api/session: best effort, a failure reads as "no unit".
+async function unitFields(me) {
+  if (!unitsStore()) return { units: false, unit: null };
+  try { const u = await myUnit(me); return { units: true, unit: u && unitView(u) }; }
+  catch (_) { return { units: true, unit: null }; }
+}
+
+// Signed-in user + the unit store (503 when units are off).
+async function unitsCtx(req, res) {
+  const store = unitsStore();
+  if (!store) throw new HttpError(503, 'Units aren’t set up on this server yet.', 'units-off');
+  return { ...await sharing(req, res), store };
+}
+
+// Invite the logins who aren't members of my shared repo yet and add them (the project is un-paused).
+// Invite first, record after: a failed try is simply repeated. Returns who was new.
+// Explicitly chosen logins come off noAuto; skip goes on it.
+function setNoAuto(b, chosen, skip) {
+  const list = (b.noAuto || []).filter(l => !chosen.some(c => sameLogin(c, l)));
+  skip.forEach(l => { if (!list.some(x => sameLogin(x, l))) list.push(l); });
+  if (list.length) b.noAuto = list; else delete b.noAuto;
+}
+
+async function addMembers(req, res, ops, repo, logins, message, skip = []) {
+  const [owner, name] = repo.split('/');
+  const store = await sharedStore(req, res, repo);
+  const board = await step("Couldn't read the shared project", () => store.getBoard());
+  const fresh = logins.filter(l => !board.members.some(m => sameLogin(m, l)));
+  for (const l of fresh) await step("Couldn't invite " + l, () => ops.addCollaborator(owner, name, l));
+  await step("Couldn't write the shared board", () => store.mutateBoard(b => {
+    fresh.forEach(l => { if (!b.members.some(m => sameLogin(m, l))) b.members.push(l); });
+    setNoAuto(b, logins, skip);
+    delete b.paused;
+  }, message));
+  return fresh;
+}
+
+const taken = (list, self, pick, test) => list.find(u => u.id !== self && test(pick(u)));
+// The refusals every create / rename / character change shares.
+function nameFree(data, name, self) {
+  if (taken(data.units, self, u => u.name.toLowerCase(), n => n === name.toLowerCase())) throw new HttpError(409, 'There’s already a unit called ' + name + '.', 'name');
+}
+function charFree(data, char, self) {
+  const o = taken(data.units, self, u => units.charKey(u.char), k => k === units.charKey(char));
+  if (o) throw new HttpError(409, 'That character belongs to ' + o.name + '. Change one part to make it yours.', 'char');
+}
+const bodyName = body => units.cleanName(body.name) || (() => { throw new HttpError(400, 'Give the unit a name (1 to 40 characters, one line).'); })();
+const bodyChar = body => units.cleanChar(body.char) || (() => { throw new HttpError(400, 'Pick a valid character.'); })();
+const noUnit = () => new HttpError(404, 'You’re not in a unit.', 'no-unit');
+
+app.get('/api/units', h(async (req, res) => {
+  if (!unitsStore()) return res.json({ enabled: false, units: [], mine: null });
+  const { me, store } = await unitsCtx(req, res);
+  const list = (await unitsDo(() => store.read())).units;
+  res.json({ enabled: true, units: list.map(unitView), mine: (list.find(u => inUnit(u, me)) || {}).id || null });
+}));
+
+app.post('/api/units', h(async (req, res) => {
+  const { me, store } = await unitsCtx(req, res);
+  const body = req.body || {}, name = bodyName(body), char = bodyChar(body);
+  const unit = await unitsDo(() => store.mutate(d => {
+    const mine = d.units.find(u => inUnit(u, me));
+    if (mine) throw new HttpError(409, 'You’re already in ' + mine.name + '. Leave it first.', 'in-unit');
+    nameFree(d, name); charFree(d, char);
+    const u = { id: units.newId(), name, char, members: [me], createdBy: me, createdAt: new Date().toISOString() };
+    d.units.push(u);
+    return u;
+  }, 'Create unit: ' + name));
+  res.json({ unit: unitView(unit) });
+}));
+
+app.post('/api/units/join', h(async (req, res) => {
+  const { me, store } = await unitsCtx(req, res);
+  const id = req.body && req.body.id;
+  const unit = await unitsDo(() => store.mutate(d => {
+    const mine = d.units.find(u => inUnit(u, me));
+    if (mine) throw new HttpError(409, 'You’re already in ' + mine.name + '. Leave it first.', 'in-unit');
+    const u = d.units.find(x => x.id === id);
+    if (!u) throw new HttpError(404, 'That unit is gone.', 'gone');
+    u.members.push(me);
+    return u;
+  }, 'Join unit (' + me + ')'));
+  res.json({ unit: unitView(unit) });
+}));
+
+app.post('/api/units/rename', h(async (req, res) => {
+  const { me, store } = await unitsCtx(req, res);
+  const name = bodyName(req.body || {});
+  const unit = await unitsDo(() => store.mutate(d => {
+    const u = d.units.find(x => inUnit(x, me));
+    if (!u) throw noUnit();
+    nameFree(d, name, u.id);
+    u.name = name;
+    return u;
+  }, 'Rename unit: ' + name));
+  res.json({ unit: unitView(unit) });
+}));
+
+app.post('/api/units/character', h(async (req, res) => {
+  const { me, store } = await unitsCtx(req, res);
+  const char = bodyChar(req.body || {});
+  const unit = await unitsDo(() => store.mutate(d => {
+    const u = d.units.find(x => inUnit(x, me));
+    if (!u) throw noUnit();
+    charFree(d, char, u.id);
+    u.char = char;
+    return u;
+  }, 'Change character (' + me + ')'));
+  res.json({ unit: unitView(unit) });
+}));
+
+// Leave my unit, and the shared projects of its members that I had joined. Projects I own stay shared.
+app.post('/api/units/leave', h(async (req, res) => {
+  const { me, ops, store } = await unitsCtx(req, res);
+  const unit = await unitsDo(() => store.mutate(d => {
+    const u = d.units.find(x => inUnit(x, me));
+    if (!u) throw noUnit();
+    const snapshot = { ...u, members: [...u.members] };
+    u.members = u.members.filter(m => !sameLogin(m, me));
+    d.units = d.units.filter(x => x.members.length);
+    return snapshot;
+  }, 'Leave unit (' + me + ')'));
+  const board = await req.store.getBoard();
+  const out = { ok: true, left: [], kept: [], failed: [] };
+  for (const s of board.shared) {
+    const owner = s.repo.split('/')[0];
+    if (sameLogin(owner, me)) {
+      try {
+        const b = await (await sharedStore(req, res, s.repo)).getBoard();
+        if (b.paused || !b.members.some(m => !sameLogin(m, me))) continue; // not shared with anyone right now
+      } catch (_) { /* unreadable: say it stays */ }
+      out.kept.push(s.name);
+    } else if (inUnit(unit, owner)) {
+      try { await leaveShared(req, res, me, ops, s.repo, {}); out.left.push(s.name); }
+      catch (e) { out.failed.push({ name: s.name, error: e.message }); }
+    }
+  }
+  res.json(out);
+}));
+
+// Called by the browser on load: invite people who joined my unit since to my shared projects.
+const unitSyncAt = new Map(); // login -> last run
+app.post('/api/units/sync', h(async (req, res) => {
+  const { me, ops } = await unitsCtx(req, res);
+  const gap = app.locals.unitsSyncMs !== undefined ? app.locals.unitsSyncMs : 10 * 60 * 1000;
+  const invited = [];
+  if (Date.now() - (unitSyncAt.get(me) || 0) < gap) return res.json({ invited });
+  unitSyncAt.set(me, Date.now());
+  const unit = await myUnit(me);
+  if (!unit) return res.json({ invited });
+  const others = unit.members.filter(m => !sameLogin(m, me));
+  for (const s of (await req.store.getBoard()).shared) {
+    if (!sameLogin(s.repo.split('/')[0], me) || !others.length) continue;
+    try {
+      const b = await (await sharedStore(req, res, s.repo)).getBoard();
+      const want = others.filter(l => !(b.noAuto || []).some(n => sameLogin(n, l)));
+      if (b.paused || !want.some(l => !b.members.some(m => sameLogin(m, l)))) continue;
+      (await addMembers(req, res, ops, s.repo, want, 'Add unit members: ' + s.name)).forEach(login => invited.push({ project: s.name, login }));
+    } catch (_) { /* best effort: the next load tries again */ }
+  }
+  res.json({ invited });
 }));
 
 /* ---------- snippets API ---------- */

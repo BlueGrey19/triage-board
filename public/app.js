@@ -3012,40 +3012,58 @@
   var shareBg = document.getElementById('shareBg'), shName = document.getElementById('shName'), shUser = document.getElementById('shUser');
   var shErr = document.getElementById('shErr'), shBusy = document.getElementById('shBusy'), shGo = document.getElementById('shGo'), shCancel = document.getElementById('shCancel');
   var shareProj = '', shareWorking = false;
+  var shUnitFld = document.getElementById('shUnitFld');
+  function shTicked() { return [].map.call(shUnitFld.querySelectorAll('input:checked'), function (i) { return i.dataset.l; }); }
+  function shSync() { shGo.disabled = shareWorking || (unitsOn && !shTicked().length); }
   function openShare(project) { // project '' = a new shared project (asks for its name)
     shareProj = project;
     document.getElementById('shTitle').textContent = project ? 'Share ' + project : 'New shared project';
     document.getElementById('shNameFld').hidden = !!project;
     shName.value = shUser.value = ''; shErr.textContent = ''; shBusy.hidden = true;
+    // With units on, I share with my unit's members (ticked) instead of typing a username.
+    document.getElementById('shUserFld').hidden = unitsOn;
+    shUnitFld.hidden = !unitsOn;
+    if (unitsOn) {
+      var others = myUnit ? myUnit.members.filter(function (m) { return m.toLowerCase() !== myLogin; }) : [];
+      shUnitFld.innerHTML = !myUnit ? '<p class="psub">Join a unit to share projects.</p><button type="button" class="btn" id="shAcct">Open your account</button>'
+        : !others.length ? '<p class="psub">No one else is in ' + esc(myUnit.name) + ' yet. Ask your colleagues to join it, then share.</p>'
+        : '<label>Share with ' + esc(myUnit.name) + '</label>' + others.map(function (m) {
+          return '<label class="shu"><input type="checkbox" data-l="' + esc(m) + '" checked> @' + esc(m) + '</label>';
+        }).join('');
+    }
     setShareBusy(false);
     shareBg.classList.add('open');
-    (project ? shUser : shName).focus();
+    (project ? (unitsOn ? shUnitFld.querySelector('input, button') || shCancel : shUser) : shName).focus();
   }
   function closeShare() { if (shareWorking) return; shareBg.classList.remove('open'); }
   function setShareBusy(on) {
     shareWorking = on;
-    shName.disabled = shUser.disabled = shGo.disabled = shCancel.disabled = on;
+    shName.disabled = shUser.disabled = shCancel.disabled = on;
+    [].forEach.call(shUnitFld.querySelectorAll('input'), function (i) { i.disabled = on; });
     shBusy.hidden = !on;
+    shSync();
   }
+  shUnitFld.addEventListener('change', shSync);
+  shUnitFld.addEventListener('click', function (e) { if (e.target.id === 'shAcct') { closeShare(); openAccount(); } });
   function submitShare() {
-    if (shareWorking) return;
-    var project = shareProj || shName.value.trim(), invite = shUser.value.trim().replace(/^@/, '');
+    if (shareWorking || shGo.disabled) return;
+    var project = shareProj || shName.value.trim(), invite = unitsOn ? shTicked() : shUser.value.trim().replace(/^@/, '');
     if (!project) { shErr.textContent = 'Type a project name.'; shName.focus(); return; }
-    if (!invite) { shErr.textContent = 'Type their GitHub username.'; shUser.focus(); return; }
+    if (!unitsOn && !invite) { shErr.textContent = 'Type their GitHub username.'; shUser.focus(); return; }
     shErr.textContent = ''; setShareBusy(true);
     api('POST', '/api/shared', { project: project, invite: invite }).then(function (r) {
       setShareBusy(false); closeShare();
-      toast('Shared ' + r.shared.name + ' with @' + invite + '. They’ll see an invitation in Triage Board.'); // long: stays the default 3s
+      toast('Shared ' + r.shared.name + ' with ' + [].concat(invite).map(function (l) { return '@' + l; }).join(', ') + '. They’ll see an invitation in Triage Board.'); // long: stays the default 3s
       reloadSharing();
     }, function (e) {
       setShareBusy(false); shErr.textContent = sharingErr(e);
-      (shareProj || !shName.value.trim() ? shUser : shName).focus();
+      (shareProj || !shName.value.trim() ? (unitsOn ? shGo : shUser) : shName).focus();
     });
   }
   shGo.addEventListener('click', submitShare);
   shCancel.addEventListener('click', closeShare);
   shareBg.addEventListener('click', function (e) { if (e.target === shareBg) closeShare(); });
-  shareBg.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); submitShare(); } });
+  shareBg.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.id !== 'shAcct') { e.preventDefault(); submitShare(); } });
   document.getElementById('pShareNew').addEventListener('click', function () { openShare(''); });
 
   document.getElementById('plist').addEventListener('click', function (e) {
@@ -3126,6 +3144,248 @@
   });
   document.getElementById('invClose').addEventListener('click', function () { invBg.classList.remove('open'); });
   invBg.addEventListener('click', function (e) { if (e.target === invBg) invBg.classList.remove('open'); });
+
+  /* ---------- units: account panel, setup card, builder, join, leave ----------
+   * A unit is a group of colleagues with a name and a unique pixel character. I can be in one.
+   * Units off on the server (s.units false): none of this shows and sharing keeps the free-text username. */
+  var unitsOn = false, myUnit = null, sessionNow = null;
+  var acctBg = document.getElementById('acctBg'), acUnitEl = document.getElementById('acUnit'), acctResult = '';
+  var UN = Crew.UNIT;
+  function unitFlagKey() { return 'tb-unit-setup:' + who; }
+  function markUnitSetup() { try { localStorage.setItem(unitFlagKey(), '1'); } catch (_) {} showUnitCard(); }
+  function showUnitCard() {
+    var seen = false; try { seen = !!localStorage.getItem(unitFlagKey()); } catch (_) {}
+    document.getElementById('unitCard').hidden = !(unitsOn && !myUnit && !seen);
+  }
+  function setUnit(u) { myUnit = u || null; showUnitCard(); }
+  function unitsErr(e) { return e.code === 'units-off' ? 'Units aren’t set up on this server yet.' : sharingErr(e); }
+  // Re-read the unit list; true when my unit changed.
+  function refreshMyUnit() {
+    return api('GET', '/api/units').then(function (r) {
+      var mine = r.units.filter(function (u) { return u.id === r.mine; })[0] || null, changed = JSON.stringify(mine) !== JSON.stringify(myUnit);
+      setUnit(mine); return changed;
+    }, function () { return false; });
+  }
+  function charHTML(c, size) { return Crew.unitSvg(c, size, false); }
+
+  function openAccount(result) {
+    acctResult = result || '';
+    renderAccount();
+    acctBg.classList.add('open');
+    if (unitsOn) refreshMyUnit().then(function (ch) { if (ch && acctBg.classList.contains('open')) renderAccount(); });
+  }
+  function closeAccount() { acctBg.classList.remove('open'); }
+  function renderAccount() {
+    var s = sessionNow || {}, gh = s.mode === 'github';
+    var av = document.getElementById('acAvatar'), repoA = document.getElementById('acRepo');
+    av.hidden = !gh; if (gh) av.src = s.user.avatar || '';
+    document.getElementById('acName').textContent = gh ? '@' + s.user.login : 'Local mode';
+    document.getElementById('acNote').textContent = gh ? '' : 'Saved on this computer';
+    document.getElementById('acNote').hidden = gh;
+    repoA.hidden = !gh; if (gh) { repoA.textContent = s.repo; repoA.href = 'https://github.com/' + s.repo; }
+    document.getElementById('signOut').hidden = !gh;
+    var h = acctResult ? '<p class="acct-result" role="status">' + esc(acctResult) + '</p>' : '';
+    if (unitsOn && myUnit) {
+      h += '<div class="acct-unit"><h3>Your unit</h3><div class="acct-unit-top">' + charHTML(myUnit.char, 64) +
+        '<div><b>' + esc(myUnit.name) + '</b><span class="acct-members">' + myUnit.members.length + (myUnit.members.length === 1 ? ' member: ' : ' members: ') +
+        esc(myUnit.members.map(function (m) { return '@' + m; }).join(', ')) + '</span></div></div>' +
+        '<div class="acct-btns"><button class="btn sm" id="acRename">Rename</button><button class="btn sm" id="acChange">Change character</button>' +
+        '<button class="btn sm danger" id="acLeave">Leave unit</button></div></div>';
+    } else if (unitsOn) {
+      h += '<div class="acct-unit"><h3>Your unit</h3><p class="psub">You’re not in a unit. You need one to share projects. You can still join projects others share with you.</p>' +
+        '<div class="acct-btns"><button class="btn primary sm" id="acCreate">Create a unit</button><button class="btn sm" id="acJoin">Join a unit</button></div></div>';
+    }
+    acUnitEl.innerHTML = h;
+  }
+  document.getElementById('who').addEventListener('click', function () { openAccount(); });
+  document.getElementById('who').addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openAccount(); } });
+  document.getElementById('acClose').addEventListener('click', closeAccount);
+  acctBg.addEventListener('click', function (e) { if (e.target === acctBg) closeAccount(); });
+  acUnitEl.addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    if (b.id === 'acCreate') openBuilder('create');
+    else if (b.id === 'acChange') openBuilder('change');
+    else if (b.id === 'acJoin') openJoin();
+    else if (b.id === 'acRename') openRename();
+    else if (b.id === 'acLeave') leaveUnit();
+  });
+  document.getElementById('ucCreate').addEventListener('click', function () { openBuilder('create'); });
+  document.getElementById('ucJoin').addEventListener('click', openJoin);
+  document.getElementById('ucLater').addEventListener('click', markUnitSetup);
+  // After any change: refresh the panel behind and the share dialog's list.
+  function unitChanged() { if (acctBg.classList.contains('open')) renderAccount(); }
+
+  // ----- builder -----
+  var ubBg = document.getElementById('ubBg'), ubErr = document.getElementById('ubErr'), ubGo = document.getElementById('ubGo'), ubName = document.getElementById('ubName');
+  var ub = null, ubWorking = false; // { mode, body, color, eyes, hat, hc ('auto' | 0-10), others }
+  function ubChar(over) { // the character for the current picks, with one option swapped; Auto resolved
+    var c = { body: ub.body, color: ub.color, eyes: ub.eyes, hat: ub.hat, hc: ub.hc };
+    for (var k in over) c[k] = over[k];
+    var col = UN.colored.indexOf(c.hat) >= 0;
+    return { body: c.body, color: c.color, eyes: c.eyes, hat: c.hat, hatColor: !col ? null : c.hc === 'auto' ? Crew.autoHatColor(c.color) : c.hc };
+  }
+  function ubKey(c) { return [c.body, c.color, c.eyes, c.hat, c.hatColor === null ? '' : c.hatColor].join('|'); }
+  function ubOwner(c) { var k = ubKey(c); return ub.others.filter(function (u) { return ubKey(u.char) === k; })[0] || null; }
+  var LOCK_SVG = '<span class="lock" aria-hidden="true"><svg viewBox="0 0 12 14"><rect x="0" y="6" width="12" height="8" rx="2"/><path d="M3 7V4a3 3 0 0 1 6 0v3" fill="none" stroke="currentColor" stroke-width="2"/></svg></span>';
+  function ubOpts(g, vals, names, sel, draw, extra) {
+    return vals.map(function (v) {
+      var cand = ubChar(g === 'hc' ? { hc: v } : (function () { var o = {}; o[g] = v; return o; })());
+      var owner = v === sel ? null : ubOwner(cand), label = names[vals.indexOf(v)] || String(v);
+      return '<button type="button" class="ub-o' + (v === 'auto' ? ' auto' : '') + '" data-g="' + g + '" data-v="' + v + '" aria-pressed="' + (v === sel) + '" aria-label="' + label +
+        '" title="' + (owner ? esc(owner.name) + ' already has this combination' : label) + '"' + (owner ? ' disabled' : '') + '>' + draw(v, cand) + (owner ? LOCK_SVG : '') + '</button>';
+    }).join('');
+  }
+  function renderBuilder() {
+    var fo = document.activeElement, fg = fo && fo.dataset && fo.dataset.g ? fo.dataset.g + ':' + fo.dataset.v : '';
+    var cur = ubChar({}), owner = ubOwner(cur), colored = UN.colored.indexOf(ub.hat) >= 0;
+    document.getElementById('ubPreview').innerHTML = Crew.unitSvg(cur, 96, true);
+    var st = document.getElementById('ubStatus');
+    st.className = 'ub-status' + (owner ? ' taken' : '');
+    st.textContent = owner ? owner.name + ' already has this character. Change one part.' : 'This character is free.';
+    document.getElementById('ubBodyN').textContent = '- ' + UN.bodies[ub.body];
+    document.getElementById('ubColorN').textContent = '- ' + UN.colors[ub.color];
+    document.getElementById('ubEyesN').textContent = '- ' + ub.eyes;
+    document.getElementById('ubHatN').textContent = '- ' + ub.hat;
+    var idx = function (n) { var a = []; for (var i = 0; i < n; i++) a.push(i); return a; };
+    var sprite = function (v, cand) { return charHTML(cand, 36); };
+    document.getElementById('ubBody').innerHTML = ubOpts('body', idx(10), UN.bodies, ub.body, sprite);
+    document.getElementById('ubColor').innerHTML = ubOpts('color', idx(9), UN.colors, ub.color, function (v) { return '<span class="sw" style="background:' + UN.swatch[v] + '"></span>'; });
+    document.getElementById('ubEyes').innerHTML = ubOpts('eyes', UN.eyes, UN.eyes, ub.eyes, sprite);
+    document.getElementById('ubHat').innerHTML = ubOpts('hat', UN.hats, UN.hats, ub.hat, sprite);
+    document.getElementById('ubHcRow').hidden = !colored;
+    document.getElementById('ubHcN').textContent = '- ' + (ub.hc === 'auto' ? 'auto' : UN.hatColors[ub.hc]);
+    document.getElementById('ubHc').innerHTML = ubOpts('hc', idx(11).concat('auto'), UN.hatColors.concat('Auto'), ub.hc, function (v) {
+      return v === 'auto' ? 'Auto' : '<span class="sw" style="background:' + UN.swatch[v] + '"></span>';
+    });
+    ubGo.disabled = ubWorking || !!owner;
+    if (fg) { var again = ubBg.querySelector('[data-g="' + fg.split(':')[0] + '"][data-v="' + fg.split(':')[1] + '"]'); if (again && !again.disabled) again.focus(); }
+  }
+  function openBuilder(mode) {
+    ubErr.textContent = '';
+    api('GET', '/api/units').then(function (r) {
+      var mine = r.units.filter(function (u) { return u.id === r.mine; })[0] || null;
+      if (mine !== null || myUnit) setUnit(mine);
+      if (mode === 'create' && mine) { unitChanged(); closeBuilder(); return toast('You’re already in ' + mine.name + '.'); }
+      if (mode === 'change' && !mine) { unitChanged(); return toast('You’re not in a unit.'); }
+      ub = { mode: mode, body: 0, color: 0, eyes: 'dots', hat: 'none', hc: 'auto', others: r.units.filter(function (u) { return u.id !== r.mine; }) };
+      if (mode === 'change') {
+        var c = mine.char; ub.body = c.body; ub.color = c.color; ub.eyes = c.eyes; ub.hat = c.hat; ub.hc = c.hatColor === null ? 'auto' : c.hatColor;
+      } else { // start on a free combination
+        var free = false;
+        for (var b = 0; b < 10 && !free; b++) for (var k = 0; k < 9 && !free; k++) if (!ubOwner(ubChar({ body: b, color: k }))) { ub.body = b; ub.color = k; free = true; }
+      }
+      document.getElementById('ubTitle').textContent = mode === 'create' ? 'Create your unit' : 'Change character';
+      document.getElementById('ubNameFld').hidden = mode !== 'create';
+      ubName.value = '';
+      ubGo.textContent = mode === 'create' ? 'Create unit' : 'Save character';
+      ubWorking = false; ubName.disabled = false;
+      renderBuilder();
+      ubBg.classList.add('open');
+      (mode === 'create' ? ubName : ubGo).focus();
+    }, function (e) { toast(unitsErr(e)); });
+  }
+  function closeBuilder() { if (!ubWorking) ubBg.classList.remove('open'); }
+  document.getElementById('ubCancel').addEventListener('click', closeBuilder);
+  ubBg.addEventListener('click', function (e) {
+    if (e.target === ubBg) return closeBuilder();
+    var b = e.target.closest('.ub-o'); if (!b || b.disabled || ubWorking) return;
+    var v = b.dataset.v; ub[b.dataset.g] = b.dataset.g === 'body' || b.dataset.g === 'color' || (b.dataset.g === 'hc' && v !== 'auto') ? Number(v) : v;
+    ubErr.textContent = ''; renderBuilder();
+  });
+  ubName.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); submitBuilder(); } });
+  ubGo.addEventListener('click', submitBuilder);
+  function submitBuilder() {
+    if (ubWorking || ubGo.disabled) return;
+    var create = ub.mode === 'create', name = ubName.value.trim();
+    if (create && !name) { ubErr.textContent = 'Give the unit a name.'; ubName.focus(); return; }
+    ubErr.textContent = ''; ubWorking = true; ubGo.disabled = true; ubName.disabled = true;
+    var char = ubChar({});
+    api('POST', create ? '/api/units' : '/api/units/character', create ? { name: name, char: char } : { char: char }).then(function (r) {
+      ubWorking = false; ubName.disabled = false; setUnit(r.unit); ubBg.classList.remove('open'); markUnitSetup(); unitChanged();
+      toast(create ? 'Created ' + r.unit.name + '.' : 'Character changed.', true);
+    }, function (e) {
+      ubWorking = false; ubName.disabled = false; ubErr.textContent = unitsErr(e);
+      if (e.status === 409) refreshMyUnit().then(function () { return api('GET', '/api/units'); }).then(function (r) {
+        ub.others = r.units.filter(function (u) { return u.id !== r.mine; }); renderBuilder();
+      }, function () {});
+      else renderBuilder();
+    });
+  }
+
+  // ----- join -----
+  var ujBg = document.getElementById('ujBg'), ujList = document.getElementById('ujList'), ujErr = document.getElementById('ujErr'), ujBusy = false;
+  function openJoin() {
+    ujErr.textContent = ''; ujList.innerHTML = '';
+    api('GET', '/api/units').then(function (r) {
+      if (r.mine) { refreshMyUnit().then(unitChanged); return toast('You’re already in a unit.'); }
+      ujList.innerHTML = r.units.length ? r.units.map(function (u) {
+        return '<li>' + charHTML(u.char, 40) + '<span class="uj-txt"><b>' + esc(u.name) + '</b><small>' + u.members.length + (u.members.length === 1 ? ' member: ' : ' members: ') +
+          esc(u.members.map(function (m) { return '@' + m; }).join(', ')) + '</small></span><button class="btn primary sm" data-id="' + esc(u.id) + '">Join</button></li>';
+      }).join('') : '<li>No units yet. Create the first one.</li>';
+      ujBg.classList.add('open');
+      var b = ujList.querySelector('button'); if (b) b.focus();
+    }, function (e) { toast(unitsErr(e)); });
+  }
+  function closeJoin() { ujBg.classList.remove('open'); }
+  document.getElementById('ujClose').addEventListener('click', closeJoin);
+  ujBg.addEventListener('click', function (e) { if (e.target === ujBg) closeJoin(); });
+  ujList.addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-id]'); if (!b || ujBusy) return;
+    ujBusy = true; ujErr.textContent = ''; b.disabled = true;
+    api('POST', '/api/units/join', { id: b.dataset.id }).then(function (r) {
+      ujBusy = false; setUnit(r.unit); closeJoin(); markUnitSetup(); unitChanged(); toast('Joined ' + r.unit.name + '.', true);
+    }, function (er) {
+      ujBusy = false; b.disabled = false; ujErr.textContent = unitsErr(er);
+      if (er.status === 404) openJoin(); // it's gone: show the list again
+    });
+  });
+
+  // ----- rename -----
+  var urBg = document.getElementById('urBg'), urName = document.getElementById('urName'), urErr = document.getElementById('urErr'), urGo = document.getElementById('urGo'), urWorking = false;
+  function openRename() { urName.value = myUnit ? myUnit.name : ''; urErr.textContent = ''; urBg.classList.add('open'); urName.focus(); urName.select(); }
+  function closeRename() { if (!urWorking) urBg.classList.remove('open'); }
+  function submitRename() {
+    if (urWorking) return;
+    var name = urName.value.trim();
+    if (!name) { urErr.textContent = 'Give the unit a name.'; return; }
+    urErr.textContent = ''; urWorking = true; urGo.disabled = true;
+    api('POST', '/api/units/rename', { name: name }).then(function (r) {
+      urWorking = false; urGo.disabled = false; setUnit(r.unit); urBg.classList.remove('open'); unitChanged(); toast('Renamed to ' + r.unit.name + '.', true);
+    }, function (e) { urWorking = false; urGo.disabled = false; urErr.textContent = unitsErr(e); });
+  }
+  urGo.addEventListener('click', submitRename);
+  document.getElementById('urCancel').addEventListener('click', closeRename);
+  urBg.addEventListener('click', function (e) { if (e.target === urBg) closeRename(); });
+  urName.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); submitRename(); } });
+
+  // ----- leave -----
+  function leaveUnit() {
+    var u = myUnit; if (!u) return;
+    confirmDialog({
+      title: 'Leave ' + u.name + '?', ok: 'Leave unit',
+      message: 'Leaving ' + u.name + ' also leaves the shared projects of its members that you joined. Projects you created stay shared with the others.'
+    }).then(function (ok) {
+      if (!ok) return;
+      api('POST', '/api/units/leave').then(function (r) {
+        var left = r.left || [], kept = r.kept || [], failed = r.failed || [];
+        var msg = 'Left ' + u.name + '.' + (left.length ? ' You also left: ' + left.join(', ') + '.' : '') +
+          (kept.length ? ' Still shared with the others: ' + kept.join(', ') + '.' : '') +
+          (failed.length ? ' Couldn’t leave: ' + failed.map(function (f) { return f.name + ' (' + f.error + ')'; }).join(', ') + '.' : '');
+        left.forEach(function (n) { var s = sharedOf(n); if (s) delete shared[s.repo]; if (filters.project === n) filters.project = 'all'; });
+        setUnit(null); markUnitSetup(); acctResult = msg; unitChanged();
+        toast(msg, true); reloadSharing();
+      }, function (e) { toast(unitsErr(e)); });
+    });
+  }
+
+  // Once per load: invite people who joined my unit since to my shared projects.
+  function syncUnit() {
+    if (!unitsOn || !myUnit) return;
+    api('POST', '/api/units/sync').then(function (r) {
+      var list = (r && r.invited) || []; if (!list.length) return;
+      toast('Invited ' + list.map(function (i) { return i.login + ' to ' + i.project; }).join(', ') + '.');
+    }, function () {});
+  }
 
   /* ---------- toast ---------- */
   // A message at the bottom of the screen. With `undo` it also shows an Undo
@@ -4269,7 +4529,11 @@
       if (qaBg.classList.contains('open')) return qaClose();
       if (modalBg.classList.contains('open')) return closeModal();
       if (snipBg.classList.contains('open')) return closeSnip();
+      if (urBg.classList.contains('open')) return closeRename();
+      if (ujBg.classList.contains('open')) return closeJoin();
+      if (ubBg.classList.contains('open')) return closeBuilder();
       if (shareBg.classList.contains('open')) return closeShare();
+      if (acctBg.classList.contains('open')) return closeAccount();
       if (invBg.classList.contains('open')) return invBg.classList.remove('open');
       if (projBg.classList.contains('open')) return closeProj();
       if (detailBg.classList.contains('open')) return closeDetail();
@@ -4387,7 +4651,7 @@
     syncPaused = false;
     readQueue();
     setSync(queue.length ? 'saving' : 'ok');
-    document.getElementById('signOut').hidden = !gh;
+    sessionNow = s; unitsOn = !!s.units; myUnit = s.unit || null; acctResult = '';
     var av = document.getElementById('whoAvatar');
     av.hidden = !gh;
     document.getElementById('whoLocal').hidden = gh;
@@ -4408,6 +4672,7 @@
     showPage(location.hash === '#snippets' ? 'snippets' : location.hash === '#archive' ? 'archive' : location.hash === '#timesheet' ? 'timesheet' : 'board');
     loadBoard();
     fetchInvites(); // the session's count shows until this answers
+    showUnitCard(); syncUnit();
     if (!snipsLoaded) loadSnippets(); // for the sidebar count
     flush(); // send anything left over from last time (or from before signing in again)
   }

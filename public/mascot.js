@@ -124,12 +124,13 @@
   function anyBlocked(items) { return items.some(function (i) { return i.status === 'blocked'; }); }
 
   /* Hoot on the Timesheet: worried while a timer has run too long, then by how this
-     week's two bars stand (TU.weekHealth): fainted, hurt (hearts), thirsty (droplets), happy. */
+     week's two bars stand (TU.weekHealth): fainted, hurt (hearts), thirsty (droplets), worried (both at half), happy. */
   Crew.timesheetMood = function (h, longTimer) {
     if (longTimer) return 'worried';
     if (h.board.halves <= 1 || h.log.halves <= 1) return 'fainted';
     if (h.log.halves <= 4) return 'hurt';
     if (h.board.halves <= 4) return 'thirsty';
+    if (h.board.halves <= 5 && h.log.halves <= 5) return 'worried';
     return h.board.halves >= 8 && h.log.halves >= 8 ? 'happy' : 'idle';
   };
 
@@ -326,6 +327,98 @@
     if (W.mv) return drive(w);
     if (!W.nextAt) W.nextAt = Date.now() + 1500 + Math.random() * 1500;
     later(w);
+  };
+
+  /* ---------- unit characters ----------
+   * What a unit picks for itself: body, colour, eyes, headwear (+ a headwear colour for cap, bow and
+   * headphones). 12x12 art on the same 16x16 grid as Crew.svg, origin (-2,-4). top = head-top row,
+   * eyes = first of 2 eye rows, ex = eye columns, hy = first row of the headphone cups. */
+  var UBODIES = [
+    { top: 2, eyes: 5, ex: [3, 8], hy: 5, rows: ['............', '............', '....oooo....', '..ohhooooO..', '.ohoooooooO.', '.oooooooooO.', '.oooooooooO.', '.ooooooooOO.', '.oooooooOOO.', '..OOOOOOOO..', '...O....O...', '..OO....OO..'] },
+    { top: 2, eyes: 4, ex: [3, 8], hy: 4, rows: ['............', '............', '.hhhhhhhhhh.', '.hooooooooO.', 'OooooooooooO', 'OooooooooooO', '.oooooooooO.', '.ooOoOoOooO.', '.OOOOOOOOOO.', '..OO....OO..', '..OO....OO..', '.OOO....OOO.'] },
+    { top: 1, eyes: 3, ex: [4, 7], hy: 3, rows: ['............', '....oooo....', '...hooooO...', '..hooooooO..', '..ooooooOO..', '..ooooooOO..', '..ooooooOO..', '..ooooooOO..', '..ooooooOO..', '..ooooooOO..', '...OOOOOO...', '...OO..OO...'] },
+    { top: 2, eyes: 7, ex: [4, 7], hy: 4, rows: ['............', '............', '...oooooo...', '.ooohhooooo.', 'oohhooooohhO', 'oooooooooooO', 'OOOOOOOOOOOO', '...ssssss...', '...ssssss...', '...sssssO...', '..OOOOOOOO..', '............'] },
+    { top: 1, eyes: 4, ex: [3, 8], hy: 4, rows: ['............', '....oooo....', '..ohhooooO..', '.ohoooooooO.', '.oooooooooO.', '.oooooooooO.', '.ooooooooOO.', '.oooooooooO.', '.oooooooooO.', '.ooooooooOO.', '.oooooooooO.', '.oo.oo.oo.O.'] },
+    { top: 2, eyes: 4, ex: [3, 8], hy: 4, rows: ['............', '.oO......Oo.', '.oooooooooo.', '.ohoooooooO.', '.oooooooooO.', '.oooooooooO.', '.ooooOOoooo.', '.oooooooooO.', '.ooooooooOO.', '..OOOOOOOO..', '..OO....OO..', '..OO....OO..'] },
+    { top: 2, eyes: 3, ex: [3, 8], hy: 4, rows: ['............', '............', '..ooo..ooo..', '.ohoooooooO.', '.oooooooooO.', 'oooooooooooO', 'oooooooooooO', 'oooooooooooO', '.ooooooooOO.', '.OOOOOOOOOO.', '.OO......OO.', 'OOO......OOO'] },
+    { top: 1, eyes: 4, ex: [3, 8], hy: 4, rows: ['............', '....oooo....', '..ohhooooO..', '.ohoooooooO.', '.oooooooooO.', '.oooooooooO.', '.oooooooooO.', '.oooooooooO.', '.ooooooooOO.', '..OOOOOOOO..', '.OO.OO.OO.O.', 'OO..OO.OO..O'] },
+    { top: 1, eyes: 3, ex: [4, 7], hy: 3, rows: ['............', '....oooo....', '...hooooO...', '...oooooO...', 'oo.oooooO.oo', 'oo.oooooO.oo', 'ooooooooOOoo', '...oooooO...', '...oooooO...', '..tttttttt..', '...tttttu...', '....tttu....'] },
+    { top: 4, eyes: 6, ex: [3, 8], hy: 6, rows: ['...oo..oo...', '...oo..oo...', '...oh..ho...', '...oh..ho...', '..oooooooo..', '.ohoooooooO.', '.oooooooooO.', '.oooooooooO.', '.ooooooooOO.', '..OOOOOOOO..', '..OO....OO..', '..OO....OO..'] }
+  ];
+  var UCOLORS = [['#8b5cf6', '#5b34c4', '#c4b0ff'], ['#38bdf8', '#0e7fb8', '#a5e4ff'], ['#14b8a6', '#0b7c70', '#7ae8da'], ['#a3e635', '#5f9a10', '#d9f99d'], ['#fbbf24', '#b97a06', '#fde68a'], ['#fb7a5c', '#c2432a', '#ffb8a5'], ['#e0287a', '#9f1050', '#ff7eb0'], ['#64748b', '#3d4a5e', '#a9b6c9'], ['#ef4444', '#b91c1c', '#fca5a5']];
+  var UHCOL = UCOLORS.concat([['#f8fafc', '#cbd5e1', '#ffffff'], ['#1e1b2e', '#0b0a14', '#4b5563']]);
+  var UAUTO = [9, 5, 8, 0, 0, 2, 9, 4, 9]; // a contrasting headwear colour for each body colour
+  var UFIX = { k: '#141230', s: '#f4ecdc', t: '#c2652d', u: '#8f451c', P: '#7a86e0', Q: '#4d58b0', y: '#fde047', Y: '#d4a017', m: '#22d3ee', R: '#f43f5e', S: '#be123c', W: '#ffffff', X: '#cbd5e1', G: '#1b1640', Z: '#0a0a14', l: '#dff5ff', T: '#94a3b8', g: '#fde047', j: 'rgba(253,224,71,0.4)', F: '#f9a8d4', N: '#22c55e' };
+  Crew.UNIT = {
+    bodies: ['blob', 'robot', 'bean', 'mushroom', 'ghost', 'cat', 'frog', 'octopus', 'cactus', 'bunny'],
+    colors: ['violet', 'sky', 'teal', 'lime', 'amber', 'coral', 'rose', 'slate', 'red'],
+    hatColors: ['violet', 'sky', 'teal', 'lime', 'amber', 'coral', 'rose', 'slate', 'red', 'white', 'black'],
+    swatch: UHCOL.map(function (c) { return c[0]; }), // body colours first, then white and black
+    eyes: ['dots', 'big', 'sleepy', 'happy', 'determined', 'glasses', 'sunglasses'],
+    hats: ['none', 'tophat', 'cap', 'crown', 'bow', 'headphones', 'antenna', 'flower'],
+    colored: ['cap', 'bow', 'headphones']
+  };
+  Crew.autoHatColor = function (color) { return UAUTO[color]; };
+
+  // An SVG string of a unit's character. Static unless animate (only the builder preview does).
+  Crew.unitSvg = function (ch, size, animate) {
+    var bi = Math.max(0, Math.min(9, ch.body | 0)), ci = Math.max(0, Math.min(8, ch.color | 0));
+    var eyes = ch.eyes || 'dots', hat = ch.hat || 'none';
+    var B = UBODIES[bi], C = UCOLORS[ci], t = B.top, y = B.eyes, L = B.ex[0], R = B.ex[1];
+    var hci = ch.hatColor, H = UHCOL[typeof hci === 'number' && hci >= 0 && hci <= 10 ? hci : UAUTO[ci]];
+    var pal = { o: C[0], O: C[1], h: C[2], a: H[0], b: H[1], c: H[2] };
+    var out = [];
+    function add(x, py, c, cls) { out.push(px(x + 2, py + 4, pal[c] || UFIX[c], animate ? cls : '')); }
+    function ext(r) { var row = B.rows[r], l = 0, rr = 11; while (l < 12 && row.charAt(l) === '.') l++; while (rr >= 0 && row.charAt(rr) === '.') rr--; return [l, rr]; }
+    B.rows.forEach(function (row, ry) { for (var rx = 0; rx < 12; rx++) if (row.charAt(rx) !== '.') add(rx, ry, row.charAt(rx)); });
+    var pairs = [[L - 1, L], [R, R + 1]], x;
+    if (eyes === 'dots' || eyes === 'determined') {
+      B.ex.forEach(function (ex) { add(ex, y, 'k', 'uc-eye'); add(ex, y + 1, 'k', 'uc-eye'); });
+      if (eyes === 'determined') { add(L - 1, y - 1, 'k'); add(L, y - 1, 'k'); add(L + 1, y, 'k'); add(R + 1, y - 1, 'k'); add(R, y - 1, 'k'); add(R - 1, y, 'k'); }
+    } else if (eyes === 'big') {
+      pairs.forEach(function (p) { p.forEach(function (ex) { add(ex, y, ex === p[0] ? 'W' : 'k', 'uc-eye'); add(ex, y + 1, 'k', 'uc-eye'); }); });
+    } else if (eyes === 'sleepy') {
+      pairs.forEach(function (p) { add(p[0], y + 1, 'k'); add(p[1], y + 1, 'k'); });
+    } else if (eyes === 'happy') {
+      B.ex.forEach(function (ex) { add(ex - 1, y + 1, 'k'); add(ex, y, 'k'); add(ex + 1, y + 1, 'k'); });
+    } else if (eyes === 'glasses') {
+      B.ex.forEach(function (ex) {
+        add(ex, y - 1, 'G'); add(ex, y + 2, 'G'); add(ex - 1, y, 'G'); add(ex + 1, y, 'G'); add(ex - 1, y + 1, 'G'); add(ex + 1, y + 1, 'G');
+        add(ex, y, 'l'); add(ex, y + 1, 'k');
+      });
+      for (x = L + 2; x < R - 1; x++) add(x, y, 'G');
+    } else if (eyes === 'sunglasses') {
+      B.ex.forEach(function (ex) { for (var dx = -1; dx <= 1; dx++) { add(ex + dx, y, 'Z'); add(ex + dx, y + 1, 'Z'); } add(ex - 1, y, 'l'); });
+      for (x = L + 2; x < R - 1; x++) add(x, y, 'Z');
+    }
+    if (hat === 'tophat') {
+      for (x = 4; x <= 7; x++) { add(x, t - 3, x === 7 ? 'Q' : 'P'); add(x, t - 2, 'y'); }
+      for (x = 3; x <= 8; x++) add(x, t - 1, x === 8 ? 'Q' : 'P');
+    } else if (hat === 'cap') {
+      for (x = 4; x <= 7; x++) add(x, t - 2, x === 4 ? 'c' : 'a');
+      for (x = 3; x <= 7; x++) add(x, t - 1, 'a');
+      for (x = 8; x <= 10; x++) add(x, t - 1, 'b');
+    } else if (hat === 'crown') {
+      [3, 5, 6, 8].forEach(function (cx) { add(cx, t - 2, 'y'); });
+      for (x = 3; x <= 8; x++) add(x, t - 1, x === 5 || x === 6 ? 'm' : x === 8 ? 'Y' : 'y');
+    } else if (hat === 'bow') {
+      [4, 5, 7, 8].forEach(function (bx) { add(bx, t - 2, 'a'); });
+      add(6, t - 2, 'b'); add(5, t - 1, 'a'); add(6, t - 1, 'b'); add(7, t - 1, 'a');
+    } else if (hat === 'headphones') {
+      var e0 = ext(t), eh = ext(B.hy), lc = Math.max(1, eh[0]), rc = Math.min(10, eh[1]);
+      for (x = e0[0]; x <= e0[1]; x++) add(x, t - 1, 'a');
+      for (var r = t; r < B.hy; r++) { var e = ext(r); add(Math.max(0, e[0] - 1), r, 'a'); add(Math.min(11, e[1] + 1), r, 'a'); }
+      for (var dy = 0; dy < 3; dy++) { add(lc - 1, B.hy + dy, 'b'); add(lc, B.hy + dy, 'a'); add(rc, B.hy + dy, 'a'); add(rc + 1, B.hy + dy, 'b'); }
+    } else if (hat === 'antenna') {
+      add(5, t - 1, 'T'); add(5, t - 2, 'T');
+      add(5, t - 3, 'g', 'uc-glow'); add(6, t - 3, 'g', 'uc-glow');
+      add(4, t - 3, 'j', 'uc-glow'); add(7, t - 3, 'j', 'uc-glow'); add(5, t - 4, 'j', 'uc-glow'); add(6, t - 4, 'j', 'uc-glow');
+    } else if (hat === 'flower') {
+      add(6, t - 3, 'F'); add(5, t - 2, 'F'); add(7, t - 2, 'F'); add(6, t - 2, 'y'); add(6, t - 1, 'N');
+    }
+    var delay = -((bi * 0.37 + ci * 0.21) % 1.6).toFixed(2);
+    return '<svg class="uchar" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="width:' + size + 'px;height:' + size +
+      'px;stroke:none;fill:none;display:block;flex:none;shape-rendering:crispEdges"><g' + (animate ? ' class="uc-bob" style="animation-delay:' + delay + 's"' : '') + '>' + out.join('') + '</g></svg>';
   };
 
   if (typeof window !== 'undefined') window.Crew = Crew;

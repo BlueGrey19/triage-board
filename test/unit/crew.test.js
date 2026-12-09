@@ -104,6 +104,8 @@ test('timesheetMood: Hoot', () => {
   assert.equal(Crew.timesheetMood(h(10, 1), false), 'fainted');
   assert.equal(Crew.timesheetMood(h(3, 3), false), 'hurt'); // hurt beats thirsty
   assert.equal(Crew.timesheetMood(h(3, 5), false), 'thirsty');
+  assert.equal(Crew.timesheetMood(h(5, 5), false), 'worried'); // both at half
+  assert.equal(Crew.timesheetMood(h(5, 6), false), 'idle');
   assert.equal(Crew.timesheetMood(h(7, 9), false), 'idle');
   assert.equal(Crew.timesheetMood(h(8, 8), false), 'happy');
 });

@@ -12,6 +12,7 @@ Object.assign(process.env, {
 const app = require('../../server');
 const { createFakeGithub } = require('../helpers/fake-github');
 const { normalizeBoard, isSharedMember } = require('../../lib/model');
+const { unit, memUnits } = require('../helpers/units');
 
 const REPO = 'bella/triage-shared-x';
 const ID = 'i-abc-def';
@@ -73,7 +74,7 @@ test('timer with shared is kept only when its repo is listed', () => {
 
 let gh;
 beforeEach(() => { gh = createFakeGithub(); gh.install(); });
-afterEach(() => { gh.uninstall(); delete app.locals.storeOverride; delete app.locals.sharedStoreFactory; delete app.locals.githubUser; });
+afterEach(() => { gh.uninstall(); delete app.locals.storeOverride; delete app.locals.sharedStoreFactory; delete app.locals.githubUser; delete app.locals.unitsStoreOverride; });
 after(() => fs.rmSync(dataDir, { recursive: true, force: true }));
 
 test('shared store: empty board when missing, no In-house, commits say who', async () => {
@@ -278,6 +279,7 @@ const NOW_ISO = '2026-01-05T10:00:00.000Z';
 // Act as a user (their own repo is <login>/data) with the GitHub calls going to the fake.
 function asUser(login, seed) {
   app.locals.githubUser = { login, token: 'tok-' + login };
+  app.locals.unitsStoreOverride = memUnits([unit(['me', 'ipl'])]); // sharing needs a unit
   app.locals.storeOverride = gh.store(seed, { owner: login, repo: 'data' });
   app.locals.sharedStoreFactory = repo => {
     const [owner, name] = repo.split('/');
@@ -489,6 +491,7 @@ test('stop sharing: the owner removes the collaborator and pending invites, memb
   assert.deepEqual(gh.invites.map(i => i.id), [6]);
   assert.deepEqual(file(R, 'board.json').members, ['me']);
   assert.deepEqual(file(R, 'board.json').projects, ['Alpha']);
+  assert.equal(file(R, 'board.json').paused, true);
   assert.equal(gh.repo('me/data').files['board.json'], undefined); // my entry untouched
 });
 
@@ -503,6 +506,7 @@ test('leave: a repo not on my board is refused', async () => {
 test('local mode: share, invite, join and leave run on the folder and invites.json backend', async () => {
   const dir = path.join(dataDir, 'shared');
   const inv = () => JSON.parse(fs.readFileSync(path.join(dir, 'invites.json'), 'utf8'));
+  fs.writeFileSync(path.join(dataDir, 'units.json'), JSON.stringify({ units: [unit(['me', 'ipl'])] }));
   await api('POST', '/api/projects', { name: 'Loc' });
   await api('POST', '/api/items', { id: 'i-l-1', title: 'L', project: 'Loc' });
   await api('POST', '/api/items/i-l-1/time', T('t-l-1'));
