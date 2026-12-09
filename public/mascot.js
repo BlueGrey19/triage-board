@@ -46,17 +46,24 @@
     return '<rect' + (cls ? ' class="' + cls + '"' : '') + ' x="' + x + '" y="' + y + '" width="1.03" height="1.03" style="fill:' + f + '"/>';
   }
 
+  // Hoot's palette drains as he gets worse: hurt is halfway to fainted (eye whites stay)
+  var HOOT_HURT = { b: '#97775f', w: '#fff7ed', c: '#dfc7ad', y: '#cea054', k: '#2b1a0e' };
+  var HOOT_FAINT = { b: '#7d7068', w: '#fff7ed', c: '#c9bdb2', y: '#a8a29e', k: '#2b1a0e' };
+
   Crew.svg = function (who, mood, size, still) {
-    var C = CREW[who], P = C.pal, body = [], ec = P[C.eye], y = C.eyes, my = C.mouth;
+    var hoot = who === 'hoot', C = CREW[who];
+    var P = hoot && mood === 'hurt' ? HOOT_HURT : hoot && mood === 'fainted' ? HOOT_FAINT : C.pal;
+    var body = [], ec = P[C.eye], y = C.eyes, my = C.mouth;
     C.rows.forEach(function (row, ry) {
       row.split('').forEach(function (ch, x) {
         if (!P[ch]) return;
         var isBeacon = C.beacon && C.beacon.some(function (b) { return b[0] === x && b[1] === ry; });
         var isFlick = C.flick && ch === 'F' && ry < 2;
-        body.push(px(x, ry, P[ch], isBeacon ? 'beacon' : isFlick ? 'flick' : ''));
+        // Hoot's feet get a side class so the patch's walk cycle can lift them in turn
+        body.push(px(x, ry, P[ch], isBeacon ? 'beacon' : isFlick ? 'flick' : hoot && ry >= 10 ? (x < 6 ? 'ftl' : 'ftr') : ''));
       });
     });
-    var eyes = [], mouth = [], extra = [], over = [], hoot = who === 'hoot';
+    var eyes = [], mouth = [], extra = [], over = [];
     function cells(list, f, dst) { list.forEach(function (p) { (dst || over).push(px(p[0], p[1], f)); }); }
     if (hoot && mood === 'thirsty') { // droopy lids, pale chest, open beak, a sweat drop
       cells([[2, 3], [3, 3], [4, 3], [7, 3], [8, 3], [9, 3]], P.b);
@@ -64,15 +71,22 @@
       cells([[5, 7], [6, 7]], P.k, mouth);
       extra.push('<g class="drop">' + px(12, 1, '#60a5fa') + px(12, 2, '#60a5fa') + px(11, 2, '#93c5fd') + '</g>');
     }
-    if (hoot && mood === 'hurt') { // plaster on the head, one eye squeezed shut
-      cells([6, 7, 8, 9, 10].map(function (x) { return [x, 1]; }), '#fde7d0');
-      cells([[8, 1]], '#e8a48a'); cells([[7, 1], [9, 1]], '#f3c7b0');
-      extra.push(px(-1, 5, '#f43f5e'), px(-1, 6, '#f43f5e'));
+    if (hoot && mood === 'hurt') { // bruise beside and under the left eye, and half a cracked heart overhead
+      cells([[1, 3], [2, 6], [3, 6], [4, 6]], '#a78bfa'); cells([[1, 4], [1, 5]], '#7c3aed');
+      var crack = { '3,1': 1, '4,2': 1, '3,3': 1, '3,4': 1 }, outline = { '4,0': 1, '5,0': 1, '6,1': 1, '6,2': 1, '5,3': 1, '4,4': 1 }, hp = [];
+      ['.XX.XX.', 'XXXXXXX', 'XXXXXXX', '.XXXXX.', '..XXX..', '...X...'].forEach(function (r, ry) {
+        r.split('').forEach(function (ch, rx) {
+          var k = rx + ',' + ry, f = crack[k] ? '#1a0f2e' : rx <= 3 || outline[k] ? '#f43f5e' : null;
+          if (ch === 'X' && f) hp.push(px(8 / 3 + rx, ry - 14 / 3, f));
+        });
+      });
+      // hflip: the patch mirrors him when he faces left; this keeps the filled half on the left
+      extra.push('<g class="hflip"><g class="hbob">' + hp.join('') + '</g></g>');
     }
     [[3, -1], [8, 1]].forEach(function (e) {
       var x = e[0], side = e[1];
       if (hoot && mood === 'thirsty') eyes.push(px(x, y + 1, ec));
-      else if (hoot && mood === 'hurt') { if (side < 0) eyes.push(px(x, y, ec), px(x, y + 1, ec)); else eyes.push(px(x - 1, y + 1, ec), px(x, y + 1, ec), px(x + 1, y + 1, ec)); }
+      else if (hoot && mood === 'hurt') eyes.push(px(x, y + 1, ec), px(x + side, y, P.b)); // pupil low under a drooping brown lid
       else if (hoot && mood === 'fainted') eyes.push(px(x - 1, y, ec), px(x + 1, y, ec), px(x, y + 1, ec), px(x - 1, y + 2, ec), px(x + 1, y + 2, ec));
       else if (mood === 'happy' || mood === 'cheer') eyes.push(px(x - 1, y + 1, ec), px(x, y, ec), px(x + 1, y + 1, ec));
       else if (mood === 'sleep') eyes.push(px(x, y + 1, ec), px(x - side, y + 1, ec));
@@ -89,9 +103,13 @@
       if (mood === 'cheer') mouth.push(px(4, my, k), px(5, my, k), px(6, my, k), px(7, my, k), px(5, my + 1, k), px(6, my + 1, k));
       if (mood === 'gasp') mouth.push(px(5, my, k), px(6, my, k), px(5, my + 1, k), px(6, my + 1, k));
     }
-    if (hoot && mood === 'fainted') [[0, -2], [5, -3], [10, -2]].forEach(function (c) {
-      extra.push('<g class="spark">' + [[0, 0], [-1, 0], [1, 0], [0, -1], [0, 1]].map(function (d) { return px(c[0] + d[0], c[1] + d[1], '#fde047'); }).join('') + '</g>');
-    });
+    if (hoot && mood === 'fainted') { // an empty heart blinking overhead
+      var eh = [];
+      ['.XX.XX.', 'X..X..X', 'X.....X', '.X...X.', '..X.X..', '...X...'].forEach(function (r, ry) {
+        r.split('').forEach(function (ch, rx) { if (ch === 'X') eh.push(px(8 / 3 + rx, ry - 14 / 3, '#f43f5e')); });
+      });
+      extra.push('<g class="beat">' + eh.join('') + '</g>');
+    }
     if (mood === 'worried') extra.push('<g class="drop">' + px(12, 2, '#60a5fa') + px(12, 3, '#60a5fa') + '</g>');
     if (mood === 'gasp') extra.push('<g class="bang">' + px(12, -3, '#f59e0b') + px(12, -2, '#f59e0b') + px(12, 0, '#f59e0b') + '</g>');
     if (mood === 'sleep') extra.push('<g class="zz">' + [[10, -3], [11, -3], [12, -3], [11, -2], [10, -1], [11, -1], [12, -1]].map(function (p) { return px(p[0], p[1], 'var(--zz)'); }).join('') + '</g>');
@@ -176,13 +194,14 @@
 
   function slotInner(key) {
     var d = info[key], s = slot(key, d.mood);
-    return { html: Crew.svg(d.who, s.mood, d.size, s.still), sig: s.mood + (s.still ? ':still' : '') };
+    var still = s.still && !d.live; // a live slot never holds still
+    return { html: Crew.svg(d.who, s.mood, d.size, still), sig: s.mood + (still ? ':still' : '') };
   }
 
   /* Markup for a mood slot; Crew.refresh() redraws it in place when a timer ends. */
-  Crew.slotHTML = function (key, who, boardMood, size) {
+  Crew.slotHTML = function (key, who, boardMood, size, live) {
     if (!Crew.enabled()) return '';
-    info[key] = { who: who, mood: boardMood, size: size };
+    info[key] = { who: who, mood: boardMood, size: size, live: live };
     var r = slotInner(key);
     return '<span class="crew-slot" data-crew-slot="' + key + '" data-sig="' + r.sig + '">' + r.html + '</span>';
   };
@@ -208,6 +227,105 @@
   Crew.bubble = function (who, mood, size, html) {
     if (!Crew.enabled()) return '<p class="empty">' + html + '</p>';
     return '<div class="bubble-row">' + Crew.slotHTML('bubble-' + who, who, mood, size) + '<p class="bubble empty">' + html + '</p></div>';
+  };
+
+  /* ---------- Hoot's patch: a strip of night-time grass he walks across now and then ---------- */
+  var SPRITE = 48; // Hoot's svg box in px: 3px per art pixel, 16 art pixels
+
+  /* The next walk for a mood, or null when he just lies there. x, width and spriteW are px. */
+  Crew.walkPlan = function (mood, x, width, spriteW, rand) {
+    if (mood === 'fainted') return null;
+    rand = rand || Math.random;
+    var max = width - spriteW, to;
+    if (mood === 'worried') to = x < max / 2 ? max * 0.7 + rand() * max * 0.3 : rand() * max * 0.3; // runs to the far side
+    else {
+      to = rand() * max;
+      if (Math.abs(to - x) < 20) to = x < max / 2 ? Math.min(max, x + 20 + rand() * 40) : Math.max(0, x - 20 - rand() * 40);
+    }
+    to = Math.round(to);
+    var speed = { thirsty: 18, hurt: 15, worried: 60 }[mood] || 30;
+    return {
+      to: to, ms: Math.round(Math.abs(to - x) / speed * 1000),
+      rest: mood === 'hurt' ? 800 : 0,
+      hop: mood === 'happy' && rand() < 0.5,
+      next: Math.round(mood === 'worried' ? 3000 + rand() * 2000 : 20000 + rand() * 20000)
+    };
+  };
+
+  function sq(x, y, f, cls, delay) {
+    return '<rect' + (cls ? ' class="' + cls + '"' : '') + ' x="' + x + '" y="' + y + '" width="3" height="3" style="fill:' + f + (delay ? ';animation-delay:' + delay + 's' : '') + '"/>';
+  }
+
+  /* Scenery plus the walker holding Hoot's live slot. '' when the crew is off. */
+  Crew.patchHTML = function (mood) {
+    if (!Crew.enabled()) return '';
+    var s = '<rect x="0" y="50" width="200" height="3" style="fill:#3fd176"/><rect x="0" y="53" width="200" height="3" style="fill:#14532d"/>';
+    [[30, 9, '#fde68a', 0], [87, 18, '#cbd5ff', 0.5], [141, 8, '#cbd5ff', 1.1], [176, 21, '#fde68a', 0.8]].forEach(function (t) { s += sq(t[0], t[1], t[2], 'star', t[3]); });
+    [24, 102, 171].forEach(function (gx) { s += sq(gx, 47, '#3fd176') + sq(gx + 3, 44, '#22c55e') + sq(gx + 6, 47, '#3fd176') + sq(gx + 3, 47, '#22c55e'); });
+    s += sq(66, 47, '#22c55e') + sq(66, 44, '#f472b6'); // the one flower
+    return '<svg class="patch-scene" aria-hidden="true" width="200" height="56" viewBox="0 0 200 56" shape-rendering="crispEdges">' + s + '</svg>' +
+      '<span class="hoot-walker"><span class="hoot-face">' + Crew.slotHTML('hoot', 'hoot', mood, SPRITE, true) + '</span></span>';
+  };
+
+  /* The walker. Position, facing and any walk in progress live here, not in the DOM:
+     the Timesheet re-renders the patch often, and each render calls Crew.walk() to pick up where he was. */
+  var W = { x: 0, face: 1, nextAt: 0, mv: null }, wtimer = null, whost = null, wlisten = false;
+
+  function paint(w, x) { W.x = x; w.style.transition = 'none'; w.style.transform = 'translateX(' + x + 'px)'; }
+  function go(w, to, ms, limp) {
+    void w.offsetWidth; // commit the painted start so the transition runs from it
+    w.style.transition = 'transform ' + ms + 'ms linear'; w.style.transform = 'translateX(' + to + 'px)';
+    w.classList.add('walking'); w.classList.toggle('limp', limp);
+  }
+  function halt(w) { w.classList.remove('walking', 'limp'); }
+  function moodOf(w) { var s = w.querySelector('svg.sp'); return s && s.getAttribute('data-mood'); }
+
+  // Runs the current walk from wherever the clock says he is: leg, rest (hurt), leg, arrival.
+  function drive(w) {
+    wtimer = null;
+    if (!document.contains(w)) return;
+    var m = W.mv, e = Date.now() - m.t0, half = m.rest ? m.ms / 2 : m.ms, mid = m.rest ? (m.from + m.to) / 2 : m.to, left;
+    if (e < half) { paint(w, m.from + (mid - m.from) * e / half); left = half - e; go(w, mid, left, m.rest > 0); }
+    else if (e < half + m.rest) { paint(w, mid); halt(w); left = half + m.rest - e; }
+    else if (e < m.ms + m.rest) { paint(w, mid + (m.to - mid) * (e - half - m.rest) / (m.ms - half)); left = m.ms + m.rest - e; go(w, m.to, left, true); }
+    else {
+      paint(w, m.to); halt(w); W.mv = null; W.nextAt = Date.now() + m.next;
+      if (m.hop) { w.classList.add('hop'); w.addEventListener('animationend', function () { w.classList.remove('hop'); }, { once: true }); }
+      return later(w);
+    }
+    wtimer = setTimeout(function () { drive(w); }, left);
+  }
+
+  function start(w) {
+    wtimer = null;
+    if (!document.contains(w)) return;
+    var p = Crew.walkPlan(moodOf(w), W.x, whost.clientWidth || 200, SPRITE);
+    if (!p) return;
+    W.face = p.to > W.x ? 1 : -1; w.firstChild.classList.toggle('left', W.face < 0);
+    W.mv = { from: W.x, to: p.to, ms: p.ms, rest: p.rest, hop: p.hop, next: p.next, t0: Date.now() };
+    drive(w);
+  }
+
+  function later(w) { wtimer = setTimeout(function () { start(w); }, Math.max(0, W.nextAt - Date.now())); }
+
+  /* Call after the patch's markup is (re)written. One pending timer at most; a new call replaces it. */
+  Crew.walk = function (host) {
+    clearTimeout(wtimer); wtimer = null;
+    var w = host && host.querySelector('.hoot-walker');
+    if (!w) return;
+    whost = host;
+    if (!wlisten && typeof document !== 'undefined') {
+      wlisten = true;
+      document.addEventListener('visibilitychange', function () { if (whost) Crew.walk(whost); });
+    }
+    var still = moodOf(w) === 'fainted' || document.hidden || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (still && W.mv) { W.x = W.mv.to; W.mv = null; } // a walk cut short (tab hidden, he fainted) ends where it was heading
+    paint(w, W.x);
+    w.firstChild.classList.toggle('left', W.face < 0 && moodOf(w) !== 'fainted');
+    if (still) return;
+    if (W.mv) return drive(w);
+    if (!W.nextAt) W.nextAt = Date.now() + 1500 + Math.random() * 1500;
+    later(w);
   };
 
   if (typeof window !== 'undefined') window.Crew = Crew;
