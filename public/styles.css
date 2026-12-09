@@ -1389,6 +1389,7 @@ svg.solid { fill: currentColor; stroke: none; }
 :root[data-theme="dark"] { --ts-empty: #4a3f6b; }
 #timesheetView .hero-main { flex: 0 1 auto; }  /* title block hugs its text so Hoot sits right after it */
 #timesheetView .hoot-patch { margin-right: auto; align-self: flex-end; }  /* bars stay right; wraps under the title when tight */
+.ts-health:empty { display: none; }
 .ts-health { align-self: center; } /* right of the kicker + title; the hero wraps it under them when there's no room */
 .ts-tick { display: inline-flex; margin-right: 8px; vertical-align: middle; cursor: pointer; }
 .ts-tick input { -webkit-appearance: none; appearance: none; width: 18px; height: 18px; margin: 0; border-radius: 5px; border: 1.5px solid var(--line-2); background: transparent center / 12px no-repeat; cursor: pointer; transition: .15s; }

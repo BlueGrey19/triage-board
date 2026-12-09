@@ -4149,7 +4149,7 @@
     // Hoot looks after the Timesheet
     var longRun = !!board.timer && timerMins(board.timer, Date.now()) > LONG_TIMER_MINS;
     var hl = TU.weekHealth(today, tsBoardMins(), coMins());
-    document.getElementById('tsHealth').innerHTML = tsHealthHTML(hl);
+    document.getElementById('tsHealth').innerHTML = Crew.enabled() ? tsHealthHTML(hl) : '';
     var hootEl = document.getElementById('tsHoot');
     hootEl.innerHTML = Crew.patchHTML(Crew.timesheetMood(hl, longRun));
     Crew.walk(hootEl);

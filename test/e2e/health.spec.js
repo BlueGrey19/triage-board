@@ -121,12 +121,16 @@ test.describe('health', () => {
     ok(/^0s\|(none|matrix\(1, 0, 0, 1, 0, 0\))$/.test(still), 'reduced motion: Hoot does not walk: ' + still);
     await page.emulateMedia({ reducedMotion: 'no-preference' });
 
-    // crew off: no Hoot, the bars stay
+    // crew off: no Hoot, no bars; the company-log ticks on the project totals stay
     await page.evaluate(() => localStorage.setItem('triage.crew', 'off'));
     await page.reload();
-    await page.waitForSelector('#tsHealth svg');
-    ok(await page.locator('#tsHoot svg').count() === 0 && await page.locator('#tsHealth svg').count() === 2, 'bars without the crew');
+    await page.waitForSelector('.ts-tick-in');
+    ok(await page.locator('#tsHoot svg').count() === 0 && await page.locator('#tsHealth svg').count() === 0, 'no bars without the crew');
+    ok(await page.locator('.ts-tick-in').count() > 0, 'project-total ticks stay without the crew');
     ok(await page.locator('.ts-nudge').count() === 0, 'no description line under the bars');
+    await page.evaluate(() => localStorage.setItem('triage.crew', 'on'));
+    await page.reload();
+    await page.waitForSelector('#tsHealth svg');
 
     // phone: the bars wrap under the title
     await page.setViewportSize({ width: 390, height: 800 });

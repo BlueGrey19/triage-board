@@ -252,8 +252,8 @@ Small pixel-art characters keep you company. They are decoration only and never 
   makes the orange Blip cheer. Undo, reloading and changes from another device don't trigger reactions.
 - **Animation:** the crew move for about 6 seconds when something changes, then hold still (calm and worried
   ones keep blinking now and then) until the next change.
-- **Show crew:** a switch at the bottom of the sidebar turns every character off. It is remembered per browser,
-  and all the text stays.
+- **Show crew:** a switch at the bottom of the sidebar turns every character off, including the Timesheet's
+  health bars. It is remembered per browser, and all the text stays.
 - **Reduced motion:** if your device is set to reduce motion, nothing moves at all, including the blinking.
 
 ## Saving and working offline
