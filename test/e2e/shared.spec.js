@@ -146,4 +146,71 @@ test.describe('shared', () => {
     ok(own().projects.indexOf('Joint') < 0, 'own board still has no Joint');
     done();
   });
+  // Step 4: my time and timer on a shared item live in the own board's sharedTime, never the shared repo.
+  test('private time and timer on a shared item', async ({ browser, app }, testInfo) => {
+    const { ok, done } = checks(testInfo);
+    const dir = path.join(app.dataDir, 'shared', 'matt', 'triage-shared-joint');
+    fs.mkdirSync(dir, { recursive: true });
+    const sb = () => JSON.parse(fs.readFileSync(path.join(dir, 'board.json'), 'utf8'));
+    const own = () => JSON.parse(fs.readFileSync(path.join(app.dataDir, 'board.json'), 'utf8'));
+    const st = id => (own().sharedTime || {})[id] || [];
+    fs.writeFileSync(path.join(dir, 'board.json'), JSON.stringify({ projects: ['Joint'], projectColors: {},
+      items: [item('i-sh-j3', 'Timed task', 'Joint'), item('i-sh-j4', 'Doomed task', 'Joint')] }));
+    const wait = async (cond, what) => {
+      for (let n = 0; n < 60; n++) { try { if (cond()) return true; } catch (_) { /* not written yet */ } await new Promise(r => setTimeout(r, 100)); }
+      ok(false, 'timed out: ' + what); return false;
+    };
+    const ctx = await browser.newContext({ viewport: { width: 1300, height: 900 } });
+    const page = await ctx.newPage();
+    page.on('pageerror', e => ok(false, 'page error: ' + e.message));
+    await page.goto(app.baseURL);
+    await page.waitForSelector('.card[data-id="i-sh-j3"]');
+    const card = id => page.locator('.card[data-id="' + id + '"]');
+    const noTime = () => sb().items.every(i => !i.time);
+
+    // timer: start, stop
+    await card('i-sh-j3').locator('[data-act="timer-start"]').click();
+    await wait(() => own().timer && own().timer.shared === 'matt/triage-shared-joint' && own().timer.item === 'i-sh-j3', 'shared timer on own board');
+    await page.locator('#timerBar .tb-stop').click();
+    await wait(() => st('i-sh-j3').length === 1 && !own().timer, 'timer logged into sharedTime');
+    ok(noTime(), 'shared board.json has no time after the timer');
+
+    // popup: manual add, edit, delete
+    await card('i-sh-j3').locator('[data-act="more"]').click();
+    await page.evaluate(() => document.querySelector('#pop [data-a="open"]').click());
+    await page.waitForSelector('#detail #timeSec');
+    await page.fill('#timeSec [data-f="add-dur"]', '1h30');
+    await page.keyboard.press('Enter');
+    await wait(() => st('i-sh-j3').some(e => e.mins === 90), 'manual add in sharedTime');
+    await page.locator('#timeSec .te', { hasText: '1h 30m' }).locator('.te-main').click();
+    await page.fill('#timeSec [data-f="ed-dur"]', '2h');
+    await page.keyboard.press('Enter');
+    await wait(() => st('i-sh-j3').some(e => e.mins === 120), 'edit in sharedTime');
+
+    // the Timesheet shows it
+    await page.keyboard.press('Escape');
+    await page.click('#navTimesheet');
+    const row = page.locator('#tsBody tr.ts-item', { hasText: 'Timed task' });
+    await row.waitFor();
+    ok(/2h/.test(await row.textContent()), 'timesheet shows the shared item time');
+    await page.click('#navBoard');
+
+    await card('i-sh-j3').locator('[data-act="more"]').click();
+    await page.evaluate(() => document.querySelector('#pop [data-a="open"]').click());
+    await page.waitForSelector('#detail #timeSec');
+    await page.locator('#timeSec .te', { hasText: '2h' }).locator('.te-rm').click();
+    await wait(() => st('i-sh-j3').length === 1, 'delete in sharedTime');
+    ok(noTime(), 'shared board.json never got time');
+    await page.keyboard.press('Escape');
+
+    // deleting a shared item while its timer runs clears the own timer, as for an own item
+    await card('i-sh-j4').locator('[data-act="timer-start"]').click();
+    await wait(() => own().timer && own().timer.item === 'i-sh-j4', 'timer on j4');
+    await card('i-sh-j4').locator('[data-act="more"]').click();
+    await page.click('#pop [data-a="del"]');
+    await page.click('#cOk');
+    await wait(() => !sb().items.some(i => i.id === 'i-sh-j4') && !own().timer, 'item deleted and own timer cleared');
+    ok(await page.locator('#timerBar').isHidden(), 'timer bar gone');
+    done();
+  });
 });

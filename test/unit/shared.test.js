@@ -199,3 +199,74 @@ test('/api/s/: item create, batch and patch only accept a project on the shared 
   assert.deepEqual(SB().projects, ['P']);
   assert.equal(SB().items.length, 2);
 });
+
+/* ---------- time on shared items (#52 step 4): my private sharedTime ---------- */
+
+const OWN = 'i-own-aaa';
+const Q = '?shared=' + REPO + '&title=Hello';
+const OB = () => JSON.parse(gh.files['board.json']);
+function setupTime(listed = true) {
+  const own = gh.store({ projects: ['Mine'], items: [{ id: OWN, title: 'Mine one', project: 'Mine' }], shared: listed ? [{ name: 'P', repo: REPO }] : [] });
+  app.locals.storeOverride = own;
+  app.locals.sharedStoreFactory = repo => { throw new Error('the shared repo must not be read: ' + repo); };
+}
+const START = '2026-01-05T10:00:00.000Z';
+
+test('shared time: manual add, edit, delete write sharedTime only', async () => {
+  setupTime();
+  assert.equal((await api('POST', '/api/items/' + ID + '/time' + Q, T('t-a-1'))).status, 200);
+  assert.equal((await api('POST', '/api/items/' + ID + '/time' + Q, T('t-a-1'))).status, 200); // retry
+  assert.deepEqual(OB().sharedTime[ID].map(e => e.id), ['t-a-1']);
+  assert.equal((await api('PATCH', '/api/items/' + ID + '/time/t-a-1' + Q, { mins: 45 })).status, 200);
+  assert.equal(OB().sharedTime[ID][0].mins, 45);
+  assert.equal(gh.log.at(-1).includes('Hello'), true);
+  assert.equal((await api('DELETE', '/api/items/' + ID + '/time/t-a-1' + Q)).status, 200);
+  assert.equal((await api('DELETE', '/api/items/' + ID + '/time/t-a-1' + Q)).status, 200); // retry
+  assert.ok(!(ID in OB().sharedTime));
+  assert.equal(gh.repo(REPO).files['board.json'], undefined);
+});
+
+test('shared time: a repo not on my board is refused, bad flags are 400', async () => {
+  setupTime(false);
+  assert.equal((await api('POST', '/api/items/' + ID + '/time' + Q, T('t-a-1'))).status, 404);
+  assert.equal((await api('POST', '/api/timer/start', { id: 't-a-1', item: ID, start: START, shared: REPO })).status, 404);
+  setupTime();
+  assert.equal((await api('POST', '/api/items/' + ID + '/time?shared=nope', T('t-a-1'))).status, 400);
+  assert.equal((await api('POST', '/api/items/bad%20id/time' + Q, T('t-a-1'))).status, 400);
+  assert.equal(gh.files['board.json'], undefined); // nothing was written
+});
+
+test('shared time: timer start and stop log into sharedTime; retries are harmless', async () => {
+  setupTime();
+  const start = { id: 't-a-1', item: ID, start: START, shared: REPO, title: 'Hello' };
+  assert.equal((await api('POST', '/api/timer/start', start)).status, 200);
+  assert.deepEqual(OB().timer, { item: ID, start: START, id: 't-a-1', shared: REPO });
+  assert.equal((await api('POST', '/api/timer/stop', { id: 't-a-1', mins: 20, day: '2026-01-05', title: 'Hello' })).status, 200);
+  assert.equal((await api('POST', '/api/timer/stop', { id: 't-a-1', mins: 20, day: '2026-01-05' })).status, 200); // retry
+  assert.equal((await api('POST', '/api/timer/start', start)).status, 200); // retry after stop: nothing
+  assert.equal(OB().timer, undefined);
+  assert.equal(OB().sharedTime[ID].length, 1);
+  assert.equal(OB().sharedTime[ID][0].mins, 20);
+  assert.equal(gh.repo(REPO).files['board.json'], undefined);
+});
+
+test('shared time: start with stop works own to shared and shared to own', async () => {
+  setupTime();
+  await api('POST', '/api/timer/start', { id: 't-a-1', item: OWN, start: START });
+  await api('POST', '/api/timer/start', { id: 't-a-2', item: ID, start: '2026-01-05T10:30:00.000Z', shared: REPO, title: 'Hello', stop: { mins: 30, day: '2026-01-05' } });
+  assert.equal(OB().items[0].time[0].id, 't-a-1');
+  assert.equal(OB().timer.shared, REPO);
+  await api('POST', '/api/timer/start', { id: 't-a-3', item: OWN, start: '2026-01-05T11:00:00.000Z', stop: { mins: 15, day: '2026-01-05' } });
+  assert.equal(OB().sharedTime[ID][0].mins, 15);
+  assert.equal(OB().timer.shared, undefined);
+  assert.equal(OB().timer.item, OWN);
+});
+
+test('shared time: cancel drops a shared timer without logging', async () => {
+  setupTime();
+  await api('POST', '/api/timer/start', { id: 't-a-1', item: ID, start: START, shared: REPO });
+  assert.equal((await api('POST', '/api/timer/cancel', { id: 't-a-1', title: 'Hello' })).status, 200);
+  assert.equal((await api('POST', '/api/timer/cancel', { id: 't-a-1' })).status, 200); // retry
+  assert.equal(OB().timer, undefined);
+  assert.deepEqual(OB().sharedTime, {});
+});

@@ -481,7 +481,35 @@ function timeEntryId(v) {
 const BAD_TIME = 'Enter a time between 1 minute and 24 hours, and a valid date.';
 
 function hasEntry(b, id) {
-  return b.items.some(i => Array.isArray(i.time) && i.time.some(e => e.id === id));
+  return b.items.some(i => Array.isArray(i.time) && i.time.some(e => e.id === id)) ||
+    Object.keys(b.sharedTime || {}).some(k => b.sharedTime[k].some(e => e.id === id));
+}
+
+// Time on a shared item is my own private data: it lives in my board's sharedTime[itemId],
+// never in the shared repo. The browser says so with `shared` (owner/repo) and sends the
+// item's title (the server doesn't read the shared repo) for the commit message only.
+function sharedFlag(b, v) {
+  if (v == null || v === '') return '';
+  if (typeof v !== 'string' || !SHARED_REPO_RE.test(v)) throw new HttpError(400, 'Bad shared project.', 'shared');
+  if (!isSharedMember(b, v)) throw new HttpError(404, "That shared project isn't on your board.", 'shared');
+  return v;
+}
+// The thing that holds an item's time: the own item, or a stand-in for a shared one (see putTime).
+function timeItem(b, id, repo, title) {
+  if (!repo) {
+    const it = b.items.find(i => i.id === id);
+    if (!it) throw new HttpError(404, 'Item not found.');
+    return it;
+  }
+  if (!ITEM_ID_RE.test(String(id))) throw new HttpError(400, 'Bad item id.');
+  return { id, title: oneLine(title, 200) || 'shared item', time: (b.sharedTime || {})[id] };
+}
+// Write a shared stand-in's entries back; an empty list removes the key.
+// sharedTime is never pruned when a shared item is deleted: archived copies and undo reuse the same id.
+function putTime(b, it, repo) {
+  if (!repo) return;
+  if (!b.sharedTime) b.sharedTime = {};
+  if (it.time && it.time.length) b.sharedTime[it.id] = it.time; else delete b.sharedTime[it.id];
 }
 
 // Add an entry unless one with that id is already there.
@@ -495,10 +523,10 @@ function addTimeEntry(it, entry) {
 
 // Turn the running timer into an entry on its item and clear it. mins/day are what
 // the browser measured; without them they are measured here, up to `until`.
-function logTimer(b, mins, day, note, until) {
+function logTimer(b, mins, day, note, until, title) {
   const t = b.timer;
   delete b.timer;
-  const it = b.items.find(i => i.id === t.item);
+  const it = t.shared ? timeItem(b, t.item, t.shared, title) : b.items.find(i => i.id === t.item);
   if (!it) return null;
   if (!mins || !day) {
     const ms = Math.max(0, Date.parse(until) - Date.parse(t.start));
@@ -508,6 +536,7 @@ function logTimer(b, mins, day, note, until) {
   const entry = sanitizeTimeEntry({ id: t.id, day, mins, note, start: t.start }, null);
   if (!entry) throw new HttpError(400, BAD_TIME);
   addTimeEntry(it, entry);
+  putTime(b, it, t.shared);
   return { title: it.title, mins: entry.mins };
 }
 
@@ -520,14 +549,15 @@ app.post('/api/timer/start', h(async (req, res) => {
   if (typeof body.item !== 'string' || !body.item || !start) throw new HttpError(400, 'An item and a start time are required.');
   const stop = body.stop && typeof body.stop === 'object' ? body.stop : {};
   await req.store.mutateBoard(b => {
-    const it = b.items.find(i => i.id === body.item);
-    if (!it) throw new HttpError(404, 'Item not found.');
+    const repo = sharedFlag(b, body.shared);
+    const it = timeItem(b, body.item, repo, body.title);
     // Already running, or already stopped and logged (a retry): nothing to do.
     if ((b.timer && b.timer.id === id) || hasEntry(b, id)) return { title: it.title, stopped: null };
     const stopped = b.timer
-      ? logTimer(b, Number.isInteger(stop.mins) ? stop.mins : 0, typeof stop.day === 'string' ? stop.day : '', '', start)
+      ? logTimer(b, Number.isInteger(stop.mins) ? stop.mins : 0, typeof stop.day === 'string' ? stop.day : '', '', start, stop.title)
       : null;
     b.timer = { item: it.id, start, id };
+    if (repo) b.timer.shared = repo;
     return { title: it.title, stopped };
   }, r => 'Start timer: ' + r.title + (r.stopped ? ' (stopped ' + fmtMins(r.stopped.mins) + ' on ' + r.stopped.title + ')' : ''));
   res.json({ ok: true });
@@ -540,7 +570,7 @@ app.post('/api/timer/stop', h(async (req, res) => {
   const check = sanitizeTimeEntry({ id, day: body.day, mins: body.mins, note: body.note }, null);
   if (!check) throw new HttpError(400, BAD_TIME);
   await req.store.mutateBoard(b => {
-    if (b.timer && b.timer.id === id) return logTimer(b, check.mins, check.day, check.note, '');
+    if (b.timer && b.timer.id === id) return logTimer(b, check.mins, check.day, check.note, '', body.title);
     if (hasEntry(b, id)) return null;
     throw new HttpError(404, 'That timer is no longer running.');
   }, r => r ? 'Log ' + fmtMins(r.mins) + ': ' + r.title : 'Stop timer');
@@ -552,7 +582,7 @@ app.post('/api/timer/cancel', h(async (req, res) => {
   const id = timeEntryId(req.body && req.body.id);
   await req.store.mutateBoard(b => {
     if (!b.timer || b.timer.id !== id) return null;
-    const it = b.items.find(i => i.id === b.timer.item);
+    const it = b.timer.shared ? timeItem(b, b.timer.item, b.timer.shared, (req.body || {}).title) : b.items.find(i => i.id === b.timer.item);
     delete b.timer;
     return it ? it.title : '';
   }, title => 'Discard timer' + (title ? ': ' + title : ''));
@@ -566,9 +596,10 @@ app.post('/api/items/:id/time', h(async (req, res) => {
   const entry = sanitizeTimeEntry(body, null);
   if (!entry) throw new HttpError(400, BAD_TIME);
   const item = await req.store.mutateBoard(b => {
-    const it = b.items.find(i => i.id === req.params.id);
-    if (!it) throw new HttpError(404, 'Item not found.');
+    const repo = sharedFlag(b, req.query.shared);
+    const it = timeItem(b, req.params.id, repo, req.query.title);
     addTimeEntry(it, entry);
+    putTime(b, it, repo);
     return it;
   }, it => 'Log ' + fmtMins(entry.mins) + ': ' + it.title);
   res.json(item);
@@ -578,8 +609,8 @@ app.patch('/api/items/:id/time/:tid', h(async (req, res) => {
   const tid = timeEntryId(req.params.tid);
   const body = req.body || {};
   const item = await req.store.mutateBoard(b => {
-    const it = b.items.find(i => i.id === req.params.id);
-    if (!it) throw new HttpError(404, 'Item not found.');
+    const repo = sharedFlag(b, req.query.shared);
+    const it = timeItem(b, req.params.id, repo, req.query.title);
     const idx = (it.time || []).findIndex(e => e.id === tid);
     if (idx < 0) throw new HttpError(404, 'Time entry not found.');
     // Only the fields that were sent change.
@@ -588,6 +619,7 @@ app.patch('/api/items/:id/time/:tid', h(async (req, res) => {
     const next = sanitizeTimeEntry(patch, it.time[idx]);
     if (!next) throw new HttpError(400, BAD_TIME);
     it.time[idx] = next;
+    putTime(b, it, repo);
     return it;
   }, it => 'Edit time: ' + it.title);
   res.json(item);
@@ -598,11 +630,13 @@ app.delete('/api/items/:id/time/:tid', h(async (req, res) => {
   const tid = timeEntryId(req.params.tid);
   let title = '';
   await req.store.mutateBoard(b => {
-    const it = b.items.find(i => i.id === req.params.id);
+    const repo = sharedFlag(b, req.query.shared);
+    const it = repo ? timeItem(b, req.params.id, repo, req.query.title) : b.items.find(i => i.id === req.params.id);
     if (!it || !Array.isArray(it.time) || !it.time.some(e => e.id === tid)) return;
     title = it.title;
     it.time = it.time.filter(e => e.id !== tid);
     if (!it.time.length) delete it.time;
+    putTime(b, it, repo);
   }, () => 'Remove time: ' + title);
   res.json({ ok: true });
 }));

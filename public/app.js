@@ -250,9 +250,11 @@
         break;
       case 'timer.start':
         // Same as the server: already running (or already logged) means nothing to do.
-        if (!itemById(b.item) || (board.timer && board.timer.id === b.id) || timeEntryExists(b.id)) break;
+        // (a shared item may not have loaded yet when this is re-applied: the timer still shows)
+        if ((!itemById(b.item) && !b.shared) || (board.timer && board.timer.id === b.id) || timeEntryExists(b.id)) break;
         if (board.timer && b.stop) addTimeLocal(itemById(board.timer.item), { id: board.timer.id, day: b.stop.day, mins: b.stop.mins, start: board.timer.start });
         board.timer = { item: b.item, start: b.start, id: b.id };
+        if (b.shared) board.timer.shared = b.shared;
         break;
       case 'timer.stop':
         if (board.timer && board.timer.id === b.id) {
@@ -459,7 +461,24 @@
       }
       return [routeOp(op, order[0] || '')];
     }
+    sharedTimeOp(op);
     return [routeOp(op, opRepo(op))];
+  }
+  // Time and timer ops stay on my own board's URL. On a shared item they also say which shared
+  // project it is in (the server then uses sharedTime) and the title, for the commit message only.
+  function sharedTimeOp(op) {
+    var t = board.timer, it = null, repo = '', title = '', q;
+    if (op.t.indexOf('time.') === 0) it = itemById(op.k);
+    else if (op.t === 'timer.start') it = itemById(op.b.item);
+    else if ((op.t === 'timer.stop' || op.t === 'timer.cancel') && t && t.shared) { repo = t.shared; title = op.label; }
+    if (it && it._src) { repo = it._src; title = it.title; }
+    if (!repo) return;
+    title = String(title || '').slice(0, 200);
+    if (op.t === 'timer.start') {
+      op.b.shared = repo; op.b.title = title;
+      if (op.b.stop && t && t.shared) op.b.stop.title = (itemById(t.item) || {}).title || '';
+    } else if (op.t.indexOf('timer.') === 0) op.b.title = title;
+    else { q = '?shared=' + encodeURIComponent(repo) + '&title=' + encodeURIComponent(title); op.u += q; }
   }
   function routeOp(op, repo) {
     if (repo) {
@@ -1417,7 +1436,9 @@
     return t + 'updated';
   }
   function deleteItem(id) {
-    var it = itemById(id);
+    var it = itemById(id), t = board.timer;
+    // Deleting an item drops its running timer. A shared repo can't touch my timer, so discard it here.
+    if (it && it._src && t && t.item === id) change({ t: 'timer.cancel', m: 'POST', u: '/api/timer/cancel', b: { id: t.id }, k: id, label: it.title });
     change({ t: 'item.del', m: 'DELETE', u: '/api/items/' + encodeURIComponent(id), k: id, label: it ? it.title : '' });
   }
   function confirmDelete(id) {
@@ -1530,9 +1551,10 @@
   var timerBarEl = document.getElementById('timerBar');
   function renderTimerBar() {
     var t = board.timer, it = t && itemById(t.item);
-    if (!t || !it) { timerBarEl.hidden = true; timerBarEl.innerHTML = ''; return; }
+    // A shared item's timer shows (and can be stopped) even before its project loads, or if the item is gone.
+    if (!t || (!it && !t.shared)) { timerBarEl.hidden = true; timerBarEl.innerHTML = ''; return; }
     timerBarEl.innerHTML = '<span class="tb-dot" aria-hidden="true"></span>' +
-      '<button type="button" class="tb-title" data-tb="open" title="Open this item">' + esc(it.title) + '</button>' +
+      '<button type="button" class="tb-title" data-tb="open" title="Open this item">' + esc(it ? it.title : 'Shared item') + '</button>' +
       '<span class="tb-sep" aria-hidden="true">·</span><span class="t-live">' + clockNow() + '</span>' +
       '<button type="button" class="tb-stop" data-tb="stop" aria-label="Stop the timer" title="Stop the timer">' + ICON.stop + '<span>Stop</span></button>';
     timerBarEl.hidden = false;
