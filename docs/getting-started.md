@@ -45,10 +45,30 @@ It opens full-screen like an app and works offline: changes you make without sig
 are kept on the phone and sync when you're back online. If it asks you to sign in
 again from the home-screen icon, do it once.
 
+## Sharing a project
+
+A colleague can share one project with you. You then both work on it.
+
+1. Sign in. If someone has invited you, **Invitations** appears in the sidebar.
+2. Click **Join**. If GitHub won't let the app accept for you, click **Open GitHub**,
+   accept the invitation there, then click **I've accepted**.
+3. If GitHub asks you to accept updated permissions for the app, accept them.
+
+Joining is refused if you already have a project with the same name. Rename yours first.
+
+- **Shared:** the project's items, steps, status and priority. You both see each
+  other's changes within about a minute.
+- **Private to you:** your time entries and timer, company-log ticks, snippets, and all
+  your other projects. The other person never sees your time.
+- **Leave:** click **Manage** next to Projects in the sidebar, then **Leave** on the
+  project. It disappears from your board. Your time on it stays in your Timesheet, and a
+  timer running on it is stopped and logged first.
+
 ## Who can see what
 
-- **Your data** lives only in your `<your-username>/triage-data` repo. Other users of
-  the board can't see it, and you can't see theirs.
+- **Your data** lives in your `<your-username>/triage-data` repo. Other users of
+  the board can't see it, and you can't see theirs, unless one of you
+  [shares a project](#sharing-a-project). Only that project is shared.
 - **The app** can only reach the repo you installed it on, not your other repos.
 - **The person running the server** hosts the code that handles your sign-in and
   passes your changes to GitHub, so you're trusting their server the same way you'd

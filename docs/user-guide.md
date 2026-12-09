@@ -10,6 +10,7 @@ signing in with GitHub, see [GitHub setup](github-setup.md).
 - [Undo](#undo)
 - [Project stages](#project-stages)
 - [Archive](#archive)
+- [Shared projects](#shared-projects)
 - [Snippets](#snippets)
 - [The crew](#the-crew)
 - [Saving and working offline](#saving-and-working-offline)
@@ -163,6 +164,35 @@ Every project moves through the same delivery stages:
 - The **Archive** page lists archived items with search and project, group and stage
   filters. **Restore** puts an item back exactly as it was; **Reopen project** brings
   back a closed project with all its items.
+
+## Shared projects
+
+Work on one project together with another person. Sharing needs GitHub sign-in.
+
+- **Share a project:** click **Manage** next to Projects in the sidebar, click **Share…** next to one of your own
+  projects (not In-house), and type the other person's GitHub username. Or click
+  **New shared project** to start one from scratch.
+- **What happens:** the app creates a private repo `triage-shared-<project>` in your
+  GitHub account, copies the project's items and archived items there (without anyone's
+  time), invites the other person and moves the project onto the shared board.
+- **Joining:** the other person sees **Invitations** in the sidebar and clicks **Join**.
+  If GitHub won't let the app accept for them, they click **Open GitHub**, accept there,
+  then click **I've accepted**. Joining is refused if they already have a project with
+  the same name. They rename theirs first.
+- **Working together:** you can both add items, change priority and status, tick steps,
+  edit, archive and restore, change the stage or colour, and close the project. Changes
+  show up for the other person within about a minute, or when they switch back to the
+  tab. A **Shared** badge shows who the project is shared with.
+- **Always private:** your time entries and timer on shared items (the Timesheet, CSV
+  and Hoot count only your own time), company-log ticks, snippets (snippet links are
+  hidden on shared items), and all your other projects and In-house.
+- **Leave** (the person who joined): the project disappears from your board. Your time
+  stays in your Timesheet as archived copies. A running timer on it is stopped and
+  logged first.
+- **Stop sharing** (the creator): the other person loses access and you keep the
+  project. Inviting someone new afterwards isn't possible yet.
+- **Not yet possible:** moving an item between a private and a shared project, turning
+  a shared project back into a private one, and more than two people.
 
 ## Snippets
 

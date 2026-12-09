@@ -9,8 +9,9 @@ A **to-do triage board** with a built-in **code snippet library**, in light and 
   each tagged with its project and groups. Filter by project, group, status or search
   to see one client's pile at a glance, even when you're juggling several. Paste a list
   to add many items at once, break items into checklists, track time per item
-  with a timer and a weekly timesheet, move projects through delivery stages, and
-  archive finished work.
+  with a timer and a weekly timesheet, move projects through delivery stages,
+  [share a project](docs/user-guide.md#shared-projects) with a colleague, and archive
+  finished work.
 - **Snippets:** your reusable code (Deluge, JS, SQL, and others) in a two-pane library
   with search, tags, syntax highlighting and one-click copy, linked to the items and
   projects they were used for, so you stop rewriting the same thing for every client.
@@ -29,7 +30,7 @@ It runs in one of two modes:
 | Full history | no | every change is a git commit |
 | Works offline | yes | yes, changes sync when you're back |
 | Multi-device / phone | no | yes, if you host it (installable, works offline) |
-| Multi-user | no | yes, each person gets their own private repo |
+| Multi-user | no | yes, each person gets their own private repo; share a project with one other person |
 | Setup | `npm start` | create a GitHub App (about 5 minutes) |
 
 ## Quick start (local mode)
@@ -50,7 +51,7 @@ pushing this repo never uploads your data.
 | Guide | What's in it |
 |---|---|
 | [Getting started](docs/getting-started.md) | For invited users: signing in, your private data repo, installing on your phone, who can see what |
-| [User guide](docs/user-guide.md) | The board, quick add, checklists, time tracking, undo, project stages, archive, snippets and placeholders, the crew, using it on your phone, saving offline and keyboard shortcuts |
+| [User guide](docs/user-guide.md) | The board, quick add, checklists, time tracking, undo, project stages, archive, shared projects, snippets and placeholders, the crew, using it on your phone, saving offline and keyboard shortcuts |
 | [GitHub setup](docs/github-setup.md) | For whoever runs the board: the GitHub App, all settings, hosting on Render, inviting colleagues |
 | [Development](docs/development.md) | Project structure, how saving and sync work, running the tests, adding a feature |
 

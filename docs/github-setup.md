@@ -11,6 +11,7 @@ Sign in with GitHub and keep your data in your own private repo. Back to the
 - [Hosting on Render (use it on your phone)](#hosting-on-render-use-it-on-your-phone)
 - [Hosting elsewhere](#hosting-elsewhere)
 - [Inviting colleagues](#inviting-colleagues)
+- [Shared projects](#shared-projects)
 - [Troubleshooting](#troubleshooting)
 
 ---
@@ -18,8 +19,10 @@ Sign in with GitHub and keep your data in your own private repo. Back to the
 ## How it works
 
 - You sign in with a **GitHub App**. Its login token only works on repos the app is
-  **installed on**, so the board can touch your `triage-data` repo and nothing else:
-  not your work repos or any other private code. (An OAuth App would need the `repo`
+  **installed on**, so the board can touch your `triage-data` repo (and any shared
+  project repos it creates for you) and nothing else: not your work repos or any other
+  private code. **Administration** is what lets it create those shared repos and
+  invite collaborators. (An OAuth App would need the `repo`
   scope, which grants access to *every* private repo you own.)
 - The login code is exchanged for a token on the server, so the client secret
   never reaches the browser. The token is kept in an encrypted, HttpOnly cookie.
@@ -59,6 +62,7 @@ GitHub → **Settings → Developer settings → GitHub Apps → New GitHub App*
 | Request user authorization (OAuth) during installation | optional |
 | Webhook → Active | ❌ **untick** (not needed) |
 | Repository permissions → **Contents** | **Read and write** |
+| Repository permissions → **Administration** | **Read and write** (to create [shared project](#shared-projects) repos and invite collaborators) |
 | *All other permissions* | No access |
 | Where can this GitHub App be installed? | *Only on this account* (switch to *Any account* later to [invite colleagues](#inviting-colleagues)) |
 
@@ -170,7 +174,8 @@ keeps nothing on disk, so free tiers that wipe the filesystem on restart are fin
 ## Inviting colleagues
 
 Each person signs in with their own GitHub account and gets their own private
-`triage-data` repo. Nobody sees anyone else's board.
+`triage-data` repo. Nobody sees your board unless you share a project, and then only
+that project is shared.
 
 1. **Let other accounts install the app.** GitHub App settings → **Advanced** →
    **Make public**. This only lets other GitHub accounts install the app on their own
@@ -188,6 +193,21 @@ To remove someone, take them off `ALLOWED_USERS`. Their data stays in their repo
 Keep `ALLOWED_USERS` set rather than empty: empty lets anyone with a GitHub account
 use your server, and the free plan is sized for a handful of people. Each person's
 GitHub requests count against their own rate limit, not yours.
+
+## Shared projects
+
+Sharing a project (see the [user guide](user-guide.md#shared-projects)) needs the
+**Administration: Read and write** permission from [step 1](#1-create-the-github-app).
+
+- **Existing App?** Add the permission under the App's **Permissions & events**. Then
+  each person who already installed it must accept the new permissions: GitHub shows
+  a prompt, or they go to **Settings → Applications → Installed GitHub Apps → Review
+  request**. Until they do, they can't share their own projects (joining someone
+  else's still works).
+- **Where the data goes.** The app creates a private repo `triage-shared-<project>` in
+  the sharer's account. It's added to their installation automatically, and the invited
+  person should need no extra install for it.
+- Sharing needs GitHub sign-in. Local mode has only a test version.
 
 ## Troubleshooting
 
