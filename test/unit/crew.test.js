@@ -118,3 +118,53 @@ test('svg: Hoot draws every mood and has no mouth pixels', () => {
   const idle = Crew.svg('hoot', 'idle', 30, false);
   assert.doesNotMatch(idle, /x="5" y="null"/);
 });
+
+test('walkPlan: fainted Hoot does not walk', () => {
+  assert.equal(Crew.walkPlan('fainted', 50, 200, 48), null);
+});
+
+test('walkPlan: target stays in bounds and at least 20px away', () => {
+  for (const mood of ['idle', 'happy', 'thirsty', 'hurt', 'worried']) {
+    for (const x of [0, 40, 76, 100, 152]) {
+      for (let i = 0; i <= 20; i++) {
+        const p = Crew.walkPlan(mood, x, 200, 48, () => i / 20);
+        assert.ok(p.to >= 0 && p.to <= 152, mood + ' ' + x + ' -> ' + p.to);
+        assert.ok(Math.abs(p.to - x) >= 20, mood + ' ' + x + ' -> ' + p.to);
+      }
+    }
+  }
+});
+
+test('walkPlan: speed per mood, rest, hop and the gap to the next walk', () => {
+  const at = (mood, v) => Crew.walkPlan(mood, 0, 200, 48, () => v);
+  // rand 0.5 on idle: to = 76 -> 76px
+  assert.equal(at('idle', 0.5).ms, Math.round(76 / 30 * 1000));
+  assert.equal(at('thirsty', 0.5).ms, Math.round(76 / 18 * 1000));
+  assert.equal(at('hurt', 0.5).ms, Math.round(76 / 15 * 1000));
+  assert.equal(at('hurt', 0.5).rest, 800);
+  assert.equal(at('idle', 0.5).rest, 0);
+  const w = at('worried', 0.5);
+  assert.ok(w.to >= 106 && w.ms === Math.round(w.to / 60 * 1000));
+  assert.ok(w.next >= 3000 && w.next <= 5000);
+  for (const mood of ['idle', 'happy', 'thirsty', 'hurt']) assert.ok(at(mood, 0.5).next >= 20000 && at(mood, 0.5).next <= 40000);
+  assert.equal(at('happy', 0.2).hop, true);
+  assert.equal(at('happy', 0.9).hop, false);
+  assert.equal(at('idle', 0.2).hop, false);
+});
+
+test('svg: hurt Hoot has the cracked heart and no plaster; fainted has the empty heart and no stars', () => {
+  const hurt = Crew.svg('hoot', 'hurt', 30, false);
+  assert.match(hurt, /class="hbob"/);
+  assert.match(hurt, /#1a0f2e/);
+  assert.doesNotMatch(hurt, /#fde7d0/);
+  const out = Crew.svg('hoot', 'fainted', 30, false);
+  assert.match(out, /class="beat"/);
+  assert.match(out, /#f43f5e/);
+  assert.doesNotMatch(out, /#fde047/);
+});
+
+test('patchHTML: nothing with the crew off, scenery and Hoot with it on', () => {
+  assert.match(Crew.patchHTML('idle'), /class="patch-scene"[\s\S]*hoot-walker[\s\S]*data-who="hoot"/);
+  global.localStorage = { getItem: () => 'off' };
+  try { assert.equal(Crew.patchHTML('idle'), ''); } finally { delete global.localStorage; }
+});

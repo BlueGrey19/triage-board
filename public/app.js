@@ -3831,7 +3831,9 @@
     var longRun = !!board.timer && timerMins(board.timer, Date.now()) > LONG_TIMER_MINS;
     var hl = TU.weekHealth(today, tsBoardMins(), coMins());
     document.getElementById('tsHealth').innerHTML = tsHealthHTML(hl);
-    document.getElementById('tsHoot').innerHTML = Crew.slotHTML('hoot', 'hoot', Crew.timesheetMood(hl, longRun), 38);
+    var hootEl = document.getElementById('tsHoot');
+    hootEl.innerHTML = Crew.patchHTML(Crew.timesheetMood(hl, longRun));
+    Crew.walk(hootEl);
 
     if (!d.entries.length) {
       tsBodyEl.innerHTML = Crew.bubble('hoot', 'sleep', 52, 'Nothing logged this week.<br>Start a timer on a card, or add time from an item’s popup.');

@@ -105,6 +105,22 @@ test.describe('health', () => {
     await heartsAre('4', 'bars stay on this week');
     await page.click('#tsThis');
 
+    // Hoot's patch: scenery with his sprite in the walker
+    ok(await page.locator('#tsHoot svg.patch-scene').count() === 1 && await page.locator('#tsHoot .hoot-walker svg.sp[data-who="hoot"]').count() === 1, 'patch scenery with Hoot inside');
+    // and he does walk: the first walk starts within ~3s of the page loading
+    await page.reload();
+    await page.clock.resume(); // the clock is paused for the rest of this test; his timers need it running
+    await page.waitForFunction(() => { const w = document.querySelector('#tsHoot .hoot-walker'); return w && w.classList.contains('walking') && getComputedStyle(w).transform.split(',')[4] > 0; }, null, { timeout: 8000 });
+    // reduced motion: he stays at his spot, no transition (first walk would start within ~3s)
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.reload();
+    await page.clock.resume();
+    await page.waitForSelector('#tsHoot .hoot-walker');
+    await page.waitForTimeout(3300);
+    const still = await page.$eval('#tsHoot .hoot-walker', el => { const c = getComputedStyle(el); return c.transitionDuration + '|' + c.transform; });
+    ok(/^0s\|(none|matrix\(1, 0, 0, 1, 0, 0\))$/.test(still), 'reduced motion: Hoot does not walk: ' + still);
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+
     // crew off: no Hoot, the bars stay
     await page.evaluate(() => localStorage.setItem('triage.crew', 'off'));
     await page.reload();
