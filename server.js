@@ -24,7 +24,7 @@ if (process.env.TRIAGE_NO_DOTENV !== '1') require('./lib/env').loadEnv(path.join
 
 const {
   HttpError, SNIPPET_ID_RE, ITEM_ID_RE, SUBTASK_ID_RE, MAX_SUBTASKS, MAX_SNIPPET_LINKS, sanitizeSubtask,
-  IN_HOUSE, lastCat, TIME_ID_RE, MAX_TIME_ENTRIES, MAX_ENTRY_MINS, validDay, cleanIso, sanitizeTimeEntry, normalizeBoard, SHARED_REPO_RE, LOGIN_RE, isSharedMember, cleanProjectColor, STAGES, STAGE_KEYS, projectStage, effectiveStage, oneLine, sanitizeItem, sanitizeSnippet
+  IN_HOUSE, lastCat, TIME_ID_RE, MAX_TIME_ENTRIES, MAX_ENTRY_MINS, validDay, cleanIso, sanitizeTimeEntry, normalizeBoard, cleanPast, SHARED_REPO_RE, LOGIN_RE, isSharedMember, MAX_LOG, cleanProjectColor, STAGES, STAGE_KEYS, projectStage, effectiveStage, oneLine, sanitizeItem, sanitizeSnippet
 } = require('./lib/model');
 const { fmtMins } = require('./public/timeutil');
 const { GitHubError, request, authorizeUrl, exchangeCode, refreshToken } = require('./lib/github');
@@ -32,6 +32,8 @@ const { parseCookies, serializeCookie, createSealer } = require('./lib/session')
 const { createLocalStore } = require('./lib/store-local');
 const { createGithubStore } = require('./lib/store-github');
 const { githubOps, localOps } = require('./lib/sharing');
+const units = require('./lib/units');
+const docs = require('./lib/docs');
 
 /* ---------- config ---------- */
 
@@ -65,10 +67,13 @@ const SEED = (() => {
 
 const localStore = MODE === 'local' ? createLocalStore({ dataDir: DATA_DIR, seed: SEED }) : null;
 const sealer = MODE === 'github' ? createSealer(SESSION_SECRET) : null;
+// Where units live (see lib/units.js); null = units are off (GitHub mode without the App env vars).
+const defaultUnits = MODE === 'local' ? units.createLocalUnitsStore(DATA_DIR) : units.unitsFromEnv(process.env);
 
 /* ---------- app ---------- */
 
 const app = express();
+const unitsStore = () => (app.locals.unitsStoreOverride !== undefined ? app.locals.unitsStoreOverride : defaultUnits); // override: tests only
 app.disable('x-powered-by');
 app.use(express.json({ limit: '2mb' }));
 
@@ -201,7 +206,8 @@ const SHARED_OK = [
   ['POST', /^\/items\/[^/]+\/subtasks$/],
   ['PATCH', /^\/items\/[^/]+\/subtasks\/[^/]+$/], ['DELETE', /^\/items\/[^/]+\/subtasks\/[^/]+$/],
   ['PATCH', /^\/projects\/[^/]+$/],
-  ['POST', /^\/projects\/[^/]+\/(stage|close|reopen)$/]
+  ['POST', /^\/projects\/[^/]+\/(stage|close|reopen|past|docs|links)$/],
+  ['DELETE', /^\/projects\/[^/]+\/docs\/[^/]+$/], ['GET', /^\/projects\/[^/]+\/docs\/[^/]+\/file$/]
 ];
 app.use((req, res, next) => {
   const m = /^\/api\/s\/([^/]+)\/([^/]+)(\/.*)$/.exec(req.path);
@@ -228,7 +234,7 @@ app.use('/api', (req, res, next) => {
 });
 
 app.get('/api/session', h(async (req, res) => {
-  if (MODE === 'local') return res.json({ mode: 'local', signedIn: true, ready: true, storage: 'this computer', login: LOCAL_ME });
+  if (MODE === 'local') return res.json({ mode: 'local', signedIn: true, ready: true, storage: 'this computer', login: LOCAL_ME, ...await unitFields(LOCAL_ME) });
   const s = await getSession(req, res);
   if (!s) return res.json({ mode: 'github', signedIn: false });
 
@@ -249,6 +255,7 @@ app.get('/api/session', h(async (req, res) => {
     if (e.status !== 404 && e.status !== 403) throw e;
   }
   out.invites = await pendingInvites(s);
+  Object.assign(out, await unitFields(s.login));
   res.json(out);
 }));
 
@@ -282,15 +289,42 @@ const withStore = h(async (req, res, next) => {
     throw new HttpError(404, "That shared project isn't on your board.", 'shared');
   }
   req.ownStore = req.store;
-  req.store = await sharedStore(req, res, req.sharedRepo);
+  req.store = stampChanges(await sharedStore(req, res, req.sharedRepo), (await sharing(req, res)).me);
   next();
 });
+
+// A shared board's writes leave a trace for the "new changes" dots: item.ch = { at, by } on an item that was
+// added or changed, and one board.log entry ({ at, by }) when an item left the board or a project's stage,
+// existence or documents changed. Stamped here (never taken from a request), by the signed-in user. Time and stage-only
+// differences on items don't count (stage moves are logged on the project).
+function stampChanges(store, by) {
+  const sig = ({ ch, time, stage, ...rest }) => JSON.stringify(rest); // eslint-disable-line no-unused-vars
+  return { ...store, mutateBoard: (fn, message) => store.mutateBoard(b => {
+    const was = new Map(b.items.map(i => [i.id, sig(i)])), stages = JSON.stringify(b.projectStages), projs = b.projects.join('\n'), files = JSON.stringify(b.projectDocs);
+    const result = fn(b), at = new Date().toISOString();
+    b.items.forEach(i => { if (was.get(i.id) !== sig(i)) i.ch = { at, by }; });
+    const left = [...was.keys()].some(id => !b.items.some(i => i.id === id));
+    if (left || JSON.stringify(b.projectDocs) !== files || JSON.stringify(b.projectStages) !== stages || b.projects.join('\n') !== projs) b.log = (b.log || []).concat({ at, by }).slice(-MAX_LOG);
+    return result;
+  }, message) };
+}
 app.use('/api', withStore);
 
 /* ---------- board API ---------- */
 
 app.get('/api/board', h(async (req, res) => {
   res.json(await req.store.getBoard());
+}));
+
+// I opened a shared project (key = its repo) or the Race page (key = 'race') at `at`. Only ever moves forward.
+app.post('/api/seen', h(async (req, res) => {
+  const key = req.body && req.body.key, at = cleanIso(req.body && req.body.at);
+  if (!(key === 'race' || SHARED_REPO_RE.test(key)) || !at || Date.parse(at) > Date.now() + 3600000) throw new HttpError(400, 'Bad seen mark.');
+  await req.store.mutateBoard(b => {
+    const s = b.seen || (b.seen = {});
+    if (!s[key] || at > s[key]) s[key] = at;
+  }, 'Mark seen');
+  res.json({ ok: true });
 }));
 
 app.post('/api/projects', h(async (req, res) => {
@@ -331,13 +365,137 @@ app.delete('/api/projects/:name', h(async (req, res) => {
   notInHouse(name);
   // Items keep their project label even if the project is removed from the
   // list, so nothing is silently lost.
+  let gone = [];
   const board = await req.store.mutateBoard(b => {
     b.projects = b.projects.filter(p => p !== name);
     delete b.projectColors[name];
     delete b.projectStages[name];
+    dropPast(b, name);
+    gone = ((b.projectDocs || {})[name] || []).filter(d => d.kind === 'file');
+    dropDocs(b, name);
     return b;
   }, 'Remove project: ' + name);
+  await Promise.all(gone.map(d => req.store.deleteFile(docs.docPath(d), 'Remove project: ' + name).catch(() => {}))); // a stray file is harmless
   res.json(board);
+}));
+
+// Take a project's hours-before-Triage-Board off a board (and the empty map).
+function dropPast(b, name) {
+  if (!b.projectPast) return;
+  delete b.projectPast[name];
+  if (!Object.keys(b.projectPast).length) delete b.projectPast;
+}
+
+function dropDocs(b, name) {
+  if (!b.projectDocs) return;
+  delete b.projectDocs[name];
+  if (!Object.keys(b.projectDocs).length) delete b.projectDocs;
+}
+
+// Hours spent before Triage Board: { hours, note }. 0 hours removes it. SE and Admin only, on any project.
+app.post('/api/projects/:name/past', h(async (req, res) => {
+  const name = req.params.name, body = req.body || {};
+  notInHouse(name);
+  await seCheck(req, res, 'record hours before Triage Board');
+  const hours = body.hours;
+  if (typeof hours !== 'number' || !(hours >= 0 && hours <= 100000)) throw new HttpError(400, 'Hours must be a number from 0 to 100000.');
+  const mins = Math.round(hours * 60);
+  const board = await req.store.mutateBoard(b => {
+    if (!b.projects.includes(name)) throw new HttpError(404, 'That project no longer exists.');
+    if (mins) (b.projectPast || (b.projectPast = {}))[name] = cleanPast({ mins, note: body.note });
+    else dropPast(b, name);
+    return b;
+  }, 'Hours before Triage Board: ' + name);
+  res.json(board);
+}));
+
+/* ---------- project documents ---------- */
+
+// Every project but In-house can hold documents (usually the SOW): an uploaded file (any type, up to 25 MB) or an
+// http(s) link. They live on the board the project lives on (board.projectDocs); a file's bytes sit next to it
+// (docs/<id>/<name>). Anyone on the project can add; SEs and Admins can remove (an Agent on their own private
+// projects too, which are all theirs).
+
+// Add a document's metadata to the project's list (the caller has already stored the file, if any).
+function addDoc(req, name, doc) {
+  return req.store.mutateBoard(b => {
+    if (!b.projects.includes(name)) throw new HttpError(404, 'That project no longer exists.');
+    const list = (b.projectDocs || (b.projectDocs = {}))[name] || (b.projectDocs[name] = []);
+    if (list.length >= docs.MAX_DOCS) throw new HttpError(400, 'This project already has ' + docs.MAX_DOCS + ' documents. Remove one first.');
+    list.push(doc);
+  }, 'Add document: ' + doc.name + ' (' + name + ')');
+}
+
+// Upload: the file's bytes are the body (Content-Type is ignored; X-File-Name and X-File-Type carry the name and type).
+app.post('/api/projects/:name/docs', express.raw({ type: () => true, limit: '30mb' }), h(async (req, res) => {
+  const name = req.params.name, buf = req.body;
+  notInHouse(name);
+  if (!Buffer.isBuffer(buf) || !buf.length) throw new HttpError(400, 'Choose a file that isn’t empty.');
+  let given = req.get('X-File-Name') || '';
+  try { given = decodeURIComponent(given); } catch (_) { /* keep it as sent */ }
+  const fname = docs.cleanFileName(given);
+  if (buf.length > docs.MAX_DOC_BYTES) {
+    throw new HttpError(413, fname + ' is ' + (Math.round(buf.length / 104857.6) / 10) + ' MB. The limit is 25 MB.', 'too-big');
+  }
+  const doc = { id: docs.newDocId(), name: fname, kind: 'file', size: buf.length, type: docs.cleanType(req.get('X-File-Type'), fname), by: (await sharing(req, res)).me, at: new Date().toISOString() };
+  const board = await req.store.getBoard();
+  if (!board.projects.includes(name)) throw new HttpError(404, 'That project no longer exists.');
+  // The file first, then the list: a failure in between leaves a stray file, never a listed file that isn't there.
+  await req.store.putFile(docs.docPath(doc), buf, 'Add document: ' + fname + ' (' + name + ')');
+  try { await addDoc(req, name, doc); }
+  catch (e) { await req.store.deleteFile(docs.docPath(doc), 'Undo upload: ' + fname).catch(() => {}); throw e; }
+  res.json({ doc });
+}));
+
+app.post('/api/projects/:name/links', h(async (req, res) => {
+  const name = req.params.name, body = req.body || {};
+  notInHouse(name);
+  const url = docs.cleanUrl(body.url), title = docs.oneLine(body.name, 120);
+  if (!title) throw new HttpError(400, 'Give the link a name.');
+  if (!url) throw new HttpError(400, 'Links must start with http:// or https://.');
+  const doc = { id: docs.newDocId(), name: title, kind: 'link', url, by: (await sharing(req, res)).me, at: new Date().toISOString() };
+  await addDoc(req, name, doc);
+  res.json({ doc });
+}));
+
+app.delete('/api/projects/:name/docs/:id', h(async (req, res) => {
+  const name = req.params.name, id = req.params.id;
+  notInHouse(name);
+  if (!docs.DOC_ID_RE.test(id)) throw new HttpError(400, 'Bad document id.');
+  if (req.sharedRepo) await seCheck(req, res, 'remove documents from a shared project');
+  let gone = null;
+  await req.store.mutateBoard(b => {
+    if (!b.projects.includes(name)) throw new HttpError(404, 'That project no longer exists.');
+    const list = (b.projectDocs || {})[name] || [];
+    gone = list.find(d => d.id === id) || null; // already gone counts as done
+    if (!gone) return;
+    if (list.length > 1) b.projectDocs[name] = list.filter(d => d.id !== id); else dropDocs(b, name);
+  }, 'Remove document (' + name + ')');
+  if (gone && gone.kind === 'file') await req.store.deleteFile(docs.docPath(gone), 'Remove document: ' + gone.name).catch(() => {}); // a stray file is harmless
+  res.json({ ok: true });
+}));
+
+// The file itself. Only PDFs and the common image types are shown inline, and only when the stored type and the
+// file's first bytes agree; anything else (HTML, SVG...) is always a download with a generic type, so an upload
+// can never run as a page on this site.
+app.get('/api/projects/:name/docs/:id/file', h(async (req, res) => {
+  const name = req.params.name, id = req.params.id;
+  if (!docs.DOC_ID_RE.test(id)) throw new HttpError(400, 'Bad document id.');
+  const board = await req.store.getBoard();
+  const doc = ((board.projectDocs || {})[name] || []).find(d => d.id === id && d.kind === 'file');
+  const buf = doc && await req.store.getFile(docs.docPath(doc));
+  if (!buf) throw new HttpError(404, 'That document isn’t there any more.');
+  const real = docs.sniffType(buf), inline = !req.query.download && !!real && real === doc.type && docs.INLINE_TYPES.includes(real);
+  const ascii = doc.name.replace(/[^\x20-\x7e]|["\\%]/g, '_');
+  res.set({
+    'Content-Type': inline ? real : 'application/octet-stream',
+    'Content-Disposition': (inline ? 'inline' : 'attachment') + '; filename="' + ascii + '"; filename*=UTF-8\'\'' + encodeURIComponent(doc.name).replace(/['()*]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase()),
+    'X-Content-Type-Options': 'nosniff',
+    // A PDF needs the browser's viewer, which a sandboxed page can't start; the rest are sandboxed.
+    'Content-Security-Policy': inline && real === 'application/pdf' ? "default-src 'none'; style-src 'unsafe-inline'; object-src 'self'" : "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+    'Cache-Control': 'private, no-cache'
+  });
+  res.send(buf);
 }));
 
 // Trust boundary: on a shared board an item may only name one of that board's projects
@@ -788,6 +946,8 @@ async function archiveItems(store, items, message, closing, boardExtra) {
     if (closing) {
       const rec = { name: closing.name, color: closing.color, closedAt: now };
       if (closing.stage) rec.stage = closing.stage;
+      if (closing.past) rec.past = closing.past;
+      if (closing.docs) rec.docs = closing.docs;
       const i = a.projects.findIndex(p => p.name === closing.name);
       if (i < 0) a.projects.push(rec); else a.projects[i] = rec;
     }
@@ -800,6 +960,8 @@ async function archiveItems(store, items, message, closing, boardExtra) {
       b.projects = b.projects.filter(p => p !== closing.name);
       delete b.projectColors[closing.name];
       delete b.projectStages[closing.name];
+      dropPast(b, closing.name);
+      dropDocs(b, closing.name); // the files stay where they are, for a reopen
     }
     if (boardExtra) boardExtra(b);
   }, message);
@@ -828,6 +990,8 @@ async function restoreItems(store, archive, items, message, reopen) {
       if (c) b.projectColors[name] = c;
       const rec = recOf(name);
       if (rec && rec.stage && rec.stage !== STAGE_KEYS[0]) b.projectStages[name] = rec.stage;
+      if (rec && rec.past) (b.projectPast || (b.projectPast = {}))[name] = rec.past;
+      if (rec && rec.docs) (b.projectDocs || (b.projectDocs = {}))[name] = rec.docs;
     });
     return b;
   }, message);
@@ -862,6 +1026,7 @@ app.post('/api/archive/restore', h(async (req, res) => {
 app.post('/api/projects/:name/close', h(async (req, res) => {
   const name = req.params.name;
   notInHouse(name);
+  if (req.sharedRepo) await seCheck(req, res, 'close a shared project');
   const board = await req.store.getBoard();
   if (!board.projects.includes(name)) {
     // Already closed (a retry): nothing to do.
@@ -870,7 +1035,7 @@ app.post('/api/projects/:name/close', h(async (req, res) => {
     throw new HttpError(404, 'That project no longer exists.');
   }
   const items = board.items.filter(i => i.project === name);
-  await archiveItems(req.store, items, 'Close project: ' + name, { name, color: board.projectColors[name] || '', stage: projectStage(board, name) });
+  await archiveItems(req.store, items, 'Close project: ' + name, { name, color: board.projectColors[name] || '', stage: projectStage(board, name), past: (board.projectPast || {})[name], docs: (board.projectDocs || {})[name] });
   res.json({ ok: true });
 }));
 
@@ -882,6 +1047,7 @@ app.post('/api/projects/:name/stage', h(async (req, res) => {
   const stage = req.body && req.body.stage;
   if (!STAGE_KEYS.includes(stage)) throw new HttpError(400, 'Unknown stage.');
   notInHouse(name);
+  if (req.sharedRepo) await seCheck(req, res, 'change the stage of a shared project');
   const board = await req.store.getBoard();
   if (!board.projects.includes(name)) throw new HttpError(404, 'That project no longer exists.');
   const from = STAGE_KEYS.indexOf(projectStage(board, name));
@@ -988,18 +1154,37 @@ app.post('/api/shared', h(async (req, res) => {
   const { me, ops } = await sharing(req, res);
   const body = req.body || {};
   const project = oneLine(body.project, 80);
-  const invite = typeof body.invite === 'string' ? body.invite.trim() : '';
+  const given = Array.isArray(body.invite) ? body.invite : [body.invite]; // a single string still works
+  const invites = [];
+  given.slice(0, 50).forEach(v => {
+    const l = typeof v === 'string' ? v.trim() : '';
+    if (!LOGIN_RE.test(l)) throw new HttpError(400, 'Enter a valid GitHub username.');
+    if (sameLogin(l, me)) throw new HttpError(400, "You can't share a project with yourself.");
+    if (!invites.some(x => sameLogin(x, l))) invites.push(l);
+  });
+  if (!invites.length) throw new HttpError(400, 'Enter a valid GitHub username.');
   if (!project) throw new HttpError(400, 'Project name required.');
   if (project.toLowerCase() === IN_HOUSE.toLowerCase()) throw new HttpError(400, IN_HOUSE + ' is built in and can’t be shared.');
-  if (!LOGIN_RE.test(invite)) throw new HttpError(400, 'Enter a valid GitHub username.');
-  if (sameLogin(invite, me)) throw new HttpError(400, "You can't share a project with yourself.");
+  let skip = []; // unit members left unticked
+  if (unitsStore()) {
+    await seCheck(req, res, 'share projects');
+    const unit = await myUnit(me);
+    if (!unit) throw new HttpError(400, 'Join a unit to share projects.', 'no-unit');
+    // People outside the unit are fine; only unit members who were left unticked go on the skip list.
+    skip = unit.members.filter(m => !sameLogin(m, me) && !invites.some(l => sameLogin(l, m)));
+  }
   const own = req.store;
   const board = await own.getBoard(), archive = await own.getArchive();
   const lc = project.toLowerCase();
   const entry = board.shared.find(s => s.name.toLowerCase() === lc);
   const name = entry ? entry.name : (board.projects.find(p => p.toLowerCase() === lc) || project);
   // An earlier try that stopped before it cleaned my archive: carry on instead of refusing.
-  if (entry && !archive.items.some(i => i.project === name)) throw new HttpError(400, name + ' is already shared.');
+  if (entry && !archive.items.some(i => i.project === name)) {
+    // Mine and already shared: invite the new people (and un-pause it). Someone else's: refused.
+    if (!sameLogin(entry.repo.split('/')[0], me)) throw new HttpError(400, name + ' is already shared.');
+    await addMembers(req, res, ops, entry.repo, invites, 'Share project: ' + name, skip);
+    return res.json({ shared: { name, repo: entry.repo } });
+  }
   const items = board.items.filter(i => i.project === name);
   const archived = archive.items.filter(i => i.project === name);
   const record = archive.projects.find(p => p.name === name);
@@ -1029,13 +1214,28 @@ app.post('/api/shared', h(async (req, res) => {
   }
   const shared = await sharedStore(req, res, repo);
   const message = 'Share project: ' + name;
-  // c. the shared board (items merged by id, never wiped); no time goes there
+  // c. the documents' files first (copied, so a failure leaves the originals), then the shared board
+  // (items merged by id, never wiped); no time goes there
+  const sharedDocs = (board.projectDocs || {})[name] || [];
+  await step("Couldn't copy the documents", async () => {
+    for (const d of sharedDocs) {
+      const buf = d.kind === 'file' && await own.getFile(docs.docPath(d));
+      if (buf) await shared.putFile(docs.docPath(d), buf, message);
+    }
+  });
   await step("Couldn't write the shared board", () => shared.mutateBoard(b => {
     if (!b.projects.includes(name)) b.projects.push(name);
     if (board.projectColors[name]) b.projectColors[name] = board.projectColors[name];
     if (projectStage(board, name) !== STAGE_KEYS[0]) b.projectStages[name] = projectStage(board, name);
+    if (board.projectPast && board.projectPast[name]) (b.projectPast || (b.projectPast = {}))[name] = board.projectPast[name];
+    sharedDocs.forEach(d => {
+      const cur = (b.projectDocs || (b.projectDocs = {}))[name] || (b.projectDocs[name] = []);
+      if (!cur.some(x => x.id === d.id)) cur.push(d);
+    });
     items.forEach(it => { if (!b.items.some(x => x.id === it.id)) b.items.push(withoutTime(it)); });
-    [me, invite].forEach(m => { if (!b.members.some(x => sameLogin(x, m))) b.members.push(m); });
+    [me, ...invites].forEach(m => { if (!b.members.some(x => sameLogin(x, m))) b.members.push(m); });
+    setNoAuto(b, invites, skip);
+    delete b.paused;
   }, message));
   // d. the shared archive
   await step("Couldn't write the shared archive", () => shared.mutateArchive(a => {
@@ -1043,7 +1243,7 @@ app.post('/api/shared', h(async (req, res) => {
     if (record && !a.projects.some(p => p.name === name)) a.projects.push(record);
   }, message));
   // e. the invitation
-  await step("Couldn't invite " + invite, () => ops.addCollaborator(me, rn, invite));
+  for (const invite of invites) await step("Couldn't invite " + invite, () => ops.addCollaborator(me, rn, invite));
   // f. my board: the project leaves, its time moves to sharedTime, the timer keeps pointing at its item
   const gone = new Set(items.map(i => i.id)), goneArch = new Set(archived.map(i => i.id));
   await step("Couldn't update your board", () => own.mutateBoard(b => {
@@ -1054,8 +1254,11 @@ app.post('/api/shared', h(async (req, res) => {
     b.projects = b.projects.filter(p => p !== name);
     delete b.projectColors[name];
     delete b.projectStages[name];
+    dropPast(b, name);
+    dropDocs(b, name);
     if (!isSharedMember(b, repo)) b.shared.push({ name, repo });
   }, message));
+  await Promise.all(sharedDocs.filter(d => d.kind === 'file').map(d => own.deleteFile(docs.docPath(d), message).catch(() => {}))); // the copies are safe in the shared repo
   // g. my archive, only after the time is safe in my board
   await step("Couldn't clean up your archive", () => own.mutateArchive(a => {
     a.items = a.items.filter(i => !goneArch.has(i.id));
@@ -1123,6 +1326,11 @@ app.post('/api/shared/leave', h(async (req, res) => {
   const body = req.body || {};
   const repo = typeof body.repo === 'string' ? body.repo : '';
   if (!SHARED_REPO_RE.test(repo)) throw new HttpError(400, 'Bad shared project.', 'shared');
+  res.json(await leaveShared(req, res, me, ops, repo, body.titles));
+}));
+
+// Returns the JSON answer: { ok, stopped } for the owner, { ok, note? } for anyone else.
+async function leaveShared(req, res, me, ops, repo, rawTitles) {
   const own = req.store;
   const ob = await own.getBoard();
   if (!isSharedMember(ob, repo)) throw new HttpError(404, "That shared project isn't on your board.", 'shared');
@@ -1135,9 +1343,9 @@ app.post('/api/shared/leave', h(async (req, res) => {
     await step("Couldn't stop sharing", async () => {
       for (const m of (await store.getBoard()).members) if (!sameLogin(m, me)) await ops.removeCollaborator(owner, name, m);
       for (const i of await ops.listRepoInvitations(owner, name)) await ops.deleteRepoInvitation(owner, name, i.id);
-      await store.mutateBoard(b => { b.members = [me]; }, 'Stop sharing');
+      await store.mutateBoard(b => { b.members = [me]; b.paused = true; }, 'Stop sharing');
     });
-    return res.json({ ok: true, stopped: true });
+    return { ok: true, stopped: true };
   }
 
   const now = new Date().toISOString();
@@ -1153,7 +1361,7 @@ app.post('/api/shared/leave', h(async (req, res) => {
   catch (e) { if (!refused(e)) throw e; }
   const known = {};
   [...(sb ? sb.items : []), ...(sa ? sa.items : [])].forEach(i => { known[i.id] = i; });
-  const titles = body.titles && typeof body.titles === 'object' && !Array.isArray(body.titles) ? body.titles : {};
+  const titles = rawTitles && typeof rawTitles === 'object' && !Array.isArray(rawTitles) ? rawTitles : {};
   const copies = [];
   Object.keys(sharedTime).forEach(id => {
     const t = titles[id] && typeof titles[id] === 'object' ? titles[id] : null;
@@ -1178,14 +1386,362 @@ app.post('/api/shared/leave', h(async (req, res) => {
     b.shared = b.shared.filter(s => !sameLogin(s.repo, repo));
   }, message);
   // 5. out of the shared project. Best effort from here: my side is already done.
-  try { await store.mutateBoard(b => { b.members = b.members.filter(m => !sameLogin(m, me)); }, 'Leave'); } catch (_) { /* may be gone already */ }
+  try { await store.mutateBoard(b => { b.members = b.members.filter(m => !sameLogin(m, me)); setNoAuto(b, [], [me]); }, 'Leave'); } catch (_) { /* may be gone already */ }
   let note;
   try { await ops.removeCollaborator(owner, name, me); }
   catch (e) {
     if (!(e instanceof GitHubError)) throw e;
     note = "You've left, but GitHub kept you on the repo's collaborator list. You can remove yourself at https://github.com/" + repo + ".";
   }
-  res.json(note ? { ok: true, note } : { ok: true });
+  return note ? { ok: true, note } : { ok: true };
+}
+
+/* ---------- units ---------- */
+
+// Only the unit store's own failures (GitHub or disk) are turned into an answer here.
+async function unitsDo(fn) {
+  try { return await fn(); }
+  catch (e) {
+    if (!(e instanceof GitHubError)) throw e;
+    throw new HttpError(e.network ? 503 : 502, 'Couldn’t reach the unit list: ' + e.message, e.network ? 'network' : undefined);
+  }
+}
+// Roles. Admin = ADMIN_USERS (local mode: 'me' unless the variable is set, even to nothing). SE or Agent is picked once.
+const adminList = () => { const v = process.env.ADMIN_USERS; return (v === undefined ? (MODE === 'local' ? 'me' : '') : v).split(',').map(x => x.trim().toLowerCase()).filter(Boolean); };
+const isAdmin = login => adminList().includes(String(login).toLowerCase());
+const roleOf = (data, login) => isAdmin(login) ? 'admin' : data.people[String(login).toLowerCase()] || null;
+// Only SE and Admin pass. With units off there are no roles, so nothing is checked.
+function needSE(data, me, what) {
+  const r = roleOf(data, me);
+  if (!r) throw new HttpError(400, 'Choose your role (SE or Agent) first.', 'no-role');
+  if (r === 'agent') throw new HttpError(403, 'Only SEs and Admins can ' + what + '.', 'role');
+}
+async function seCheck(req, res, what) {
+  if (!unitsStore()) return;
+  const { me } = await sharing(req, res);
+  needSE(await unitsDo(() => unitsStore().read()), me, what);
+}
+const unitView = u => ({ id: u.id, name: u.name, char: u.char, members: u.members, ...(u.badges ? { badges: u.badges } : {}) });
+const inUnit = (u, login) => u.members.some(m => sameLogin(m, login));
+
+async function myUnit(me) {
+  return (await unitsDo(() => unitsStore().read())).units.find(u => inUnit(u, me)) || null;
+}
+
+// For /api/session: best effort, a failure reads as "no unit".
+async function unitFields(me) {
+  if (!unitsStore()) return { units: false, unit: null, role: null };
+  try {
+    const d = await unitsDo(() => unitsStore().read()), u = d.units.find(x => inUnit(x, me));
+    return { units: true, unit: u ? unitView(u) : null, role: roleOf(d, me) };
+  } catch (_) { return { units: true, unit: null, role: isAdmin(me) ? 'admin' : null }; }
+}
+
+// Signed-in user + the unit store (503 when units are off).
+async function unitsCtx(req, res) {
+  const store = unitsStore();
+  if (!store) throw new HttpError(503, 'Units aren’t set up on this server yet.', 'units-off');
+  return { ...await sharing(req, res), store };
+}
+
+// Invite the logins who aren't members of my shared repo yet and add them (the project is un-paused).
+// Invite first, record after: a failed try is simply repeated. Returns who was new.
+// Explicitly chosen logins come off noAuto; skip goes on it.
+function setNoAuto(b, chosen, skip) {
+  const list = (b.noAuto || []).filter(l => !chosen.some(c => sameLogin(c, l)));
+  skip.forEach(l => { if (!list.some(x => sameLogin(x, l))) list.push(l); });
+  if (list.length) b.noAuto = list; else delete b.noAuto;
+}
+
+async function addMembers(req, res, ops, repo, logins, message, skip = []) {
+  const [owner, name] = repo.split('/');
+  const store = await sharedStore(req, res, repo);
+  const board = await step("Couldn't read the shared project", () => store.getBoard());
+  const fresh = logins.filter(l => !board.members.some(m => sameLogin(m, l)));
+  for (const l of fresh) await step("Couldn't invite " + l, () => ops.addCollaborator(owner, name, l));
+  await step("Couldn't write the shared board", () => store.mutateBoard(b => {
+    fresh.forEach(l => { if (!b.members.some(m => sameLogin(m, l))) b.members.push(l); });
+    setNoAuto(b, logins, skip);
+    delete b.paused;
+  }, message));
+  return fresh;
+}
+
+const taken = (list, self, pick, test) => list.find(u => u.id !== self && test(pick(u)));
+// The refusals every create / rename / character change shares.
+function nameFree(data, name, self) {
+  if (taken(data.units, self, u => u.name.toLowerCase(), n => n === name.toLowerCase())) throw new HttpError(409, 'There’s already a unit called ' + name + '.', 'name');
+}
+function charFree(data, char, self) {
+  const o = taken(data.units, self, u => units.charKey(u.char), k => k === units.charKey(char));
+  if (o) throw new HttpError(409, 'That character belongs to ' + o.name + '. Change one part to make it yours.', 'char');
+}
+const bodyName = body => units.cleanName(body.name) || (() => { throw new HttpError(400, 'Give the unit a name (1 to 40 characters, one line).'); })();
+const bodyChar = body => units.cleanChar(body.char) || (() => { throw new HttpError(400, 'Pick a valid character.'); })();
+const noUnit = () => new HttpError(404, 'You’re not in a unit.', 'no-unit');
+
+app.get('/api/units', h(async (req, res) => {
+  if (!unitsStore()) return res.json({ enabled: false, units: [], mine: null, people: {}, admins: [] });
+  const { me, store } = await unitsCtx(req, res);
+  const d = await unitsDo(() => store.read()), list = d.units;
+  res.json({ enabled: true, units: list.map(unitView), mine: (list.find(u => inUnit(u, me)) || {}).id || null, people: d.people, admins: adminList() });
+}));
+
+// Set my own role (once), or, as an Admin, anyone's.
+app.post('/api/units/role', h(async (req, res) => {
+  const { me, store } = await unitsCtx(req, res);
+  const body = req.body || {}, role = body.role;
+  if (!units.ROLES.includes(role)) throw new HttpError(400, 'Pick SE or Agent.');
+  const other = body.login !== undefined;
+  if (other && !isAdmin(me)) throw new HttpError(403, 'Only Admins can change someone else’s role.', 'role');
+  const who = other ? body.login : me;
+  if (typeof who !== 'string' || !LOGIN_RE.test(who)) throw new HttpError(400, 'Enter a valid GitHub username.');
+  if (isAdmin(who)) throw new HttpError(400, 'Admins can’t take another role.', 'role');
+  const key = who.toLowerCase();
+  await unitsDo(() => store.mutate(d => {
+    if (!other && d.people[key]) throw new HttpError(409, 'You already chose your role. An Admin can change it.', 'role-set');
+    d.people[key] = role;
+  }, 'Set role: ' + key + ' ' + role));
+  res.json({ ok: true, login: key, role });
+}));
+
+app.post('/api/units', h(async (req, res) => {
+  const { me, store } = await unitsCtx(req, res);
+  const body = req.body || {}, name = bodyName(body), char = bodyChar(body);
+  const unit = await unitsDo(() => store.mutate(d => {
+    needSE(d, me, 'create a unit');
+    const mine = d.units.find(u => inUnit(u, me));
+    if (mine) throw new HttpError(409, 'You’re already in ' + mine.name + '. Leave it first.', 'in-unit');
+    nameFree(d, name); charFree(d, char);
+    const u = { id: units.newId(), name, char, members: [me], createdBy: me, createdAt: new Date().toISOString() };
+    d.units.push(u);
+    return u;
+  }, 'Create unit: ' + name));
+  res.json({ unit: unitView(unit) });
+}));
+
+app.post('/api/units/join', h(async (req, res) => {
+  const { me, store } = await unitsCtx(req, res);
+  const id = req.body && req.body.id;
+  const unit = await unitsDo(() => store.mutate(d => {
+    if (!roleOf(d, me)) throw new HttpError(400, 'Choose your role (SE or Agent) first.', 'no-role');
+    const mine = d.units.find(u => inUnit(u, me));
+    if (mine) throw new HttpError(409, 'You’re already in ' + mine.name + '. Leave it first.', 'in-unit');
+    const u = d.units.find(x => x.id === id);
+    if (!u) throw new HttpError(404, 'That unit is gone.', 'gone');
+    u.members.push(me);
+    return u;
+  }, 'Join unit (' + me + ')'));
+  res.json({ unit: unitView(unit) });
+}));
+
+app.post('/api/units/rename', h(async (req, res) => {
+  const { me, store } = await unitsCtx(req, res);
+  const name = bodyName(req.body || {});
+  const unit = await unitsDo(() => store.mutate(d => {
+    needSE(d, me, 'rename the unit');
+    const u = d.units.find(x => inUnit(x, me));
+    if (!u) throw noUnit();
+    nameFree(d, name, u.id);
+    u.name = name;
+    return u;
+  }, 'Rename unit: ' + name));
+  res.json({ unit: unitView(unit) });
+}));
+
+app.post('/api/units/character', h(async (req, res) => {
+  const { me, store } = await unitsCtx(req, res);
+  const char = bodyChar(req.body || {});
+  const unit = await unitsDo(() => store.mutate(d => {
+    needSE(d, me, 'change the unit’s character');
+    const u = d.units.find(x => inUnit(x, me));
+    if (!u) throw noUnit();
+    charFree(d, char, u.id);
+    u.char = char;
+    return u;
+  }, 'Change character (' + me + ')'));
+  res.json({ unit: unitView(unit) });
+}));
+
+// Leave my unit, and the shared projects of its members that I had joined. Projects I own stay shared.
+app.post('/api/units/leave', h(async (req, res) => {
+  const { me, ops, store } = await unitsCtx(req, res);
+  const unit = await unitsDo(() => store.mutate(d => {
+    const u = d.units.find(x => inUnit(x, me));
+    if (!u) throw noUnit();
+    const snapshot = { ...u, members: [...u.members] };
+    u.members = u.members.filter(m => !sameLogin(m, me));
+    d.units = d.units.filter(x => x.members.length);
+    return snapshot;
+  }, 'Leave unit (' + me + ')'));
+  const board = await req.store.getBoard();
+  const out = { ok: true, left: [], kept: [], failed: [] };
+  for (const s of board.shared) {
+    const owner = s.repo.split('/')[0];
+    if (sameLogin(owner, me)) {
+      try {
+        const b = await (await sharedStore(req, res, s.repo)).getBoard();
+        if (b.paused || !b.members.some(m => !sameLogin(m, me))) continue; // not shared with anyone right now
+      } catch (_) { /* unreadable: say it stays */ }
+      out.kept.push(s.name);
+    } else if (inUnit(unit, owner)) {
+      try { await leaveShared(req, res, me, ops, s.repo, {}); out.left.push(s.name); }
+      catch (e) { out.failed.push({ name: s.name, error: e.message }); }
+    }
+  }
+  res.json(out);
+}));
+
+// Called by the browser on load: invite people who joined my unit since to my shared projects.
+const unitSyncAt = new Map(); // login -> last run
+app.post('/api/units/sync', h(async (req, res) => {
+  const { me, ops } = await unitsCtx(req, res);
+  const gap = app.locals.unitsSyncMs !== undefined ? app.locals.unitsSyncMs : 10 * 60 * 1000;
+  const invited = [];
+  if (Date.now() - (unitSyncAt.get(me) || 0) < gap) return res.json({ invited });
+  unitSyncAt.set(me, Date.now());
+  const unit = await myUnit(me);
+  if (!unit) return res.json({ invited });
+  const others = unit.members.filter(m => !sameLogin(m, me));
+  for (const s of (await req.store.getBoard()).shared) {
+    if (!sameLogin(s.repo.split('/')[0], me) || !others.length) continue;
+    try {
+      const b = await (await sharedStore(req, res, s.repo)).getBoard();
+      const want = others.filter(l => !(b.noAuto || []).some(n => sameLogin(n, l)));
+      if (b.paused || !want.some(l => !b.members.some(m => sameLogin(m, l)))) continue;
+      (await addMembers(req, res, ops, s.repo, want, 'Add unit members: ' + s.name)).forEach(login => invited.push({ project: s.name, login }));
+    } catch (_) { /* best effort: the next load tries again */ }
+  }
+  res.json({ invited });
+}));
+
+/* ---------- race ---------- */
+
+// Admin starts and ends races. A race counts projects closed from its "from" (the previous race's end, or its own start
+// for the first race) up to its end. Ended: the final standings are frozen on the race and the top 3 get badges.
+const curRace = d => d.race && d.race.list.find(r => r.id === d.race.current) || null;
+const needAdmin = (me, what) => { if (!isAdmin(me)) throw new HttpError(403, 'Only Admins can ' + what + '.', 'role'); };
+const h1 = m => Math.round(m / 6) / 10;
+const raceEvent = (race, kind, unit) => { race.events = (race.events || []).concat({ at: new Date().toISOString(), kind, ...(unit ? { unit } : {}) }).slice(-units.MAX_EVENTS); };
+// The unit(s) with the most points (above 0) in a race, as a comparable string ('' = nobody yet).
+const leaders = (d, r) => {
+  const t = raceTotals(d, r).filter(u => u.points > 0), top = Math.max(0, ...t.map(u => u.points));
+  return t.filter(u => u.points === top).map(u => u.id).sort().join(',');
+};
+// Unit totals of a race's records (never per person).
+function raceTotals(d, race) {
+  const recs = Object.values(race.records);
+  return d.units.map(u => {
+    const mine = recs.filter(r => r.unit === u.id);
+    const carried = mine.reduce((n, r) => n + r.past, 0);
+    const mins = mine.reduce((n, r) => n + r.past + Object.values(r.hours).reduce((a, b) => a + b, 0), 0);
+    return { id: u.id, name: u.name, char: u.char, projects: mine.length, hours: h1(mins), carried: h1(carried), points: Math.round(mins / 60) / 100 };
+  });
+}
+
+app.post('/api/race/start', h(async (req, res) => {
+  const { me, store } = await unitsCtx(req, res);
+  needAdmin(me, 'start a race');
+  await unitsDo(() => store.mutate(d => {
+    const prev = curRace(d);
+    if (prev && !prev.endedAt) throw new HttpError(409, 'A race is already running.', 'running');
+    const now = new Date().toISOString(), year = new Date(now).getFullYear();
+    const same = d.race ? d.race.list.filter(r => r.year === year).length : 0;
+    const race = d.race || (d.race = { current: null, updatedAt: null, list: [] });
+    const r = { id: units.newRaceId(), name: 'Race ' + year + (same ? ' #' + (same + 1) : ''), year, startedAt: now, from: prev ? prev.endedAt : now, endedAt: null, records: {}, final: null };
+    race.list.push(r); race.current = r.id; race.updatedAt = now;
+    raceEvent(race, 'start');
+  }, 'Start race'));
+  res.json({ ok: true });
+}));
+
+app.post('/api/race/end', h(async (req, res) => {
+  const { me, store } = await unitsCtx(req, res);
+  needAdmin(me, 'end the race');
+  await unitsDo(() => store.mutate(d => {
+    const r = curRace(d);
+    if (!r) throw new HttpError(409, 'There’s no race to end.', 'no-race');
+    if (r.endedAt) return; // already ended: nothing to do
+    const now = new Date().toISOString();
+    const list = raceTotals(d, r).sort((a, b) => b.points - a.points);
+    list.forEach(u => {
+      const place = 1 + list.filter(o => o.points > u.points).length;
+      if (u.points > 0 && place <= 3) {
+        u.place = place;
+        const unit = d.units.find(x => x.id === u.id);
+        (unit.badges || (unit.badges = [])).push({ race: r.id, year: r.year, place });
+      }
+    });
+    r.final = list; r.endedAt = now; d.race.updatedAt = now;
+    raceEvent(d.race, 'end');
+  }, 'End race'));
+  res.json({ ok: true });
+}));
+
+// Called by the browser on load: put my minutes on the running race's closed projects into the race data.
+// shortcut: time I had on a shared project I later LEFT (it became archived copies) isn't reported; upgrade by also reading my own archive's copies.
+app.post('/api/race/report', h(async (req, res) => {
+  if (!unitsStore()) return res.json({ ok: true, enabled: false });
+  const { me, store } = await unitsCtx(req, res);
+  const d0 = await unitsDo(() => store.read()), cur = curRace(d0);
+  if (!cur || cur.endedAt) return res.json({ ok: true }); // no race running: nothing counts
+  const from = Date.parse(cur.from);
+  const closedNow = p => !!p.closedAt && Date.parse(p.closedAt) >= from;
+  const sum = items => items.reduce((n, i) => n + (i.time || []).reduce((m, e) => m + e.mins, 0), 0);
+  const role = roleOf(d0, me);
+  const board = await req.store.getBoard();
+  const found = {}; // key -> what I know about the project
+  if (role === 'se' || role === 'admin') {
+    const a = await req.store.getArchive();
+    a.projects.filter(closedNow).forEach(p => {
+      found[me + '/' + p.name] = { name: p.name, owner: me, closedAt: p.closedAt, past: p.past ? p.past.mins : 0, mins: sum(a.items.filter(i => i.project === p.name)) };
+    });
+  }
+  const read = []; // shared repos I could read: closed or not, I know the truth about them
+  for (const s of board.shared) {
+    let a;
+    try { a = await (await sharedStore(req, res, s.repo)).getArchive(); } catch (_) { continue; } // unreachable now: leave its record alone
+    read.push(s.repo);
+    a.projects.filter(closedNow).forEach(p => {
+      const mine = a.items.filter(i => i.project === p.name).map(i => ({ time: board.sharedTime[i.id] }));
+      found[s.repo] = { name: p.name, owner: s.repo.split('/')[0], closedAt: p.closedAt, past: p.past ? p.past.mins : 0, mins: sum(mine) };
+    });
+  }
+  await unitsDo(() => store.mutate(d => {
+    const r = curRace(d);
+    if (!r || r.id !== cur.id || r.endedAt) return; // it ended meanwhile
+    const yr = r.records, before = JSON.stringify(yr), leadBefore = leaders(d, r);
+    Object.keys(found).forEach(key => {
+      const f = found[key];
+      const rec = yr[key] || (yr[key] = { name: f.name, owner: f.owner, unit: null, closedAt: f.closedAt, past: 0, hours: {} });
+      if (!rec.unit) { const u = d.units.find(x => inUnit(x, f.owner)); rec.unit = u ? u.id : null; } // fixed once it has one
+      rec.name = f.name; rec.closedAt = f.closedAt; rec.past = f.past;
+      if (f.mins || rec.hours[me] !== undefined) rec.hours[me] = f.mins;
+    });
+    Object.keys(yr).forEach(key => {
+      const shared = SHARED_REPO_RE.test(key);
+      if (!(key in found) && (shared ? read.includes(key) : key.startsWith(me + '/'))) delete yr[key];
+    });
+    if (JSON.stringify(yr) !== before) d.race.updatedAt = new Date().toISOString();
+    const lead = leaders(d, r);
+    if (lead && lead !== leadBefore) raceEvent(d.race, 'lead', lead.split(',')[0]);
+  }, 'Race report (' + me + ')'));
+  res.json({ ok: true });
+}));
+
+// Unit totals only, never per person. Ended: the frozen final standings, with places.
+app.get('/api/race', h(async (req, res) => {
+  if (!unitsStore()) return res.json({ enabled: false, state: 'none', race: null, updatedAt: null, mine: null, admin: false, units: [] });
+  const { me, store } = await unitsCtx(req, res);
+  const d = await unitsDo(() => store.read());
+  const r = curRace(d);
+  const list = !r ? raceTotals(d, { records: {} }) : r.endedAt ? r.final : raceTotals(d, r);
+  res.json({
+    enabled: true, state: !r ? 'none' : r.endedAt ? 'ended' : 'running',
+    race: r ? { id: r.id, name: r.name, year: r.year, startedAt: r.startedAt, endedAt: r.endedAt } : null,
+    updatedAt: d.race ? d.race.updatedAt : null, eventAt: d.race && d.race.events ? d.race.events[d.race.events.length - 1].at : null, mine: (d.units.find(u => inUnit(u, me)) || {}).id || null, admin: isAdmin(me),
+    units: list.map(u => ({ ...u, badges: (d.units.find(x => x.id === u.id) || {}).badges || [] }))
+  });
 }));
 
 /* ---------- snippets API ---------- */
@@ -1257,6 +1813,7 @@ app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
     console.error('GitHub error:', err.status, err.message);
     return res.status(502).json({ error: 'GitHub error: ' + err.message });
   }
+  if (err && err.type === 'entity.too.large') return res.status(413).json({ error: 'That’s too big. Uploads are limited to 25 MB.', code: 'too-big' });
   if (err && err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Invalid JSON.' });
   console.error(err);
   res.status(500).json({ error: 'Something went wrong on the server.' });

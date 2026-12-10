@@ -28,7 +28,7 @@ function freePort() {
   });
 }
 
-async function startApp(seed) {
+async function startApp(seed, extraEnv = {}) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'triage-e2e-'));
   fs.writeFileSync(path.join(dataDir, 'board.json'), typeof seed === 'string' ? seed : JSON.stringify(seed));
   const port = await freePort();
@@ -39,7 +39,7 @@ async function startApp(seed) {
     env: {
       ...process.env,
       PORT: String(port), BASE_URL: baseURL, DATA_DIR: dataDir,
-      GITHUB_CLIENT_ID: '', GITHUB_CLIENT_SECRET: '', TRIAGE_NO_DOTENV: '1'
+      GITHUB_CLIENT_ID: '', GITHUB_CLIENT_SECRET: '', TRIAGE_NO_DOTENV: '1', ...extraEnv
     },
     stdio: ['ignore', 'pipe', 'pipe']
   });
@@ -74,8 +74,11 @@ const test = base.test.extend({
   // The board json the server starts with (an object, or a JSON string).
   seed: [{ projects: [], projectColors: {}, items: [] }, { option: true }],
 
-  app: async ({ seed }, use) => {
-    const { app, stop } = await startApp(seed);
+  // Extra environment for the server, e.g. { ADMIN_USERS: '' } to run as a non-admin.
+  serverEnv: [{}, { option: true }],
+
+  app: async ({ seed, serverEnv }, use) => {
+    const { app, stop } = await startApp(seed, serverEnv);
     try { await use(app); } finally { await stop(); }
   },
 

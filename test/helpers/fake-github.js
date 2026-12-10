@@ -5,7 +5,7 @@
  * test server on localhost) goes to the real fetch. Never touches the network.
  *
  *   const gh = createFakeGithub();   gh.install();   ...   gh.uninstall();
- *   gh.files    { 'board.json': '<text>', ... } of the default repo me/data
+ *   gh.files    { 'board.json': '<text>', ... } of the default repo me/data (docs/<id>/<name>: a Buffer)
  *   gh.log      one 'path | commit message' entry per commit to me/data, in order
  *   gh.store()  a real lib/store-github.js store talking to this fake
  *   gh.store(seed, { owner, repo, shared, by })   same, for another repo
@@ -18,6 +18,11 @@
  *   gh.invites  [{ id, repo, from, to }] pending collaborator invitations
  *   gh.refuseAccept(true)   accepting an invitation answers 403
  *   gh.failNext(method, part, status)   the next such request that has `part` in its path fails
+ *
+ * GitHub App (units): gh.appKey = '<public key PEM>' makes GET /repos/o/r/installation and
+ * POST /app/installations/1/access_tokens require a JWT signed by it (401 otherwise); the token
+ * handed out is 'ghs-<n>' and gh.appLog lists 'installation' / 'token' per call. gh.lastAuth is the
+ * Authorization header of the last request.
  */
 
 const crypto = require('crypto');
@@ -46,12 +51,17 @@ function createFakeGithub() {
   let refuseAccept = false;
   let failReq = null;       // { method, part, status }
   let networkErrors = 0;    // the next N requests fail like a dropped socket
+  const appLog = [];
+  const state = { appKey: null, lastAuth: '' };
 
   async function fake(url, opt = {}) {
     const u = new URL(url);
     if (u.host !== 'api.github.com') return realFetch(url, opt);
     if (networkErrors > 0) { networkErrors--; throw socketDrop(); }
     const method = opt.method || 'GET';
+    state.lastAuth = (opt.headers || {}).Authorization || '';
+    const appRes = appApi(method, u);
+    if (appRes) return appRes;
     if (failReq && failReq.method === method && u.pathname.includes(failReq.part)) {
       const status = failReq.status;
       failReq = null;
@@ -75,6 +85,8 @@ function createFakeGithub() {
     const cur = files[p];
     if (method === 'GET') {
       if (cur === undefined) return json({ message: 'Not Found' }, 404);
+      // The raw media type answers with the bytes (document files; their entries in files are Buffers).
+      if (/raw/.test((opt.headers || {}).Accept || '')) return new Response(Buffer.from(cur), { status: 200 });
       return json({ content: Buffer.from(cur).toString('base64'), sha: sha(cur) });
     }
     const body = JSON.parse(opt.body);
@@ -87,7 +99,7 @@ function createFakeGithub() {
       if (cur !== undefined && body.sha !== sha(cur)) return json({ message: 'is at ' + sha(cur) + ' but expected ' + body.sha }, 409);
       if (cur === undefined && body.sha) return json({ message: 'sha mismatch' }, 409);
       if (cur !== undefined && !body.sha) return json({ message: '"sha" wasn\'t supplied.' }, 422);
-      files[p] = Buffer.from(body.content, 'base64').toString();
+      files[p] = /^docs\//.test(p) ? Buffer.from(body.content, 'base64') : Buffer.from(body.content, 'base64').toString();
       log.push(p + ' | ' + body.message);
       if (dropReply === true || dropReply === p) { dropReply = null; throw socketDrop(); }
       return json({ content: { sha: sha(files[p]) } }, cur !== undefined ? 200 : 201);
@@ -100,6 +112,20 @@ function createFakeGithub() {
       return json({ commit: {} });
     }
     throw new Error('unexpected ' + method + ' ' + url);
+  }
+
+  function appApi(method, u) {
+    const inst = method === 'GET' && /^\/repos\/[^/]+\/[^/]+\/installation$/.test(u.pathname);
+    const tok = method === 'POST' && /^\/app\/installations\/\d+\/access_tokens$/.test(u.pathname);
+    if (!inst && !tok) return undefined;
+    if (state.appKey) {
+      const [h, p, sig] = state.lastAuth.replace(/^Bearer /, '').split('.');
+      const ok = sig && crypto.createVerify('RSA-SHA256').update(h + '.' + p).verify(state.appKey, sig, 'base64url');
+      const c = ok && JSON.parse(Buffer.from(p, 'base64url').toString());
+      if (!c || c.exp - c.iat !== 600 || c.exp < Date.now() / 1000) return json({ message: 'A JSON web token could not be decoded' }, 401);
+    }
+    appLog.push(inst ? 'installation' : 'token');
+    return inst ? json({ id: 1 }) : json({ token: 'ghs-' + appLog.length, expires_at: new Date(Date.now() + 3600000).toISOString() }, 201);
   }
 
   const none = (s = 204) => new Response(null, { status: s });
@@ -159,6 +185,9 @@ function createFakeGithub() {
     log,
     meta,
     invites,
+    appLog,
+    set appKey(v) { state.appKey = v; },
+    get lastAuth() { return state.lastAuth; },
     refuseAccept(v = true) { refuseAccept = v; },
     failNext(method, part, status = 500) { failReq = { method, part, status }; },
     install() { if (!realFetch) { realFetch = global.fetch; global.fetch = fake; } },

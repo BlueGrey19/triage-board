@@ -26,3 +26,11 @@ services:
         sync: false
       - key: SESSION_SECRET
         generateValue: true
+      - key: ADMIN_USERS         # optional: Admins for units/roles/Race (your GitHub username)
+        sync: false
+      - key: UNITS_REPO          # optional: owner/name of the private units repo; empty = units off
+        sync: false
+      - key: GITHUB_APP_ID       # optional, with UNITS_REPO: the GitHub App's ID
+        sync: false
+      - key: GITHUB_APP_PRIVATE_KEY  # optional, with UNITS_REPO: the App's .pem, one line with \n breaks
+        sync: false

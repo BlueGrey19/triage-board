@@ -104,6 +104,8 @@ test('timesheetMood: Hoot', () => {
   assert.equal(Crew.timesheetMood(h(10, 1), false), 'fainted');
   assert.equal(Crew.timesheetMood(h(3, 3), false), 'hurt'); // hurt beats thirsty
   assert.equal(Crew.timesheetMood(h(3, 5), false), 'thirsty');
+  assert.equal(Crew.timesheetMood(h(5, 5), false), 'worried'); // both at half
+  assert.equal(Crew.timesheetMood(h(5, 6), false), 'idle');
   assert.equal(Crew.timesheetMood(h(7, 9), false), 'idle');
   assert.equal(Crew.timesheetMood(h(8, 8), false), 'happy');
 });
@@ -167,4 +169,46 @@ test('patchHTML: nothing with the crew off, scenery and Hoot with it on', () => 
   assert.match(Crew.patchHTML('idle'), /class="patch-scene"[\s\S]*hoot-walker[\s\S]*data-who="hoot"/);
   global.localStorage = { getItem: () => 'off' };
   try { assert.equal(Crew.patchHTML('idle'), ''); } finally { delete global.localStorage; }
+});
+
+test('patchWide and layout: the breakpoint, clamping and where the stops are', () => {
+  assert.equal(Crew.patchWide(899), false);
+  assert.equal(Crew.patchWide(900), true);
+  assert.equal(Crew.layout(100).w, 200);
+  assert.equal(Crew.layout(900).w, 640);
+  assert.equal(Crew.layout(319).wide, false);
+  assert.equal(Crew.layout(320).wide, true);
+  const L = Crew.layout(640);
+  assert.ok(L.tx > L.bx && L.l1 < L.l2 && L.l2 < L.tx && L.bl < L.bx && L.l1 <= 640 - 48);
+});
+
+test('weather: per mood', () => {
+  const w = ['idle', 'happy', 'worried', 'thirsty', 'hurt', 'fainted'].map(Crew.weather);
+  assert.deepEqual(w, ['clear', 'clear', 'dull', 'dull', 'over', 'storm']);
+});
+
+test('walkPlan: stops send him to the bench or tree, unless the mood rules it out', () => {
+  const tree = { kind: 'tree', to: 500 }, bench = { kind: 'bench', to: 180 };
+  const at = (mood, s) => Crew.walkPlan(mood, 0, 640, 48, () => 0.5, s);
+  assert.deepEqual([at('idle', tree).to, at('idle', tree).stop, at('happy', tree).hop], [500, 'tree', false]);
+  assert.equal(at('thirsty', bench).stop, 'bench');
+  assert.equal(at('hurt', bench).stop, 'bench');
+  assert.equal(at('hurt', tree).stop, null);
+  assert.equal(at('worried', bench).stop, null);
+  assert.equal(at('fainted', bench), null);
+  assert.equal(at('idle').stop, null);
+});
+
+test('patchHTML: wide scene has the tree, hollow face and bench; narrow keeps today scene; storm rains', () => {
+  const wide = Crew.patchHTML('idle', 640), narrow = Crew.patchHTML('idle', 200);
+  assert.match(wide, /class="peek"/);
+  assert.match(wide, /class="nt ff"/);
+  assert.doesNotMatch(narrow, /class="peek"|class="nt ff"|class="dy bf"/);
+  assert.match(narrow, /data-wx="clear"/);
+  assert.doesNotMatch(wide, /class="rain"/);
+  const storm = Crew.patchHTML('fainted', 200);
+  assert.match(storm, /data-wx="storm"[\s\S]*class="rain"/);
+  assert.match(storm, /class="nt lt"/);
+  assert.doesNotMatch(Crew.patchHTML('worried', 640), /class="nt ff"/);
+  assert.match(Crew.patchHTML('hurt', 640), /data-wx="over"/);
 });

@@ -54,6 +54,7 @@
     steps: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><polyline points="8 12 11 15 16 9"/></svg>',
     link:  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>',
     archive: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9M10 13h4"/></svg>',
+    wrench: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>',
     code:  '<svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>',
     clock: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>',
     play:  '<svg class="solid" viewBox="0 0 24 24" aria-hidden="true"><polygon points="8 5 19 12 8 19 8 5"/></svg>',
@@ -65,7 +66,15 @@
     doing:   '<svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="7 4 19 12 7 20 7 4"/></svg>',
     testing: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6M10 3v6L4.5 18.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3M7 15h10"/></svg>',
     blocked: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></svg>',
-    done:    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 11.1V12a10 10 0 1 1-5.9-9.1"/><polyline points="22 4 12 14 9 11"/></svg>'
+    done:    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 11.1V12a10 10 0 1 1-5.9-9.1"/><polyline points="22 4 12 14 9 11"/></svg>',
+    clip:  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>',
+    upload: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>',
+    eye:   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+    ext:   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>',
+    getfile: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',
+    trash: '<svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>',
+    warn:  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+    people: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>'
   };
 
   // Local view of server state.
@@ -291,6 +300,11 @@
         if (b.mins) cod[b.project] = b.mins; else delete cod[b.project];
         if (Object.keys(cod).length) board.coTicks[op.k] = cod; else delete board.coTicks[op.k];
         break;
+      case 'seen.set': // I opened a shared project or the Race page (only ever moves forward, like the server)
+        [board, ownBoard].forEach(function (x) { // ownBoard too, so the mark survives a rebuild of board
+          if (x && b.at > ((x.seen || {})[op.k] || '')) { x.seen = Object.assign({}, x.seen); x.seen[op.k] = b.at; }
+        });
+        break;
       case 'proj.add':
         if (!board.projects.some(function (p) { return p.toLowerCase() === b.name.toLowerCase(); })) {
           board.projects.push(b.name);
@@ -435,7 +449,7 @@
   // Time, timer, snippet-link and company-log ops are private and always stay on my own board.
   function opRepo(op) {
     var b = op.b || {}, it;
-    if (/^(time|timer|snip|co|link)\./.test(op.t) || op.t === 'proj.add') return '';
+    if (/^(time|timer|snip|co|link|seen)\./.test(op.t) || op.t === 'proj.add') return '';
     if (op.t === 'item.add') return projRepo(b.project);
     if (op.t.indexOf('proj.') === 0) return projRepo(op.k);
     it = itemById(op.k);
@@ -495,7 +509,7 @@
     applyOp(op);
     if (isSnipOp(op)) afterSnipsChange();
     else {
-      render(); if (projBg.classList.contains('open')) renderProjList();
+      render(); if (psBg.classList.contains('open')) renderSettings();
       if (isArchOp(op) && archive) renderArchive();
     }
     readQueue(); // pick up anything another tab queued
@@ -556,6 +570,7 @@
     return sendOp(op).then(function (dropped) {
       if (isSnipOp(op)) snipsTouched = true;
       if (isArchOp(op)) archTouched = true;
+      if (op.t === 'proj.close') raceStale = true;
       readQueue();
       queue = queue.filter(function (x) { return x.id !== op.id; });
       writeQueue();
@@ -595,6 +610,7 @@
       loadBoard();
       if (snipsTouched) { snipsTouched = false; loadSnippets(); }
       if (archTouched) { archTouched = false; if (archive) loadArchive(); }
+      if (raceStale) { raceStale = false; raceReport(true).then(function () { if (page === 'race') loadRace(); }); }
     }, function (e) {
       flushing = false;
       if (e.kind === 'auth') { syncPaused = true; setSync('pending'); boot(); return; }
@@ -666,6 +682,72 @@
     var o = sharedOthers(s);
     return !o ? 'Shared' : o.length ? 'Shared with ' + o.map(function (x) { return '@' + x; }).join(', ') : 'Not shared with anyone';
   }
+  /* ---------- change dots ----------
+   * Shared boards carry who changed what (item.ch = { at, by }, board.log = [{ at, by }], stamped by the server).
+   * A project shows a dot when someone else changed it after I last opened it (board.seen[repo], kept on my own board);
+   * opening it marks it seen, and for that visit the items changed since the visit before get a small dot (chgPrev). */
+  var chgPrev = {};             // repo -> what "seen" was when I opened the project (this visit)
+  function seenOf(key) { return (board.seen && board.seen[key]) || ''; }
+  // The menu dot pulses 3 times when a NEW change arrives (key = project repo or 'race', at = the change's time),
+  // not on every re-render: a re-rendered dot carries on from where the pulse was (negative animation-delay).
+  var pulses = {};
+  var PULSE_MS = 5400;
+  function pulseOf(key, at) {
+    var p = pulses[key];
+    if (!p || p.at !== at) p = pulses[key] = { at: at, t: Date.now() };
+    var el = Date.now() - p.t;
+    return el < PULSE_MS ? { cls: ' pulse', style: 'animation-delay:-' + (el / 1000).toFixed(2) + 's' } : { cls: '', style: '' };
+  }
+  function chgDot(label, key, at) {
+    var p = pulseOf(key, at);
+    return '<span class="chg" role="img" aria-label="' + esc(label) + '"><span class="dot' + p.cls + '"' + (p.style ? ' style="' + p.style + '"' : '') + ' aria-hidden="true"></span>' +
+      '<span class="sr-only">' + esc(label) + '</span></span>';
+  }
+  function chgByOther(by) { return String(by).toLowerCase() !== myLogin; }
+  // The newest change time on a shared board (anyone's), and whether someone else made a change after `since`.
+  function repoChanges(repo, since) {
+    var sb = shared[repo] && shared[repo].board, newest = '', othersAt = '';
+    if (!sb) return { newest: '', othersAt: '' };
+    (sb.items || []).map(function (i) { return i.ch; }).concat(sb.log || []).forEach(function (c) {
+      if (!c || !c.at) return;
+      if (c.at > newest) newest = c.at;
+      if (c.at > since && c.at > othersAt && chgByOther(c.by)) othersAt = c.at;
+    });
+    return { newest: newest, othersAt: othersAt };
+  }
+  function projectDot(name) {
+    var s = sharedOf(name);
+    if (!s || (page === 'board' && filters.project === name)) return '';
+    var at = repoChanges(s.repo, seenOf(s.repo)).othersAt;
+    return at ? chgDot('New changes', s.repo, at) : '';
+  }
+  function markSeen(key, at) {
+    if (at && at > seenOf(key)) change({ t: 'seen.set', m: 'POST', u: '/api/seen', b: { key: key, at: at }, k: key });
+  }
+  // Opening a project (not when it's already the one on screen).
+  function visitProject(name) {
+    var s = sharedOf(name);
+    if (!s || (page === 'board' && filters.project === name)) return;
+    chgPrev[s.repo] = seenOf(s.repo);
+    markSeen(s.repo, repoChanges(s.repo, '').newest);
+  }
+  // A small dot by the title of an item someone else changed since my previous visit to its project.
+  function itemDot(it) {
+    var c = it._src && it.ch, prev = chgPrev[it._src];
+    if (!c || prev === undefined || page !== 'board' || filters.project !== it.project || !chgByOther(c.by) || !(c.at > prev)) return '';
+    var label = 'Changed by @' + c.by;
+    return '<span class="tdot" title="' + esc(label) + '" aria-hidden="true"></span><span class="sr-only">' + esc(label) + '</span>';
+  }
+  // Race: the newest race event (start, end, new leader) vs. when I last opened the Race page.
+  var raceEventAt = '';
+  function raceDotOn() { return !!raceEventAt && raceEventAt > seenOf('race') && page !== 'race'; }
+  function checkRaceDot() {
+    if (!unitsOn || !ownBoard || document.visibilityState === 'hidden') return;
+    api('GET', '/api/race').then(function (r) { raceEventAt = (r && r.eventAt) || ''; if (page === 'race') markSeen('race', raceEventAt); renderNav(); }, function () {});
+  }
+  setInterval(checkRaceDot, 60000);
+  document.addEventListener('visibilitychange', checkRaceDot);
+
   function sharedBadge(name) {
     var s = sharedOf(name); if (!s) return '';
     return '<span class="sbadge" title="' + esc(sharedTip(s)) + '">Shared</span>';
@@ -720,8 +802,12 @@
   }
   function onSharedBoard() {
     if (!ownBoard) return; // signed out while the fetch was in flight
-    mergeShared(); render();
-    if (projBg.classList.contains('open')) renderProjList();
+    mergeShared();
+    var vs = page === 'board' && sharedOf(filters.project);
+    if (vs) markSeen(vs.repo, repoChanges(vs.repo, '').newest); // changes that arrive while I'm looking at it aren't "new"
+    render();
+    if (psBg.classList.contains('open')) renderSettings();
+    if (docBg.classList.contains('open') && docMode === 'list' && !docUp) renderDocs(); // not while a form is being filled
   }
   function onSharedArchive() {
     if (!ownArchive) return;
@@ -935,7 +1021,7 @@
     var ih = it.project === IN_HOUSE; // ongoing all year: no done tick or status
     h += ih ? '<span class="check ongoing" aria-hidden="true">' + ICON.clock + '</span>'
       : '<button class="check" data-act="done" aria-label="' + (st === 'done' ? 'Mark not done' : 'Mark done') + '">' + ICON.check + '</button>';
-    h += '<h3 class="ct">' + titleWithNote(it) + '</h3>';
+    h += '<h3 class="ct">' + itemDot(it) + titleWithNote(it) + '</h3>';
     h += '<button class="more" data-act="more" aria-label="More actions" aria-haspopup="menu" aria-expanded="false">' + ICON.more + '</button>';
     h += '<div class="meta">';
     h += ih ? '<span class="pill ongoing" title="In-house items stay open all year">Ongoing</span>'
@@ -1172,19 +1258,22 @@
       stageBarEl.innerHTML = hi; stageBarEl.hidden = !hi; return;
     }
     var cur = stageIdx(projStage(name));
+    var ro = !!sharedOf(name) && !canShare(); // an Agent only looks at a shared project's stages
     var h = '<div class="stage-track" role="group" aria-label="Stage of ' + esc(name) + '">';
     STAGES.forEach(function (s, i) {
       var cls = i < cur ? 'done' : i === cur ? 'cur' : 'todo';
-      h += '<button type="button" class="stage-seg ' + cls + '" data-stage="' + s.k + '"' +
-        (i === cur ? ' aria-current="step" aria-label="' + s.name + ' (current stage)"'
-          : ' title="' + (i < cur ? 'Move back to ' : 'Move to ') + s.name + '"') + '>' +
-        (i < cur ? ICON.check : '') + '<span>' + s.name + '</span></button>';
+      var cur_ = i === cur ? ' aria-current="step" aria-label="' + s.name + ' (current stage)"' : '';
+      var inner = (i < cur ? ICON.check : '') + '<span>' + s.name + '</span>';
+      h += ro ? '<span class="stage-seg ro ' + cls + '"' + cur_ + '>' + inner + '</span>'
+        : '<button type="button" class="stage-seg ' + cls + '" data-stage="' + s.k + '"' +
+          (i === cur ? cur_ : ' title="' + (i < cur ? 'Move back to ' : 'Move to ') + s.name + '"') + '>' + inner + '</button>';
     });
     h += '</div>';
     var last = cur === STAGES.length - 1;
-    h += '<button type="button" class="btn primary sm stage-next" data-stage-next="1">' +
+    if (!ro) h += '<button type="button" class="btn primary sm stage-next" data-stage-next="1">' +
       (last ? 'Close project' : 'Move to ' + STAGES[cur + 1].name) + '</button>';
-    h += snipsBtn(name);
+    h += snipsBtn(name) + docsBtn(name);
+    h += '<button type="button" class="btn sm stage-snips" data-settings="1" aria-haspopup="dialog" title="Colour, sharing, close and remove">' + ICON.wrench + 'Settings</button>';
     stageBarEl.innerHTML = h;
     stageBarEl.hidden = false;
     // On a narrow screen the track scrolls sideways: keep the current stage in view.
@@ -1226,6 +1315,8 @@
       if (html) openPop(sb, '<p class="pop-label">Snippets for ' + esc(name) + '</p>' + html, function (d) { if (d.sid) openSnippetPage(d.sid); });
       return;
     }
+    if (e.target.closest('[data-docs]')) { openDocs(name); return; }
+    if (e.target.closest('[data-settings]')) { openSettings(name); return; }
     if (e.target.closest('[data-newyear]')) { startNewYear(); return; }
     if (e.target.closest('[data-starter]')) {
       var items = STARTERS.map(function (t) { return { id: 'i-' + rid(), title: t, project: IN_HOUSE, prio: 'low', cat: t === 'Admin' ? 'admin' : 'training', group: '', status: 'open' }; });
@@ -1287,7 +1378,7 @@
         (page === 'board' && filters.project === p ? ' aria-current="page"' : '') + '>' +
         '<span class="nav-dot" style="--c:' + pcVar(projColor(p)) + '"></span><span class="nav-name">' + esc(p) + sharedBadge(p) +
         (staged(p) && board.projects.indexOf(p) >= 0 ? '<span class="nav-stage"> · ' + stageName(projStage(p)) + '</span>' : '') +
-        '</span><span class="nav-count">' + (n || '') + '</span></button>';
+        '</span><span class="nav-count">' + (n || '') + '</span>' + projectDot(p) + '</button>';
     }).join('') : '<p class="nav-empty">No projects yet</p>';
 
     var groups = allGroups();
@@ -1304,6 +1395,11 @@
     setCurrent(document.getElementById('navSnips'), page === 'snippets');
     setCurrent(document.getElementById('navArchive'), page === 'archive');
     setCurrent(document.getElementById('navTimesheet'), page === 'timesheet');
+    document.getElementById('navRace').hidden = !unitsOn;
+    setCurrent(document.getElementById('navRace'), page === 'race');
+    var rd = document.getElementById('navRaceDot'), on = raceDotOn(), rp = pulseOf('race', raceEventAt), rdot = rd.firstElementChild;
+    rd.hidden = !on;
+    rdot.className = 'dot' + rp.cls; rdot.style.cssText = rp.style;
   }
   function setCurrent(el, on) { if (on) el.setAttribute('aria-current', 'page'); else el.removeAttribute('aria-current'); }
 
@@ -1311,8 +1407,9 @@
     var b = e.target.closest('[data-nav]'); if (!b) return;
     var k = b.dataset.nav;
     if (k === 'invites') { closeMenu(); return openInv(); }
-    if (k === 'snippets' || k === 'archive' || k === 'timesheet') { showPage(k); }
+    if (k === 'snippets' || k === 'archive' || k === 'timesheet' || k === 'race') { showPage(k); }
     else {
+      if (k === 'project') visitProject(b.dataset.v);
       filters.prio = k === 'prio' ? b.dataset.v : 'all';
       filters.project = k === 'project' ? b.dataset.v : 'all';
       filters.group = k === 'group' ? b.dataset.v : 'all';
@@ -2182,10 +2279,12 @@
    * What's typed in the add row, and an entry being edited, live in these variables,
    * so they survive the popup being rebuilt. */
   var timeDraft = { d: '', y: '', n: '', c: '' }; // add row: duration, day, note, category ('' = the item's last one)
+  var timeAll = false;                        // false: only the latest TIME_CAP entries are listed
   var timeOlderOpen = false;                  // the "Earlier" entries are folded away until opened
   var timeEdit = null;                        // { tid, d, y, n } while an entry is being edited
   var timeErr = { where: '', msg: '' };       // 'add' or 'edit' + the message under it
-  function resetTimeState() { timeDraft = { d: '', y: '', n: '', c: '' }; timeEdit = null; timeErr = { where: '', msg: '' }; timeOlderOpen = false; }
+  function resetTimeState() { timeDraft = { d: '', y: '', n: '', c: '' }; timeEdit = null; timeErr = { where: '', msg: '' }; timeOlderOpen = false; timeAll = false; }
+  var TIME_CAP = 5;
   function catSelectHTML(f, val, dis) {
     return '<select class="te-in te-cat-in" data-btn="sel-te" data-f="' + f + '" aria-label="Timesheet category" title="Timesheet category"' + (dis ? ' disabled' : '') + '>' +
       TU.CATS.map(function (c) { return '<option' + (c === val ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select>';
@@ -2233,7 +2332,7 @@
       '<button type="button" class="btn sm" data-dact="time-add"' + (full ? ' disabled' : '') + '>Add</button></div>';
     h += timeErrHTML('add');
     // This week's entries; older ones fold away by month so the list stays short.
-    var wk = TU.weekStart(new Date()), list = sortedTime(it);
+    var wk = TU.weekStart(new Date()), all = sortedTime(it), list = timeAll ? all : all.slice(0, TIME_CAP);
     var recent = list.filter(function (e) { return e.day >= wk; }), older = list.filter(function (e) { return e.day < wk; });
     if (recent.length) h += '<ul class="te-list">' + recent.map(timeRowHTML).join('') + '</ul>';
     if (older.length) {
@@ -2249,6 +2348,7 @@
           return '<p class="te-month">' + monthLabel(m.k) + ' <span>' + TU.fmtMins(m.mins) + '</span></p><ul class="te-list">' + m.list.map(timeRowHTML).join('') + '</ul>';
         }).join('') + '</details>';
     }
+    if (all.length > TIME_CAP) h += '<button type="button" class="te-more" data-dact="time-more">' + (timeAll ? 'Show less' : 'Show all (' + all.length + ')') + '</button>';
     return h + '</div>';
   }
   var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -2453,6 +2553,7 @@
       if (tact === 'timer-start') startTimer(detailId);
       else if (tact === 'timer-stop') stopTimer();
       else if (tact === 'time-add') addTimeFromDraft();
+      else if (tact === 'time-more') { timeAll = !timeAll; renderDetail(); var mb = detailEl.querySelector('.te-more'); if (mb) mb.focus({ preventScroll: true }); }
       else if (tact === 'time-save') saveTimeEdit();
       else if (tact === 'time-cancel') {
         var cid = timeEdit && timeEdit.tid; timeEdit = null; timeErr = { where: '', msg: '' };
@@ -2878,35 +2979,17 @@
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); qaSubmit(); }
   });
 
-  /* ---------- manage projects modal ---------- */
-  var projBg = document.getElementById('projBg');
-  var pErr = document.getElementById('pErr');
+  /* ---------- new project and project settings ----------
+   * "+" in the sidebar adds a project; the Settings button on a project page holds colour, sharing, close and remove. */
+  var npBg = document.getElementById('npBg'), npName = document.getElementById('npName'), npErr = document.getElementById('npErr');
+  var npGo = document.getElementById('npGo'), npShare = document.getElementById('npShare'), npUnitFld = document.getElementById('npUnitFld'), npCancel = document.getElementById('npCancel');
+  var npWorking = false, newProjColor = '';
+  var psBg = document.getElementById('psBg'), psBody = document.getElementById('psBody'), psName = '';
 
-  // Owner with someone else in it: Stop sharing. Not the owner: Leave. Owner alone: nothing.
-  function leaveBtn(s) {
-    var o = sharedMine(s) ? sharedOthers(s) : [1];
-    return o && o.length ? '<button class="pleave" data-p="' + esc(s.name) + '">' + (sharedMine(s) ? 'Stop sharing' : 'Leave') + '</button>' : '';
-  }
-  function renderProjList() {
-    var ul = document.getElementById('plist');
-    if (!board.projects.length) { ul.innerHTML = '<li><span class="pn" style="color:var(--text-3)">No projects yet. Add one below.</span></li>'; return; }
-    ul.innerHTML = board.projects.map(function (p) {
-      var n = board.items.filter(function (i) { return i.project === p; }).length;
-      var k = projColor(p);
-      return '<li><button class="swatch-btn" data-color-for="' + esc(p) + '" aria-haspopup="menu" aria-expanded="false" ' +
-             'aria-label="Colour for ' + esc(p) + ': ' + colorName(k) + '" title="Colour: ' + colorName(k) + '">' +
-             '<span class="sw" style="--c:' + pcVar(k) + '"></span></button>' +
-             '<span class="pn">' + esc(p) + '</span><span class="pcount">' + n + ' item' + (n === 1 ? '' : 's') + '</span>' +
-             (sharedOf(p) ? sharedBadge(p).replace('class="sbadge"', 'class="sbadge pfixed"') + // no Remove: leave or stop sharing instead
-                 '<button class="pcl" data-p="' + esc(p) + '" title="Move this project and its items to the Archive">Close</button>' + leaveBtn(sharedOf(p))
-             : p === IN_HOUSE ? '<span class="pfixed" title="Built in: for admin, research, webinars and other in-house work">Built in</span>'
-               : '<button class="psh" data-p="' + esc(p) + '" title="Share this project with someone on GitHub">Share…</button>' +
-                 '<button class="pcl" data-p="' + esc(p) + '" title="Move this project and its items to the Archive">Close</button>' +
-                 '<button class="prm" data-p="' + esc(p) + '">Remove</button>') + '</li>';
-    }).join('');
-  }
+  // Without units there are no roles; with them only SEs and Admins share projects and run shared ones.
+  function canShare() { return !unitsOn || myRole === 'se' || myRole === 'admin'; }
 
-  // Palette popover shared by the project rows and the "Add a project" row.
+  // Palette popover shared by the settings dialog and the "New project" dialog.
   function openColorPicker(anchor, current, label, onPick) {
     if (popAnchor === anchor) return closePop(true);
     var html = '<p class="pop-label">' + esc(label) + '</p><div class="swatch-grid">' + PROJ_COLORS.map(function (c) {
@@ -2921,63 +3004,168 @@
     if (projColor(name) === k) return;
     change({ t: 'proj.color', m: 'PATCH', u: '/api/projects/' + encodeURIComponent(name), b: { color: k }, k: name, label: name });
   }
-  document.getElementById('plist').addEventListener('click', function (e) {
-    var b = e.target.closest('[data-color-for]'); if (!b) return;
-    var name = b.dataset.colorFor;
-    openColorPicker(b, projColor(name), 'Colour for ' + name, function (k) { setProjectColor(name, k); });
-  });
 
-  // Colour chosen for a project that hasn't been added yet.
-  var newProjColor = '';
-  var newColorBtn = document.getElementById('pNewColor');
+  // ----- new project -----
+  var npColorBtn = document.getElementById('npColor');
   function syncNewColorBtn() {
-    newColorBtn.querySelector('.sw').style.setProperty('--c', pcVar(newProjColor));
-    newColorBtn.setAttribute('aria-label', 'Colour for the new project: ' + colorName(newProjColor));
-    newColorBtn.title = 'Colour: ' + colorName(newProjColor);
+    npColorBtn.querySelector('.sw').style.setProperty('--c', pcVar(newProjColor));
+    npColorBtn.setAttribute('aria-label', 'Colour for the new project: ' + colorName(newProjColor));
+    npColorBtn.title = 'Colour: ' + colorName(newProjColor);
   }
-  newColorBtn.addEventListener('click', function () {
-    openColorPicker(newColorBtn, newProjColor, 'Colour for new project', function (k) { newProjColor = k; syncNewColorBtn(); });
+  npColorBtn.addEventListener('click', function () {
+    openColorPicker(npColorBtn, newProjColor, 'Colour for new project', function (k) { newProjColor = k; syncNewColorBtn(); });
   });
-  function openProj() { pErr.textContent = ''; document.getElementById('pNewIn').value = ''; renderProjList(); projBg.classList.add('open'); closeMenu(); setTimeout(function () { document.getElementById('pNewIn').focus(); }, 30); }
-  function closeProj() { projBg.classList.remove('open'); }
-
-  document.getElementById('manageProj').addEventListener('click', function (e) { e.stopPropagation(); openProj(); });
-  document.getElementById('pClose').addEventListener('click', closeProj);
-  projBg.addEventListener('click', function (e) { if (e.target === projBg) closeProj(); });
-
-  function addProject() {
-    var name = document.getElementById('pNewIn').value.trim();
-    if (!name) { pErr.textContent = 'Type a project name.'; return; }
-    if (name.length > 80) { pErr.textContent = 'Keep the name under 80 characters.'; return; }
-    if (board.projects.some(function (p) { return p.toLowerCase() === name.toLowerCase(); })) {
-      pErr.textContent = 'That project already exists.'; return;
-    }
-    document.getElementById('pNewIn').value = ''; pErr.textContent = '';
-    var color = newProjColor;
-    newProjColor = ''; syncNewColorBtn();
-    change({ t: 'proj.add', m: 'POST', u: '/api/projects', b: { name: name, color: color }, k: name, label: name });
+  function unitOthers() { return myUnit ? myUnit.members.filter(function (m) { return m.toLowerCase() !== myLogin; }) : []; }
+  function ticksHTML(others, empty) {
+    return '<label>Share with</label>' + (others.length ? '' : '<p class="psub">' + (empty || 'No one else is in ' + esc(myUnit.name) + ' yet.') + ' You can still add someone outside your unit.</p>') +
+      others.map(tickHTML).join('') +
+      '<div class="shu-add"><input class="shu-in" placeholder="Or a GitHub username" aria-label="GitHub username of someone outside your unit" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false">' +
+      '<button type="button" class="btn sm shu-btn">Add</button></div><p class="merr shu-err" role="alert"></p>';
   }
-  document.getElementById('pAdd').addEventListener('click', addProject);
-  document.getElementById('pNewIn').addEventListener('keydown', function (e) { if (e.key === 'Enter') addProject(); });
+  function tickHTML(m) { return '<label class="shu"><input type="checkbox" data-l="' + esc(m) + '" checked> @' + esc(m) + '</label>'; }
+  // Append an outside GitHub login as another ticked box.
+  function addOutside(fld) {
+    var inp = fld.querySelector('.shu-in'), err = fld.querySelector('.shu-err'), l = inp.value.trim().replace(/^@/, '');
+    if (!l) return;
+    if (!/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(l)) { err.textContent = 'That doesn’t look like a GitHub username.'; return; }
+    if (l.toLowerCase() === myLogin) { err.textContent = 'That’s you.'; return; }
+    if ([].some.call(fld.querySelectorAll('input[data-l]'), function (i) { return i.dataset.l.toLowerCase() === l.toLowerCase(); })) { err.textContent = '@' + l + ' is already in the list.'; return; }
+    err.textContent = ''; inp.value = '';
+    fld.querySelector('.shu-add').insertAdjacentHTML('beforebegin', tickHTML(l));
+    fld.dispatchEvent(new Event('change'));
+  }
+  function outsideEvents(fld) {
+    fld.addEventListener('click', function (e) { if (e.target.closest('.shu-btn')) addOutside(fld); });
+    fld.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.classList.contains('shu-in')) { e.preventDefault(); e.stopPropagation(); addOutside(fld); } });
+  }
+  function ticked(fld) { return [].map.call(fld.querySelectorAll('input:checked'), function (i) { return i.dataset.l; }); }
+  function syncNp() { npGo.disabled = npWorking || (npShare.checked && !ticked(npUnitFld).length); }
+  function setNpBusy(on) {
+    npWorking = on;
+    npName.disabled = npShare.disabled = npCancel.disabled = on;
+    [].forEach.call(npUnitFld.querySelectorAll('input'), function (i) { i.disabled = on; });
+    document.getElementById('npBusy').hidden = !on;
+    syncNp();
+  }
+  function openNewProject() {
+    var can = unitsOn && canShare() && !!myUnit;
+    npErr.textContent = ''; npName.value = ''; newProjColor = ''; syncNewColorBtn();
+    npShare.checked = false; npUnitFld.hidden = true;
+    npUnitFld.innerHTML = can ? ticksHTML(unitOthers()) : '';
+    document.getElementById('npShareRow').hidden = !can;
+    setNpBusy(false);
+    npBg.classList.add('open'); closeMenu();
+    setTimeout(function () { npName.focus(); }, 30);
+  }
+  function closeNewProject() { if (!npWorking) npBg.classList.remove('open'); }
+  function submitNewProject() {
+    if (npWorking || npGo.disabled) return;
+    var name = npName.value.trim(), color = newProjColor;
+    if (!name) { npErr.textContent = 'Type a project name.'; npName.focus(); return; }
+    if (name.length > 80) { npErr.textContent = 'Keep the name under 80 characters.'; return; }
+    if (board.projects.some(function (p) { return p.toLowerCase() === name.toLowerCase(); })) {
+      npErr.textContent = 'That project already exists.'; return;
+    }
+    if (!npShare.checked) {
+      closeNewProject();
+      change({ t: 'proj.add', m: 'POST', u: '/api/projects', b: { name: name, color: color }, k: name, label: name });
+      return;
+    }
+    var invite = ticked(npUnitFld);
+    npErr.textContent = ''; setNpBusy(true);
+    api('POST', '/api/shared', { project: name, invite: invite }).then(function (r) {
+      setNpBusy(false); closeNewProject();
+      toast('Shared ' + r.shared.name + ' with ' + invite.map(function (l) { return '@' + l; }).join(', ') + '. They’ll see an invitation in Triage Board.');
+      return reloadSharing().then(function () { if (color) setProjectColor(r.shared.name, color); });
+    }, function (e) { setNpBusy(false); npErr.textContent = sharingErr(e); npName.focus(); });
+  }
+  document.getElementById('newProj').addEventListener('click', function (e) { e.stopPropagation(); openNewProject(); });
+  npGo.addEventListener('click', submitNewProject);
+  npCancel.addEventListener('click', closeNewProject);
+  npBg.addEventListener('click', function (e) { if (e.target === npBg) closeNewProject(); });
+  npShare.addEventListener('change', function () { npUnitFld.hidden = !npShare.checked; syncNp(); });
+  npUnitFld.addEventListener('change', syncNp);
+  outsideEvents(npUnitFld);
+  npBg.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.type !== 'checkbox' && e.target.tagName !== 'BUTTON') { e.preventDefault(); submitNewProject(); } });
 
-  document.getElementById('plist').addEventListener('click', function (e) {
-    var b = e.target.closest('.prm'); if (!b) return;
-    var name = b.dataset.p;
+  // ----- project settings -----
+  function renderSettings() {
+    var name = psName, s = sharedOf(name);
+    if (board.projects.indexOf(name) < 0 && !s) return closeSettings(); // closed, removed or left
+    var k = projColor(name), h = '';
+    document.getElementById('psTitle').textContent = 'Project settings: ' + name;
+    h += '<div class="acct-unit"><h3>Colour</h3><div class="ps-row"><button class="swatch-btn" data-color-for="' + esc(name) + '" aria-haspopup="menu" aria-expanded="false" ' +
+      'aria-label="Colour for ' + esc(name) + ': ' + colorName(k) + '" title="Colour: ' + colorName(k) + '"><span class="sw" style="--c:' + pcVar(k) + '"></span></button>' +
+      '<span>' + colorName(k) + '</span></div></div>';
+    var shareBtn = '<div class="acct-btns"><button class="btn sm" id="psShare">' + 'Share…' + '</button></div>';
+    h += '<div class="acct-unit"><h3>Sharing</h3>';
+    if (!s) {
+      h += canShare() ? '<p class="psub">Only you can see this project.</p>' + shareBtn
+        : '<p class="psub">Only you can see this project. SEs share projects.</p>';
+    } else if (sharedMine(s)) {
+      var o = sharedOthers(s);
+      h += o && o.length ? '<p class="psub">Shared with ' + esc(o.map(function (x) { return '@' + x; }).join(', ')) + '.</p>' +
+          '<div class="acct-btns">' + (canShare() ? '<button class="btn sm" id="psShare">Add people…</button>' : '') + '<button class="btn sm danger" id="psLeave">Stop sharing</button></div>'
+        : o ? '<p class="psub">Not shared with anyone right now.</p>' + (canShare() ? shareBtn : '') : '<p class="psub">Shared.</p>';
+    } else {
+      h += '<p class="psub">Shared by @' + esc(s.repo.split('/')[0]) + '.</p><div class="acct-btns"><button class="btn sm danger" id="psLeave">Leave</button></div>';
+    }
+    h += '</div>';
+    if (unitsOn && canShare() && name !== IN_HOUSE) {
+      var pp = pastOf(name);
+      h += '<div class="acct-unit"><h3>Hours before Triage Board</h3><p class="psub">Time spent on this project before you started using Triage Board. Counts in the race when the project closes.</p>' +
+        '<div class="fld"><label for="psPastH">Hours</label><input id="psPastH" type="number" min="0" max="100000" step="any" inputmode="decimal" value="' + (pp ? Math.round(pp.mins / 60 * 100) / 100 : '') + '"></div>' +
+        '<div class="fld"><label for="psPastNote">Note <span class="opt">(optional)</span></label><input id="psPastNote" maxlength="200" value="' + esc(pp ? pp.note : '') + '"></div>' +
+        '<div class="acct-btns" style="margin-top:0"><button class="btn sm" id="psPastSave">Save</button></div><p class="merr" id="psPastErr" role="alert"></p></div>';
+    }
+    var end = '';
+    if (!s || canShare()) end += '<button class="btn sm" id="psClose" title="Move this project and its items to the Archive">Close project</button>';
+    if (!s) end += '<button class="btn sm danger" id="psRemove">Remove project</button>';
+    if (end) h += '<div class="acct-unit"><h3>Finish</h3><div class="acct-btns" style="margin-top:0">' + end + '</div></div>';
+    psBody.innerHTML = h;
+  }
+  // Hours before Triage Board, from the board that holds the project (mine, or the shared repo's).
+  function pastOf(name) {
+    var s = sharedOf(name), b = s ? (shared[s.repo] || {}).board : ownBoard;
+    return (b && b.projectPast && b.projectPast[name]) || null;
+  }
+  function savePast() {
+    var inp = document.getElementById('psPastH'), err = document.getElementById('psPastErr'), s = sharedOf(psName);
+    var v = inp.value.trim() === '' ? 0 : Number(inp.value);
+    if (!(v >= 0 && v <= 100000)) { err.textContent = 'Hours must be a number from 0 to 100000.'; inp.focus(); return; }
+    err.textContent = '';
+    api('POST', (s ? '/api/s/' + s.repo : '/api') + '/projects/' + encodeURIComponent(psName) + '/past', { hours: v, note: document.getElementById('psPastNote').value }).then(function () {
+      toast(v ? 'Saved ' + v + ' hours before Triage Board.' : 'Removed the hours before Triage Board.', true);
+      return reloadSharing();
+    }, function (e) { err.textContent = sharingErr(e); });
+  }
+  function openSettings(name) { psName = name; renderSettings(); psBg.classList.add('open'); closeMenu(); }
+  function closeSettings() { psBg.classList.remove('open'); }
+  document.getElementById('psDone').addEventListener('click', closeSettings);
+  psBg.addEventListener('click', function (e) {
+    if (e.target === psBg) return closeSettings();
+    var b = e.target.closest('[data-color-for]');
+    if (b) { var n = b.dataset.colorFor; return openColorPicker(b, projColor(n), 'Colour for ' + n, function (k) { setProjectColor(n, k); }); }
+    b = e.target.closest('button'); if (!b) return;
+    if (b.id === 'psShare') openShare(psName);
+    else if (b.id === 'psLeave') leaveShared(sharedOf(psName));
+    else if (b.id === 'psClose') closeProject(psName);
+    else if (b.id === 'psRemove') removeProject(psName);
+    else if (b.id === 'psPastSave') savePast();
+  });
+
+  function removeProject(name) {
     var n = board.items.filter(function (i) { return i.project === name; }).length;
     var msg = n > 0
       ? '“' + name + '” will be removed from your project list. The ' + n + ' item' + (n === 1 ? '' : 's') + ' tagged with it will stay on the board, still labelled “' + name + '”.'
       : '“' + name + '” will be removed from your project list.';
     confirmDialog({ title: 'Remove this project?', message: msg, ok: 'Remove' }).then(function (ok) {
       if (!ok) return;
+      closeSettings();
       if (filters.project === name) filters.project = 'all';
       change({ t: 'proj.del', m: 'DELETE', u: '/api/projects/' + encodeURIComponent(name), k: name, label: name });
     });
-  });
-
-  document.getElementById('plist').addEventListener('click', function (e) {
-    var b = e.target.closest('.pcl'); if (!b) return;
-    closeProject(b.dataset.p);
-  });
+  }
   function closeProject(name) {
     var items = board.items.filter(function (i) { return i.project === name; });
     var n = items.length, m = items.filter(notDone).length;
@@ -2989,6 +3177,7 @@
     }
     confirmDialog({ title: 'Close ' + name + '?', message: msg, ok: 'Close project', plain: true }).then(function (ok) {
       if (!ok) return;
+      closeSettings();
       if (filters.project === name) filters.project = 'all';
       withTimerStopped(items.map(function (i) { return i.id; }), function () {
         var now = new Date().toISOString();
@@ -2998,6 +3187,236 @@
     });
   }
 
+  /* ---------- project documents ----------
+   * The SOW and anything else the team needs: uploaded files (up to 25 MB) and links. They live on the board the
+   * project lives on (projectDocs), so shared projects show them to everyone. These are direct requests, not queued
+   * changes: an upload needs the connection, and the others say so when offline. */
+  var docBg = document.getElementById('docBg'), docBody = document.getElementById('docBody');
+  var docViewBg = document.getElementById('docViewBg'), docViewer = null;
+  var docName = '', docMode = 'list', docMsg = null, docUp = null; // docMode: 'list' | 'file' | 'link'
+  var DOC_MAX = 25 * 1024 * 1024, DOC_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  var DOC_INLINE = ['application/pdf', 'image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+  function docsOf(name) {
+    var s = sharedOf(name), b = s ? (shared[s.repo] || {}).board : ownBoard;
+    return (b && b.projectDocs && b.projectDocs[name]) || [];
+  }
+  function docsBtn(name) {
+    return '<button type="button" class="btn sm stage-snips" data-docs="1" aria-haspopup="dialog" title="Documents for ' + esc(name) + '">' +
+      ICON.clip + 'Documents <span class="c">' + docsOf(name).length + '</span></button>';
+  }
+  function docBase(name) { return (sharedOf(name) ? '/api/s/' + sharedOf(name).repo : '/api') + '/projects/' + encodeURIComponent(name); }
+  function docFileUrl(name, id, dl) { return docBase(name) + '/docs/' + id + '/file' + (dl ? '?download=1' : ''); }
+  function docSize(n) { return n < 1024 ? n + ' B' : n < 1048576 ? Math.round(n / 1024) + ' KB' : (Math.round(n / 104857.6) / 10) + ' MB'; }
+  function docWhen(iso) { var d = new Date(iso); return isNaN(d) ? '' : d.getDate() + ' ' + DOC_MONTHS[d.getMonth()]; }
+  function docHost(url) { try { return new URL(url).host; } catch (_) { return url; } }
+  function docKind(d) { // the badge on a file's row
+    var m = { 'application/pdf': 'PDF', 'image/png': 'PNG', 'image/jpeg': 'JPG', 'image/gif': 'GIF', 'image/webp': 'WEBP' }[d.type];
+    var ext = /\.([A-Za-z0-9]{1,4})$/.exec(d.name);
+    return m || (ext ? ext[1].toUpperCase() : '');
+  }
+  function docRow(name, d, canRm) {
+    var lk = d.kind === 'link', badge = lk ? '<span class="dx-ft lk" aria-hidden="true">' + ICON.link + '</span>'
+      : '<span class="dx-ft" aria-hidden="true">' + (docKind(d) || ICON.note) + '</span>';
+    var btn = function (cls, label, icon, attrs) { return '<button type="button" class="btn sm icon ' + cls + '" aria-label="' + esc(label + ' ' + d.name) + '" title="' + esc(label + ' ' + d.name) + '" ' + attrs + '>' + icon + '</button>'; };
+    var a = function (label, icon, href, extra) { return '<a class="btn sm icon" aria-label="' + esc(label) + '" title="' + esc(label) + '" href="' + esc(href) + '" ' + extra + '>' + icon + '</a>'; };
+    var acts = '';
+    if (lk) acts += a('Open ' + d.name + ' in a new tab', ICON.ext, d.url, 'target="_blank" rel="noopener noreferrer"');
+    else {
+      if (DOC_INLINE.indexOf(d.type) >= 0) acts += btn('', 'Preview', ICON.eye, 'data-doc-view="' + d.id + '"');
+      acts += a('Download ' + d.name, ICON.getfile, docFileUrl(name, d.id, true), 'download');
+    }
+    if (canRm) acts += btn('danger', 'Remove', ICON.trash, 'data-doc-rm="' + d.id + '"');
+    return '<li class="dx-row">' + badge + '<div class="dx-meta"><span class="dx-name" title="' + esc(d.name) + '">' + esc(d.name) + '</span><span class="dx-sub">' +
+      (lk ? esc(docHost(d.url)) : docSize(d.size)) + ' · Added by @' + esc(d.by) + ' · ' + docWhen(d.at) + '</span></div><div class="dx-act">' + acts + '</div></li>';
+  }
+  function docModes() {
+    return '<div class="seg-toggle" role="group" aria-label="How to add">' +
+      '<button type="button" data-doc-mode="file" aria-pressed="' + (docMode === 'file') + '">' + ICON.upload + 'Upload a file</button>' +
+      '<button type="button" data-doc-mode="link" aria-pressed="' + (docMode === 'link') + '">' + ICON.link + 'Add a link</button></div>';
+  }
+  function renderDocs() {
+    var name = docName;
+    if (board.projects.indexOf(name) < 0 && !sharedOf(name)) return closeDocs();
+    var s = sharedOf(name), list = docsOf(name), canRm = !s || canShare();
+    var h = '<p class="psub">The SOW and anything else the team needs.</p>';
+    if (docMode === 'list') {
+      h += list.length ? '<ul class="dx-list">' + list.map(function (d) { return docRow(name, d, canRm); }).join('') + '</ul>'
+        : '<p class="dx-empty"><span class="dx-ft" aria-hidden="true">' + ICON.clip + '</span>No documents yet. Add the SOW so everyone on the project can find it.</p>';
+      if (docMsg) h += '<p class="merr" role="alert">' + esc(docMsg.err) + '</p>';
+      h += '<div class="dx-add"><button type="button" class="btn sm" data-doc-mode="file">' + ICON.upload + 'Upload a file</button>' +
+        '<button type="button" class="btn sm" data-doc-mode="link">' + ICON.link + 'Add link</button></div>' +
+        '<p class="dx-who">' + ICON.people + (s ? 'Everyone on this project can see these.' : 'Only you can see these.') + '</p>' +
+        '<div class="macts"><span class="grow"></span><button type="button" class="btn" data-doc-done="1">Done</button></div>';
+    } else if (docMode === 'file') {
+      h += docModes();
+      if (docUp) {
+        h += '<div class="dx-upl"><div class="top"><span class="dx-ft" aria-hidden="true">' + (docKind({ name: docUp.name, type: docUp.type }) || ICON.note) + '</span><div class="dx-meta"><span class="dx-name">' + esc(docUp.name) +
+          '</span><span class="dx-sub" id="docPct">Uploading… ' + docUp.pct + '% of ' + docSize(docUp.size) + '</span></div></div>' +
+          '<div class="dx-prog" role="progressbar" aria-label="Uploading ' + esc(docUp.name) + '" aria-valuenow="' + docUp.pct + '" aria-valuemin="0" aria-valuemax="100"><i id="docBar" style="width:' + docUp.pct + '%"></i></div></div>';
+      } else {
+        if (docMsg && docMsg.big) {
+          h += '<div class="dx-err" role="alert">' + ICON.warn + '<div>' + esc(docMsg.big) + '<br><button type="button" class="btn sm" data-doc-mode="link">' + ICON.link + 'Add as a link</button></div></div>';
+        } else if (docMsg) h += '<div class="dx-err" role="alert">' + ICON.warn + '<div>' + esc(docMsg.err) + '</div></div>';
+        h += '<div class="dx-drop">' + ICON.upload + '<span>Drop a PDF here or <button type="button" class="btn sm" data-doc-pick="1">choose a file</button></span>' +
+          '<small>Any file type, up to 25 MB. PDFs and images can be previewed.</small></div>' +
+          '<input type="file" id="docFile" hidden>' +
+          '<p class="dx-hint">' + (s ? 'Others on the project get a change dot when you add something.' : 'Only you can see these.') + '</p>';
+      }
+      h += '<div class="macts"><span class="grow"></span><button type="button" class="btn" data-doc-back="1">Cancel</button></div>';
+    } else {
+      h += docModes();
+      if (docMsg) h += '<div class="dx-err" role="alert">' + ICON.warn + '<div>' + esc(docMsg.err) + '</div></div>';
+      h += '<div class="fld"><label for="docLinkName">Name</label><input id="docLinkName" maxlength="120" autocomplete="off" value="' + esc(docMsg && docMsg.name || '') + '"></div>' +
+        '<div class="fld"><label for="docLinkUrl">URL</label><input id="docLinkUrl" type="url" inputmode="url" placeholder="https://" autocomplete="off" autocapitalize="off" spellcheck="false" value="' + esc(docMsg && docMsg.url || '') + '"></div>' +
+        '<p class="dx-hint">Opens in a new tab. ' + (s ? 'Anyone on the project can use it.' : 'Only you can see it.') + '</p>' +
+        '<div class="macts"><span class="grow"></span><button type="button" class="btn" data-doc-back="1">Cancel</button><button type="button" class="btn primary" data-doc-addlink="1">Add link</button></div>';
+    }
+    docBody.innerHTML = h;
+  }
+  function showDocs(mode, msg) { docMode = mode; docMsg = msg || null; renderDocs(); }
+  function openDocs(name) {
+    docName = name; docMode = 'list'; docMsg = null; docUp = null;
+    renderDocs(); docBg.classList.add('open'); closeMenu();
+    var done = docBody.querySelector('[data-doc-done]'); if (done) done.focus({ preventScroll: true });
+  }
+  function closeDocs() {
+    if (docUp) { docUp.xhr.abort(); docUp = null; }
+    closeDocView();
+    docBg.classList.remove('open');
+  }
+  // Fetch what changed on the board that holds the project, then redraw the button and the dialog.
+  function refreshDocs() {
+    var s = sharedOf(docName);
+    return (s ? pullShared('board', onSharedBoard) : loadBoard()).then(function () { if (docBg.classList.contains('open')) renderDocs(); });
+  }
+  function docFail(e, extra) {
+    var o = { err: sharingErr(e) };
+    if (e.code === 'too-big') o.big = o.err + ' Link to it instead?';
+    return Object.assign(o, extra || {});
+  }
+
+  function startUpload(f) {
+    if (docUp) return;
+    if (f.size > DOC_MAX) return showDocs('file', { big: f.name + ' is ' + docSize(f.size) + '. The limit is 25 MB. Link to it instead?' });
+    if (!f.size) return showDocs('file', { err: f.name + ' is empty.' });
+    if (navigator.onLine === false) return showDocs('file', { err: OFFLINE_MSG });
+    var xhr = new XMLHttpRequest(), name = docName;
+    docUp = { name: f.name, type: f.type, size: f.size, pct: 0, xhr: xhr };
+    docMsg = null; renderDocs();
+    xhr.open('POST', docBase(name) + '/docs');
+    xhr.setRequestHeader('X-Triage', '1');
+    xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+    xhr.setRequestHeader('X-File-Name', encodeURIComponent(f.name));
+    xhr.setRequestHeader('X-File-Type', f.type || '');
+    xhr.upload.onprogress = function (e) {
+      if (!e.lengthComputable || !docUp || docUp.xhr !== xhr) return;
+      docUp.pct = Math.min(99, Math.round(e.loaded / e.total * 100));
+      var bar = document.getElementById('docBar'), t = document.getElementById('docPct');
+      if (bar) { bar.style.width = docUp.pct + '%'; bar.parentNode.setAttribute('aria-valuenow', docUp.pct); }
+      if (t) t.textContent = 'Uploading… ' + docUp.pct + '% of ' + docSize(docUp.size);
+    };
+    xhr.onload = function () {
+      if (!docUp || docUp.xhr !== xhr) return;
+      var data = {}; try { data = JSON.parse(xhr.responseText); } catch (_) { /* not JSON */ }
+      docUp = null;
+      if (xhr.status >= 200 && xhr.status < 300) {
+        toast('Added ' + f.name + '.', true);
+        showDocs('list');
+        return refreshDocs();
+      }
+      if (data.code === 'auth' || data.code === 'setup') setTimeout(boot, 0);
+      var e = new Error(data.error || 'The upload failed (' + xhr.status + ').'); e.code = data.code;
+      showDocs('file', docFail(e));
+    };
+    xhr.onerror = xhr.ontimeout = function () {
+      if (!docUp || docUp.xhr !== xhr) return;
+      docUp = null; showDocs('file', { err: OFFLINE_MSG });
+    };
+    xhr.send(f);
+  }
+
+  function addDocLink() {
+    var nm = document.getElementById('docLinkName').value.trim(), url = document.getElementById('docLinkUrl').value.trim();
+    var keep = { name: nm, url: url };
+    if (!nm) { showDocs('link', Object.assign({ err: 'Give the link a name.' }, keep)); return document.getElementById('docLinkName').focus(); }
+    if (!/^https?:\/\/\S+$/i.test(url)) { showDocs('link', Object.assign({ err: 'Links must start with http:// or https://.' }, keep)); return document.getElementById('docLinkUrl').focus(); }
+    var go = docBody.querySelector('[data-doc-addlink]'); if (go) go.disabled = true;
+    api('POST', docBase(docName) + '/links', { name: nm, url: url }).then(function () {
+      toast('Added ' + nm + '.', true);
+      showDocs('list');
+      return refreshDocs();
+    }, function (e) { showDocs('link', docFail(e, keep)); });
+  }
+
+  function removeDoc(id) {
+    var d = docsOf(docName).filter(function (x) { return x.id === id; })[0], name = docName;
+    if (!d) return;
+    confirmDialog({ title: 'Remove document?', message: 'Remove ' + d.name + ' from ' + name + '? Everyone on the project loses access to it.', ok: 'Remove' }).then(function (ok) {
+      if (!ok) return;
+      api('DELETE', docBase(name) + '/docs/' + id).then(function () {
+        toast('Removed ' + d.name + '.', true);
+        return refreshDocs();
+      }, function (e) { showDocs('list', { err: sharingErr(e) }); });
+    });
+  }
+
+  function openDocView(id) {
+    var name = docName, d = docsOf(name).filter(function (x) { return x.id === id; })[0];
+    if (!d) return;
+    var url = docFileUrl(name, id);
+    document.getElementById('dvTitle').textContent = d.name;
+    document.getElementById('dvDown').href = docFileUrl(name, id, true);
+    document.getElementById('dvOpen').href = url;
+    document.getElementById('dvBody').innerHTML = d.type === 'application/pdf'
+      ? '<iframe src="' + esc(url) + '" title="' + esc(d.name) + '"></iframe><p>Can’t see the preview? Use Open in new tab or Download.</p>'
+      : '<img src="' + esc(url) + '" alt="' + esc(d.name) + '">';
+    docViewBg.classList.add('open');
+    document.getElementById('dvClose').focus({ preventScroll: true });
+  }
+  function closeDocView() {
+    if (!docViewBg.classList.contains('open')) return false;
+    docViewBg.classList.remove('open');
+    document.getElementById('dvBody').innerHTML = ''; // stops the viewer
+    return true;
+  }
+  document.getElementById('dvClose').addEventListener('click', closeDocView);
+  docViewBg.addEventListener('click', function (e) { if (e.target === docViewBg) closeDocView(); });
+
+  docBg.addEventListener('click', function (e) {
+    if (e.target === docBg) return closeDocs();
+    var b = e.target.closest('button'); if (!b) return;
+    var d = b.dataset;
+    if (d.docDone) closeDocs();
+    else if (d.docBack) { if (docUp) { docUp.xhr.abort(); docUp = null; } showDocs('list'); }
+    else if (d.docMode) {
+      if (docUp) return;
+      showDocs(d.docMode);
+      var f = document.getElementById('docLinkName'); if (f) f.focus();
+    }
+    else if (d.docPick) document.getElementById('docFile').click();
+    else if (d.docAddlink) addDocLink();
+    else if (d.docView) openDocView(d.docView);
+    else if (d.docRm) removeDoc(d.docRm);
+  });
+  docBg.addEventListener('change', function (e) {
+    if (e.target.id !== 'docFile' || !e.target.files.length) return;
+    var f = e.target.files[0]; e.target.value = '';
+    startUpload(f);
+  });
+  docBg.addEventListener('dragover', function (e) {
+    var z = e.target.closest('.dx-drop'); if (!z) return;
+    e.preventDefault(); z.classList.add('over');
+  });
+  docBg.addEventListener('dragleave', function (e) { var z = e.target.closest('.dx-drop'); if (z) z.classList.remove('over'); });
+  docBg.addEventListener('drop', function (e) {
+    var z = e.target.closest('.dx-drop'); if (!z) return;
+    e.preventDefault(); z.classList.remove('over');
+    if (e.dataTransfer.files.length) startUpload(e.dataTransfer.files[0]);
+  });
+  docBg.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && e.target.id && e.target.id.indexOf('docLink') === 0) { e.preventDefault(); addDocLink(); }
+  });
+
   /* ---------- sharing: share dialog, leave / stop sharing, invitations ----------
    * These are direct requests (not queued changes): they need the network, so offline says so. */
   var OFFLINE_MSG = 'You’re offline — try again when you’re connected.';
@@ -3005,53 +3424,66 @@
   // Pick up what the server changed: own board, shared boards, and the archive (leaving leaves archived copies).
   function reloadSharing() {
     return loadBoard().then(function () { if (archLoaded) return loadArchive(); }).then(function () {
-      if (projBg.classList.contains('open')) renderProjList();
+      if (psBg.classList.contains('open')) renderSettings();
     });
   }
 
-  var shareBg = document.getElementById('shareBg'), shName = document.getElementById('shName'), shUser = document.getElementById('shUser');
+  var shareBg = document.getElementById('shareBg'), shUser = document.getElementById('shUser');
   var shErr = document.getElementById('shErr'), shBusy = document.getElementById('shBusy'), shGo = document.getElementById('shGo'), shCancel = document.getElementById('shCancel');
   var shareProj = '', shareWorking = false;
-  function openShare(project) { // project '' = a new shared project (asks for its name)
+  var shUnitFld = document.getElementById('shUnitFld');
+  function shTicked() { return ticked(shUnitFld); }
+  function shSync() { shGo.disabled = shareWorking || (unitsOn && !shTicked().length); }
+  function openShare(project) {
     shareProj = project;
-    document.getElementById('shTitle').textContent = project ? 'Share ' + project : 'New shared project';
-    document.getElementById('shNameFld').hidden = !!project;
-    shName.value = shUser.value = ''; shErr.textContent = ''; shBusy.hidden = true;
+    document.getElementById('shTitle').textContent = 'Share ' + project;
+    shUser.value = ''; shErr.textContent = ''; shBusy.hidden = true;
+    // With units on, I share with my unit's members (ticked) instead of typing a username.
+    document.getElementById('shUserFld').hidden = unitsOn;
+    shUnitFld.hidden = !unitsOn;
+    if (unitsOn) {
+      // Adding people to a project that's already shared: only list who isn't in it yet.
+      var s = project && sharedOf(project), inIt = (s && sharedOthers(s)) || [];
+      var others = unitOthers().filter(function (m) { return !inIt.some(function (x) { return x.toLowerCase() === m.toLowerCase(); }); });
+      shUnitFld.innerHTML = !myUnit ? '<p class="psub">Join a unit to share projects.</p><button type="button" class="btn" id="shAcct">Open your account</button>'
+        : ticksHTML(others, inIt.length ? 'Everyone in ' + esc(myUnit.name) + ' is already in it.' : '');
+    }
     setShareBusy(false);
     shareBg.classList.add('open');
-    (project ? shUser : shName).focus();
+    (unitsOn ? shUnitFld.querySelector('input, button') || shCancel : shUser).focus();
   }
   function closeShare() { if (shareWorking) return; shareBg.classList.remove('open'); }
   function setShareBusy(on) {
     shareWorking = on;
-    shName.disabled = shUser.disabled = shGo.disabled = shCancel.disabled = on;
+    shUser.disabled = shCancel.disabled = on;
+    [].forEach.call(shUnitFld.querySelectorAll('input'), function (i) { i.disabled = on; });
     shBusy.hidden = !on;
+    shSync();
   }
+  shUnitFld.addEventListener('change', shSync);
+  outsideEvents(shUnitFld);
+  shUnitFld.addEventListener('click', function (e) { if (e.target.id === 'shAcct') { closeShare(); openAccount(); } });
   function submitShare() {
-    if (shareWorking) return;
-    var project = shareProj || shName.value.trim(), invite = shUser.value.trim().replace(/^@/, '');
-    if (!project) { shErr.textContent = 'Type a project name.'; shName.focus(); return; }
-    if (!invite) { shErr.textContent = 'Type their GitHub username.'; shUser.focus(); return; }
+    if (shareWorking || shGo.disabled) return;
+    var project = shareProj, invite = unitsOn ? shTicked() : shUser.value.trim().replace(/^@/, '');
+    if (!unitsOn && !invite) { shErr.textContent = 'Type their GitHub username.'; shUser.focus(); return; }
     shErr.textContent = ''; setShareBusy(true);
     api('POST', '/api/shared', { project: project, invite: invite }).then(function (r) {
       setShareBusy(false); closeShare();
-      toast('Shared ' + r.shared.name + ' with @' + invite + '. They’ll see an invitation in Triage Board.'); // long: stays the default 3s
+      toast('Shared ' + r.shared.name + ' with ' + [].concat(invite).map(function (l) { return '@' + l; }).join(', ') + '. They’ll see an invitation in Triage Board.'); // long: stays the default 3s
       reloadSharing();
     }, function (e) {
       setShareBusy(false); shErr.textContent = sharingErr(e);
-      (shareProj || !shName.value.trim() ? shUser : shName).focus();
+      (unitsOn ? shGo : shUser).focus();
     });
   }
   shGo.addEventListener('click', submitShare);
   shCancel.addEventListener('click', closeShare);
   shareBg.addEventListener('click', function (e) { if (e.target === shareBg) closeShare(); });
-  shareBg.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); submitShare(); } });
-  document.getElementById('pShareNew').addEventListener('click', function () { openShare(''); });
-
-  document.getElementById('plist').addEventListener('click', function (e) {
-    var b = e.target.closest('.psh'); if (b) openShare(b.dataset.p);
-    b = e.target.closest('.pleave'); if (!b) return;
-    var s = sharedOf(b.dataset.p); if (!s) return;
+  shareBg.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.id !== 'shAcct') { e.preventDefault(); submitShare(); } });
+  // Owner with someone else in it: Stop sharing. Not the owner: Leave.
+  function leaveShared(s) {
+    if (!s) return;
     var mine = sharedMine(s), name = s.name, others = (sharedOthers(s) || []).map(function (x) { return '@' + x; }).join(', ');
     confirmDialog({
       title: mine ? 'Stop sharing ' + name + '?' : 'Leave ' + name + '?', ok: mine ? 'Stop sharing' : 'Leave',
@@ -3070,7 +3502,7 @@
         reloadSharing();
       }, function (er) { toast(sharingErr(er)); });
     });
-  });
+  }
 
   // Invitations: sidebar entry with a count, and a dialog to join or decline each.
   var invBg = document.getElementById('invBg'), invListEl = document.getElementById('invList'), navInv = document.getElementById('navInv');
@@ -3126,6 +3558,305 @@
   });
   document.getElementById('invClose').addEventListener('click', function () { invBg.classList.remove('open'); });
   invBg.addEventListener('click', function (e) { if (e.target === invBg) invBg.classList.remove('open'); });
+
+  /* ---------- units: account panel, setup card, builder, join, leave ----------
+   * A unit is a group of colleagues with a name and a unique pixel character. I can be in one.
+   * Units off on the server (s.units false): none of this shows and sharing keeps the free-text username. */
+  var unitsOn = false, myUnit = null, sessionNow = null;
+  var allUnits = [], myRole = null, people = {}, admins = []; // 'admin' | 'se' | 'agent' | null; people: login -> role (Admin panel)
+  var acctBg = document.getElementById('acctBg'), acUnitEl = document.getElementById('acUnit'), acctResult = '';
+  var UN = Crew.UNIT;
+  function unitFlagKey() { return 'tb-unit-setup:' + who; }
+  function markUnitSetup() { try { localStorage.setItem(unitFlagKey(), '1'); } catch (_) {} showUnitCard(); }
+  function showUnitCard() {
+    var seen = false; try { seen = !!localStorage.getItem(unitFlagKey()); } catch (_) {}
+    // An SE has to be in a unit: no Later for them, the card stays until they are.
+    var needRole = unitsOn && !myRole, needUnit = unitsOn && !!myRole && !myUnit && (!seen || myRole === 'se');
+    document.getElementById('ucLater').hidden = myRole === 'se';
+    document.getElementById('unitCard').hidden = !(needRole || needUnit);
+    document.getElementById('ucRole').hidden = !needRole;
+    document.getElementById('ucUnit').hidden = !needUnit;
+    document.getElementById('ucCreate').hidden = myRole === 'agent'; // Agents join; SEs create
+  }
+  var ROLE_NAME = { admin: 'Admin', se: 'SE', agent: 'Agent' };
+  function chooseRole(role) {
+    api('POST', '/api/units/role', { role: role }).then(function () {
+      myRole = role; showUnitCard(); unitChanged(); render(); toast('You’re an ' + ROLE_NAME[role] + '.', true);
+    }, function (e) { refreshMyUnit().then(unitChanged); toast(unitsErr(e)); });
+  }
+  function setUnit(u) { var was = JSON.stringify(myUnit && myUnit.char); myUnit = u || null; showUnitCard(); if (page === 'timesheet' && was !== JSON.stringify(myUnit && myUnit.char)) renderHoot(); }
+  function unitsErr(e) { return e.code === 'units-off' ? 'Units aren’t set up on this server yet.' : sharingErr(e); }
+  // Re-read the unit list; true when my unit changed.
+  function refreshMyUnit() {
+    return api('GET', '/api/units').then(function (r) {
+      var mine = r.units.filter(function (u) { return u.id === r.mine; })[0] || null, changed = JSON.stringify(mine) !== JSON.stringify(myUnit);
+      var was = myRole;
+      people = r.people || {}; admins = r.admins || []; allUnits = r.units;
+      myRole = admins.indexOf(myLogin) >= 0 ? 'admin' : people[myLogin] || null;
+      setUnit(mine); return changed || was !== myRole;
+    }, function () { return false; });
+  }
+  function charHTML(c, size) { return Crew.unitSvg(c, size, false); }
+
+  function openAccount(result) {
+    acctResult = result || '';
+    renderAccount();
+    acctBg.classList.add('open');
+    if (unitsOn) refreshMyUnit().then(function () { if (acctBg.classList.contains('open')) renderAccount(); render(); });
+  }
+  function closeAccount() { acctBg.classList.remove('open'); }
+  function renderAccount() {
+    var s = sessionNow || {}, gh = s.mode === 'github';
+    var av = document.getElementById('acAvatar'), repoA = document.getElementById('acRepo');
+    av.hidden = !gh; if (gh) av.src = s.user.avatar || '';
+    document.getElementById('acName').textContent = gh ? '@' + s.user.login : 'Local mode';
+    document.getElementById('acNote').textContent = gh ? '' : 'Saved on this computer';
+    document.getElementById('acNote').hidden = gh;
+    repoA.hidden = !gh; if (gh) { repoA.textContent = s.repo; repoA.href = 'https://github.com/' + s.repo; }
+    document.getElementById('signOut').hidden = !gh;
+    var h = acctResult ? '<p class="acct-result" role="status">' + esc(acctResult) + '</p>' : '';
+    var se = myRole === 'se' || myRole === 'admin';
+    if (unitsOn && myRole) h += '<p class="acct-role">Your role: <span class="role-badge">' + ROLE_NAME[myRole] + '</span></p>';
+    if (unitsOn && !myRole) {
+      h += '<div class="acct-unit"><h3>What’s your role?</h3><p class="psub"><b>SE</b>: you set up units and share projects with them. <b>Agent</b>: you join a unit and work in the projects your SEs share with you. You choose once.</p>' +
+        '<div class="acct-btns"><button class="btn primary sm" id="acRoleSe">SE</button><button class="btn sm" id="acRoleAgent">Agent</button></div></div>';
+    }
+    if (unitsOn && myUnit) {
+      h += '<div class="acct-unit"><h3>Your unit</h3><div class="acct-unit-top">' + charHTML(myUnit.char, 64) +
+        '<div><b>' + esc(myUnit.name) + '</b><span class="acct-members">' + myUnit.members.length + (myUnit.members.length === 1 ? ' member: ' : ' members: ') +
+        esc(myUnit.members.map(function (m) { return '@' + m; }).join(', ')) + '</span></div></div>' +
+        achievementsHTML(myUnit) +
+        '<div class="acct-btns">' + (se ? '<button class="btn sm" id="acRename">Rename</button><button class="btn sm" id="acChange">Change character</button>' : '') +
+        '<button class="btn sm danger" id="acLeave">Leave unit</button></div></div>';
+    } else if (unitsOn && myRole) {
+      h += '<div class="acct-unit"><h3>Your unit</h3><p class="psub">You’re not in a unit. ' + (se ? 'You need one to share projects. ' : '') + 'You can still join projects others share with you.</p>' +
+        '<div class="acct-btns">' + (se ? '<button class="btn primary sm" id="acCreate">Create a unit</button>' : '') + '<button class="btn ' + (se ? '' : 'primary ') + 'sm" id="acJoin">Join a unit</button></div></div>';
+    }
+    if (unitsOn && myRole === 'admin') h += peopleHTML();
+    acUnitEl.innerHTML = h;
+  }
+  function achievementsHTML(u) {
+    var list = (u.badges || []).slice().reverse();
+    return '<div class="acct-ach"><h4>Achievements</h4>' + (list.length
+      ? '<div class="acct-badges">' + list.map(function (b) { return '<div class="acct-badge">' + Crew.badgeSvg(b.place, b.year, 40) + '<span>' + ORD[b.place - 1] + '</span></div>'; }).join('') + '</div>'
+      : '<p class="psub" role="status">No badges yet. Win a race to earn one.</p>') + '</div>';
+  }
+  // Admin only: everyone known (roles and units) with an SE / Agent toggle.
+  function peopleHTML() {
+    var logins = [];
+    function add(l) { l = String(l).toLowerCase(); if (logins.indexOf(l) < 0) logins.push(l); }
+    Object.keys(people).forEach(add); admins.forEach(add);
+    allUnits.forEach(function (u) { u.members.forEach(add); });
+    logins.sort();
+    return '<div class="acct-unit"><h3>People</h3><ul class="plist ppl" id="acPeople">' + logins.map(function (l) {
+      var u = allUnits.filter(function (x) { return x.members.some(function (m) { return m.toLowerCase() === l; }); })[0];
+      var ctl = admins.indexOf(l) >= 0 ? '<span class="role-badge">Admin</span>'
+        : '<div class="seg-toggle" role="group" aria-label="Role of @' + esc(l) + '">' + ['se', 'agent'].map(function (r) {
+          return '<button type="button" data-login="' + esc(l) + '" data-r="' + r + '" aria-pressed="' + (people[l] === r) + '">' + ROLE_NAME[r] + '</button>';
+        }).join('') + '</div>';
+      return '<li><span class="pn">@' + esc(l) + '<small class="ppl-unit">' + (u ? esc(u.name) : 'No unit') + '</small></span>' + ctl + '</li>';
+    }).join('') + '</ul></div>';
+  }
+  document.getElementById('who').addEventListener('click', function () { openAccount(); });
+  document.getElementById('who').addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openAccount(); } });
+  document.getElementById('acClose').addEventListener('click', closeAccount);
+  acctBg.addEventListener('click', function (e) { if (e.target === acctBg) closeAccount(); });
+  acUnitEl.addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.login) {
+      if (b.getAttribute('aria-pressed') === 'true') return;
+      api('POST', '/api/units/role', { login: b.dataset.login, role: b.dataset.r }).then(function (r) {
+        people[r.login] = r.role; renderAccount();
+        toast('@' + r.login + ' is now ' + (r.role === 'se' ? 'an SE' : 'an Agent') + '.', true);
+      }, function (er) { toast(unitsErr(er)); });
+      return;
+    }
+    if (b.id === 'acRoleSe' || b.id === 'acRoleAgent') chooseRole(b.id === 'acRoleSe' ? 'se' : 'agent');
+    else if (b.id === 'acCreate') openBuilder('create');
+    else if (b.id === 'acChange') openBuilder('change');
+    else if (b.id === 'acJoin') openJoin();
+    else if (b.id === 'acRename') openRename();
+    else if (b.id === 'acLeave') leaveUnit();
+  });
+  document.getElementById('ucSe').addEventListener('click', function () { chooseRole('se'); });
+  document.getElementById('ucAgent').addEventListener('click', function () { chooseRole('agent'); });
+  document.getElementById('ucCreate').addEventListener('click', function () { openBuilder('create'); });
+  document.getElementById('ucJoin').addEventListener('click', openJoin);
+  document.getElementById('ucLater').addEventListener('click', markUnitSetup);
+  // After any change: refresh the panel behind and the share dialog's list.
+  function unitChanged() { if (acctBg.classList.contains('open')) renderAccount(); }
+
+  // ----- builder -----
+  var ubBg = document.getElementById('ubBg'), ubErr = document.getElementById('ubErr'), ubGo = document.getElementById('ubGo'), ubName = document.getElementById('ubName');
+  var ub = null, ubWorking = false; // { mode, body, color, eyes, hat, hc ('auto' | 0-10), others }
+  function ubChar(over) { // the character for the current picks, with one option swapped; Auto resolved
+    var c = { body: ub.body, color: ub.color, eyes: ub.eyes, hat: ub.hat, hc: ub.hc };
+    for (var k in over) c[k] = over[k];
+    var col = UN.colored.indexOf(c.hat) >= 0;
+    return { body: c.body, color: c.color, eyes: c.eyes, hat: c.hat, hatColor: !col ? null : c.hc === 'auto' ? Crew.autoHatColor(c.color) : c.hc };
+  }
+  function ubKey(c) { return [c.body, c.color, c.eyes, c.hat, c.hatColor === null ? '' : c.hatColor].join('|'); }
+  function ubOwner(c) { var k = ubKey(c); return ub.others.filter(function (u) { return ubKey(u.char) === k; })[0] || null; }
+  var LOCK_SVG = '<span class="lock" aria-hidden="true"><svg viewBox="0 0 12 14"><rect x="0" y="6" width="12" height="8" rx="2"/><path d="M3 7V4a3 3 0 0 1 6 0v3" fill="none" stroke="currentColor" stroke-width="2"/></svg></span>';
+  function ubOpts(g, vals, names, sel, draw, extra) {
+    return vals.map(function (v) {
+      var cand = ubChar(g === 'hc' ? { hc: v } : (function () { var o = {}; o[g] = v; return o; })());
+      var owner = v === sel ? null : ubOwner(cand), label = names[vals.indexOf(v)] || String(v);
+      return '<button type="button" class="ub-o' + (v === 'auto' ? ' auto' : '') + '" data-g="' + g + '" data-v="' + v + '" aria-pressed="' + (v === sel) + '" aria-label="' + label +
+        '" title="' + (owner ? esc(owner.name) + ' already has this combination' : label) + '"' + (owner ? ' disabled' : '') + '>' + draw(v, cand) + (owner ? LOCK_SVG : '') + '</button>';
+    }).join('');
+  }
+  function renderBuilder() {
+    var fo = document.activeElement, fg = fo && fo.dataset && fo.dataset.g ? fo.dataset.g + ':' + fo.dataset.v : '';
+    var cur = ubChar({}), owner = ubOwner(cur), colored = UN.colored.indexOf(ub.hat) >= 0;
+    document.getElementById('ubPreview').innerHTML = Crew.unitSvg(cur, 96, true);
+    var st = document.getElementById('ubStatus');
+    st.className = 'ub-status' + (owner ? ' taken' : '');
+    st.textContent = owner ? owner.name + ' already has this character. Change one part.' : 'This character is free.';
+    document.getElementById('ubBodyN').textContent = '- ' + UN.bodies[ub.body];
+    document.getElementById('ubColorN').textContent = '- ' + UN.colors[ub.color];
+    document.getElementById('ubEyesN').textContent = '- ' + ub.eyes;
+    document.getElementById('ubHatN').textContent = '- ' + ub.hat;
+    var idx = function (n) { var a = []; for (var i = 0; i < n; i++) a.push(i); return a; };
+    var sprite = function (v, cand) { return charHTML(cand, 36); };
+    document.getElementById('ubBody').innerHTML = ubOpts('body', idx(10), UN.bodies, ub.body, sprite);
+    document.getElementById('ubColor').innerHTML = ubOpts('color', idx(9), UN.colors, ub.color, function (v) { return '<span class="sw" style="background:' + UN.swatch[v] + '"></span>'; });
+    document.getElementById('ubEyes').innerHTML = ubOpts('eyes', UN.eyes, UN.eyes, ub.eyes, sprite);
+    document.getElementById('ubHat').innerHTML = ubOpts('hat', UN.hats, UN.hats, ub.hat, sprite);
+    document.getElementById('ubHcRow').hidden = !colored;
+    document.getElementById('ubHcN').textContent = '- ' + (ub.hc === 'auto' ? 'auto' : UN.hatColors[ub.hc]);
+    document.getElementById('ubHc').innerHTML = ubOpts('hc', idx(11).concat('auto'), UN.hatColors.concat('Auto'), ub.hc, function (v) {
+      return v === 'auto' ? 'Auto' : '<span class="sw" style="background:' + UN.swatch[v] + '"></span>';
+    });
+    ubGo.disabled = ubWorking || !!owner;
+    if (fg) { var again = ubBg.querySelector('[data-g="' + fg.split(':')[0] + '"][data-v="' + fg.split(':')[1] + '"]'); if (again && !again.disabled) again.focus(); }
+  }
+  function openBuilder(mode) {
+    ubErr.textContent = '';
+    api('GET', '/api/units').then(function (r) {
+      var mine = r.units.filter(function (u) { return u.id === r.mine; })[0] || null;
+      if (mine !== null || myUnit) setUnit(mine);
+      if (mode === 'create' && mine) { unitChanged(); closeBuilder(); return toast('You’re already in ' + mine.name + '.'); }
+      if (mode === 'change' && !mine) { unitChanged(); return toast('You’re not in a unit.'); }
+      ub = { mode: mode, body: 0, color: 0, eyes: 'dots', hat: 'none', hc: 'auto', others: r.units.filter(function (u) { return u.id !== r.mine; }) };
+      if (mode === 'change') {
+        var c = mine.char; ub.body = c.body; ub.color = c.color; ub.eyes = c.eyes; ub.hat = c.hat; ub.hc = c.hatColor === null ? 'auto' : c.hatColor;
+      } else { // start on a free combination
+        var free = false;
+        for (var b = 0; b < 10 && !free; b++) for (var k = 0; k < 9 && !free; k++) if (!ubOwner(ubChar({ body: b, color: k }))) { ub.body = b; ub.color = k; free = true; }
+      }
+      document.getElementById('ubTitle').textContent = mode === 'create' ? 'Create your unit' : 'Change character';
+      document.getElementById('ubNameFld').hidden = mode !== 'create';
+      ubName.value = '';
+      ubGo.textContent = mode === 'create' ? 'Create unit' : 'Save character';
+      ubWorking = false; ubName.disabled = false;
+      renderBuilder();
+      ubBg.classList.add('open');
+      (mode === 'create' ? ubName : ubGo).focus();
+    }, function (e) { toast(unitsErr(e)); });
+  }
+  function closeBuilder() { if (!ubWorking) ubBg.classList.remove('open'); }
+  document.getElementById('ubCancel').addEventListener('click', closeBuilder);
+  ubBg.addEventListener('click', function (e) {
+    if (e.target === ubBg) return closeBuilder();
+    var b = e.target.closest('.ub-o'); if (!b || b.disabled || ubWorking) return;
+    var v = b.dataset.v; ub[b.dataset.g] = b.dataset.g === 'body' || b.dataset.g === 'color' || (b.dataset.g === 'hc' && v !== 'auto') ? Number(v) : v;
+    ubErr.textContent = ''; renderBuilder();
+  });
+  ubName.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); submitBuilder(); } });
+  ubGo.addEventListener('click', submitBuilder);
+  function submitBuilder() {
+    if (ubWorking || ubGo.disabled) return;
+    var create = ub.mode === 'create', name = ubName.value.trim();
+    if (create && !name) { ubErr.textContent = 'Give the unit a name.'; ubName.focus(); return; }
+    ubErr.textContent = ''; ubWorking = true; ubGo.disabled = true; ubName.disabled = true;
+    var char = ubChar({});
+    api('POST', create ? '/api/units' : '/api/units/character', create ? { name: name, char: char } : { char: char }).then(function (r) {
+      ubWorking = false; ubName.disabled = false; setUnit(r.unit); ubBg.classList.remove('open'); markUnitSetup(); unitChanged();
+      toast(create ? 'Created ' + r.unit.name + '.' : 'Character changed.', true);
+    }, function (e) {
+      ubWorking = false; ubName.disabled = false; ubErr.textContent = unitsErr(e);
+      if (e.status === 409) refreshMyUnit().then(function () { return api('GET', '/api/units'); }).then(function (r) {
+        ub.others = r.units.filter(function (u) { return u.id !== r.mine; }); renderBuilder();
+      }, function () {});
+      else renderBuilder();
+    });
+  }
+
+  // ----- join -----
+  var ujBg = document.getElementById('ujBg'), ujList = document.getElementById('ujList'), ujErr = document.getElementById('ujErr'), ujBusy = false;
+  function openJoin() {
+    ujErr.textContent = ''; ujList.innerHTML = '';
+    api('GET', '/api/units').then(function (r) {
+      if (r.mine) { refreshMyUnit().then(unitChanged); return toast('You’re already in a unit.'); }
+      ujList.innerHTML = r.units.length ? r.units.map(function (u) {
+        return '<li>' + charHTML(u.char, 40) + '<span class="uj-txt"><b>' + esc(u.name) + '</b><small>' + u.members.length + (u.members.length === 1 ? ' member: ' : ' members: ') +
+          esc(u.members.map(function (m) { return '@' + m; }).join(', ')) + '</small></span><button class="btn primary sm" data-id="' + esc(u.id) + '">Join</button></li>';
+      }).join('') : '<li>No units yet. Create the first one.</li>';
+      ujBg.classList.add('open');
+      var b = ujList.querySelector('button'); if (b) b.focus();
+    }, function (e) { toast(unitsErr(e)); });
+  }
+  function closeJoin() { ujBg.classList.remove('open'); }
+  document.getElementById('ujClose').addEventListener('click', closeJoin);
+  ujBg.addEventListener('click', function (e) { if (e.target === ujBg) closeJoin(); });
+  ujList.addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-id]'); if (!b || ujBusy) return;
+    ujBusy = true; ujErr.textContent = ''; b.disabled = true;
+    api('POST', '/api/units/join', { id: b.dataset.id }).then(function (r) {
+      ujBusy = false; setUnit(r.unit); closeJoin(); markUnitSetup(); unitChanged(); toast('Joined ' + r.unit.name + '.', true);
+    }, function (er) {
+      ujBusy = false; b.disabled = false; ujErr.textContent = unitsErr(er);
+      if (er.status === 404) openJoin(); // it's gone: show the list again
+    });
+  });
+
+  // ----- rename -----
+  var urBg = document.getElementById('urBg'), urName = document.getElementById('urName'), urErr = document.getElementById('urErr'), urGo = document.getElementById('urGo'), urWorking = false;
+  function openRename() { urName.value = myUnit ? myUnit.name : ''; urErr.textContent = ''; urBg.classList.add('open'); urName.focus(); urName.select(); }
+  function closeRename() { if (!urWorking) urBg.classList.remove('open'); }
+  function submitRename() {
+    if (urWorking) return;
+    var name = urName.value.trim();
+    if (!name) { urErr.textContent = 'Give the unit a name.'; return; }
+    urErr.textContent = ''; urWorking = true; urGo.disabled = true;
+    api('POST', '/api/units/rename', { name: name }).then(function (r) {
+      urWorking = false; urGo.disabled = false; setUnit(r.unit); urBg.classList.remove('open'); unitChanged(); toast('Renamed to ' + r.unit.name + '.', true);
+    }, function (e) { urWorking = false; urGo.disabled = false; urErr.textContent = unitsErr(e); });
+  }
+  urGo.addEventListener('click', submitRename);
+  document.getElementById('urCancel').addEventListener('click', closeRename);
+  urBg.addEventListener('click', function (e) { if (e.target === urBg) closeRename(); });
+  urName.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); submitRename(); } });
+
+  // ----- leave -----
+  function leaveUnit() {
+    var u = myUnit; if (!u) return;
+    confirmDialog({
+      title: 'Leave ' + u.name + '?', ok: 'Leave unit',
+      message: 'Leaving ' + u.name + ' also leaves the shared projects of its members that you joined. Projects you created stay shared with the others.'
+    }).then(function (ok) {
+      if (!ok) return;
+      api('POST', '/api/units/leave').then(function (r) {
+        var left = r.left || [], kept = r.kept || [], failed = r.failed || [];
+        var msg = 'Left ' + u.name + '.' + (left.length ? ' You also left: ' + left.join(', ') + '.' : '') +
+          (kept.length ? ' Still shared with the others: ' + kept.join(', ') + '.' : '') +
+          (failed.length ? ' Couldn’t leave: ' + failed.map(function (f) { return f.name + ' (' + f.error + ')'; }).join(', ') + '.' : '');
+        left.forEach(function (n) { var s = sharedOf(n); if (s) delete shared[s.repo]; if (filters.project === n) filters.project = 'all'; });
+        setUnit(null); markUnitSetup(); acctResult = msg; unitChanged();
+        toast(msg, true); reloadSharing();
+      }, function (e) { toast(unitsErr(e)); });
+    });
+  }
+
+  // Once per load: invite people who joined my unit since to my shared projects.
+  function syncUnit() {
+    if (!unitsOn || !myUnit) return;
+    api('POST', '/api/units/sync').then(function (r) {
+      var list = (r && r.invited) || []; if (!list.length) return;
+      toast('Invited ' + list.map(function (i) { return i.login + ' to ' + i.project; }).join(', ') + '.');
+    }, function () {});
+  }
 
   /* ---------- toast ---------- */
   // A message at the bottom of the screen. With `undo` it also shows an Undo
@@ -3585,6 +4316,7 @@
     } else if (act === 'type') {
       snipFilter.type = btn.dataset.type; renderSnippets();
     } else if (act === 'goproj') {
+      visitProject(btn.dataset.p);
       filters.prio = 'all'; filters.project = btn.dataset.p; filters.group = 'all';
       showPage('board'); render();
     } else if (act === 'openitem') {
@@ -4134,6 +4866,24 @@
 
   function tsCell(v) { return v ? TU.fmtMins(v) : '<span class="ts-nil" aria-label="nothing">–</span>'; }
 
+  /* Hoot's patch fills the gap between the title and the bars when the header is wide (Crew.patchWide), else sits under the title at 200px.
+     The first paint is 200px; the width the browser then gives it is measured and the patch redrawn once at that width. */
+  var hootMood = 'idle', hootW = 0;
+  function renderHoot() {
+    var hootEl = document.getElementById('tsHoot'), hero = hootEl.parentNode;
+    hootEl.classList.toggle('wide', Crew.patchWide(hero.clientWidth));
+    Crew.setBuddy(unitsOn && myUnit ? myUnit.char : null); // his unit's character walks with him on the wide patch
+    hootEl.innerHTML = Crew.patchHTML(hootMood, hootW || 200);
+    var w = Crew.layout(hootEl.clientWidth).w;
+    if (hootEl.clientWidth && w !== (hootW || 200)) { hootEl.innerHTML = Crew.patchHTML(hootMood, w); }
+    hootW = hootEl.clientWidth ? w : hootW;
+    Crew.walk(hootEl);
+  }
+  if (window.ResizeObserver) new ResizeObserver(function () {
+    var hootEl = document.getElementById('tsHoot');
+    if (hootEl.parentNode.clientWidth && hootEl.innerHTML && (Crew.patchWide(hootEl.parentNode.clientWidth) !== hootEl.classList.contains('wide') || Crew.layout(hootEl.clientWidth).w !== hootW)) renderHoot();
+  }).observe(document.getElementById('tsHoot').parentNode);
+
   function renderTimesheet() {
     var d = tsData(), today = todayStr();
     // project filter
@@ -4150,9 +4900,8 @@
     var longRun = !!board.timer && timerMins(board.timer, Date.now()) > LONG_TIMER_MINS;
     var hl = TU.weekHealth(today, tsBoardMins(), coMins());
     document.getElementById('tsHealth').innerHTML = Crew.enabled() ? tsHealthHTML(hl) : '';
-    var hootEl = document.getElementById('tsHoot');
-    hootEl.innerHTML = Crew.patchHTML(Crew.timesheetMood(hl, longRun));
-    Crew.walk(hootEl);
+    hootMood = Crew.timesheetMood(hl, longRun);
+    renderHoot();
 
     if (!d.entries.length) {
       tsBodyEl.innerHTML = Crew.bubble('hoot', 'sleep', 52, 'Nothing logged this week.<br>Start a timer on a card, or add time from an item’s popup.');
@@ -4266,12 +5015,19 @@
       if (closeConfirm(false)) return;
       if (closeLong(null)) return;
       if (closePh()) return;
+      if (closeDocView()) return;
+      if (docBg.classList.contains('open')) return closeDocs();
       if (qaBg.classList.contains('open')) return qaClose();
       if (modalBg.classList.contains('open')) return closeModal();
       if (snipBg.classList.contains('open')) return closeSnip();
+      if (urBg.classList.contains('open')) return closeRename();
+      if (ujBg.classList.contains('open')) return closeJoin();
+      if (ubBg.classList.contains('open')) return closeBuilder();
       if (shareBg.classList.contains('open')) return closeShare();
+      if (acctBg.classList.contains('open')) return closeAccount();
       if (invBg.classList.contains('open')) return invBg.classList.remove('open');
-      if (projBg.classList.contains('open')) return closeProj();
+      if (psBg.classList.contains('open')) return closeSettings();
+      if (npBg.classList.contains('open')) return closeNewProject();
       if (detailBg.classList.contains('open')) return closeDetail();
       if (appEl.classList.contains('menu-open')) return closeMenu();
     }
@@ -4297,12 +5053,155 @@
   });
 
   /* ==========================================================
+   * Race: units racing through the year on hours of closed projects
+   * ========================================================== */
+  var raceAt = 0, raceStale = false, raceData = null, raceErr = '';
+  // Tell the server my minutes on this year's closed projects: on load, at most every 10 minutes, and right after a close.
+  function raceReport(force) {
+    if (!unitsOn || (!force && Date.now() - raceAt < 600000)) return Promise.resolve();
+    raceAt = Date.now();
+    return api('POST', '/api/race/report').catch(function () { raceAt = 0; });
+  }
+  function loadRace() {
+    raceReport(raceStale).then(function () {
+      raceStale = false;
+      return api('GET', '/api/race');
+    }).then(function (r) { raceData = r; raceErr = ''; raceEventAt = r.eventAt || ''; if (page === 'race') markSeen('race', raceEventAt); renderRace(); }, function (e) {
+      raceErr = e.offline ? 'Can’t reach the server.' : e.message; renderRace();
+    });
+  }
+  function raceAgo(iso) {
+    if (!iso) return 'Not updated yet';
+    var m = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));
+    return 'Updated ' + (m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago');
+  }
+  var ORD = ['1st', '2nd', '3rd'];
+  // A unit's badges, newest first.
+  function medalsHTML(u, size) {
+    var list = (u.badges || []).slice().reverse();
+    return list.length ? '<span class="rc-medals">' + list.map(function (b) { return Crew.badgeSvg(b.place, b.year, size); }).join('') + '</span>' : '';
+  }
+  function raceNum(p) { return String(Math.round(p * 100) / 100); }
+  function raceRank(list, u) { return list[0].points === 0 ? '-' : String(1 + list.filter(function (o) { return o.points > u.points; }).length); }
+  function raceStandings(d, list, title) {
+    return '<section class="rc-panel" aria-label="' + title + '"><h2>' + title + '</h2>' +
+      '<div class="rc-tr rc-th"><span>Rank</span><span>Unit</span><span class="r">Projects closed</span><span class="r">Hours</span><span class="r">Points</span></div>' +
+      list.map(function (u) {
+        var rank = raceRank(list, u), mine = u.id === d.mine, sub = u.projects + (u.projects === 1 ? ' project' : ' projects') + ' - ' + u.hours + ' h' + (u.carried ? ' (incl. ' + u.carried + ' h carried in)' : '');
+        return '<div class="rc-tr' + (mine ? ' mine' : '') + '"><span class="rc-rank' + (rank === '1' ? ' lead' : rank === '2' ? ' r2' : rank === '3' ? ' r3' : '') + '">' + rank + '</span>' +
+          '<div class="rc-unit"><span class="rc-av" aria-hidden="true">' + Crew.unitSvg(u.char, 32, false) + '</span><div class="rc-un"><div class="rc-l1"><span class="rc-name">' + esc(u.name) + '</span>' +
+          medalsHTML(u, 28) + (mine ? '<span class="rc-bdg rc-you">You</span>' : '') + '</div><div class="rc-sub">' + esc(sub) + '</div></div></div>' +
+          '<span class="r rc-w">' + u.projects + '</span>' +
+          '<span class="r rc-w">' + u.hours + ' h' + (u.carried ? '<small>incl. ' + u.carried + ' h carried in</small>' : '') + '</span>' +
+          '<span class="r rc-pn">' + raceNum(u.points) + '</span></div>';
+      }).join('') + '</section>';
+  }
+  function raceTrack(d, list) {
+    var top = list.length ? list[0].points : 0, empty = top === 0;
+    var rows = list.map(function (u, i) {
+      var lead = !empty && u.points === top, mine = u.id === d.mine;
+      var pos = empty ? 0 : Math.round(9000 * u.points / top) / 100;
+      var pts = raceNum(u.points) + (u.points === 1 ? ' point' : ' points');
+      var badges = (lead ? '<span class="rc-bdg rc-first">1st</span>' : '') + (mine ? '<span class="rc-bdg rc-you">You</span>' : '');
+      var name = '<span class="rc-name">' + esc(u.name) + '</span>';
+      return '<div class="rc-lane' + (mine ? ' mine' : '') + '">' +
+        '<div class="rc-lab-c">' + name + badges + '<span class="grow"></span><span class="rc-pts">' + pts + '</span></div>' +
+        '<div class="rc-row"><div class="rc-lab-w"><div class="rc-l1">' + name + (lead ? '<span class="rc-bdg rc-first">1st</span>' : '') + '</div>' +
+        '<div class="rc-pts">' + pts + (mine ? '<span class="rc-yours"> - your unit</span>' : '') + '</div></div>' +
+        '<div class="rc-scene" aria-hidden="true"><div class="rc-edge"><i class="rc-start"></i><i class="rc-finish"></i>' +
+        '<div class="rc-run" style="--to:' + pos + '%;left:' + pos + '%;animation-delay:' + (i * 0.08).toFixed(2) + 's"><i class="rc-shadow"></i>' + Crew.unitSvg(u.char, 48, true) + '</div></div></div></div></div>';
+    });
+    return '<section class="rc-panel" aria-label="Race track"><div class="rc-lanes">' + rows.join('') + '</div>' +
+      '<div class="rc-axis" aria-hidden="true"><span class="rc-lab-w"></span><div><span class="rc-ax-s">Start</span><span class="rc-ax-f">Finish</span></div></div>' +
+      (empty ? '<p class="rc-empty" role="status">Nobody has closed a project in this race yet. Close one and your unit will take its first steps.</p>' : '') + '</section>';
+  }
+  // The podium: blocks rise, 3rd / 2nd / 1st hop on, the gold badge flips onto the winner. Ties share a block; missing places stay empty.
+  var CONF = ['#fbbf24', '#f43f5e', '#22d3ee', '#a3e635', '#8b5cf6', '#fb7a5c', '#ffffff'];
+  function confetti(seed) {
+    var out = '';
+    for (var i = 0; i < 16; i++) {
+      var an = -Math.PI * (0.08 + 0.84 * i / 15), sp = 50 + ((i * 37 + seed * 11) % 50), dx = Math.round(Math.cos(an) * sp * 1.4), dy = Math.round(Math.sin(an) * sp);
+      out += '<i class="pd-conf" style="background:' + CONF[(i + seed) % CONF.length] + ';--dx:' + dx + 'px;--dy:' + dy + 'px;--fy:' + (dy + 90) + 'px;animation-delay:' + (3.1 + (i % 4) * 0.04).toFixed(2) + 's"></i>';
+    }
+    return out;
+  }
+  function racePodium(d, list, compact) {
+    var T = { 1: { rise: 0.3, hop: 2.0, fx: 0, badge: 2.7 }, 2: { rise: 0.15, hop: 1.5, fx: -40, badge: 3.4 }, 3: { rise: 0, hop: 1.0, fx: 40, badge: 3.55 } };
+    var cols = [2, 1, 3].map(function (place) {
+      var t = T[place], us = list.filter(function (u) { return u.place === place; });
+      var units = us.map(function (u, k) {
+        var win = place === 1, bs = win ? (compact ? 36 : 40) : 32;
+        return '<div class="pd-hop" style="--fx:' + t.fx + 'px;animation-delay:' + t.hop.toFixed(2) + 's"><div class="pd-sp' + (win ? ' pd-bounce' : '') + '" style="animation-delay:3.1s" aria-hidden="true"><i class="pd-sh"></i>' + Crew.unitSvg(u.char, 64, false) + '</div>' +
+          '<div class="pd-bdg p' + place + '" style="animation-delay:' + t.badge.toFixed(2) + 's">' + Crew.badgeSvg(place, d.race.year, bs) + '</div>' +
+          (win ? '<div class="pd-cfx" aria-hidden="true">' + confetti(k) + '</div>' : '') + '</div>';
+      }).join('');
+      return '<div class="pd-col"><div class="pd-units">' + units + '</div><div class="pd-block p' + place + (us.length ? '' : ' empty') + '" style="animation-delay:' + t.rise.toFixed(2) + 's"><span class="pd-ord">' + ORD[place - 1] + '</span>' +
+        us.map(function (u) { return '<div style="max-width:100%"><div class="pd-bn">' + esc(u.name) + '</div><div class="pd-bp">' + raceNum(u.points) + (u.points === 1 ? ' point' : ' points') + '</div></div>'; }).join('') + '</div></div>';
+    });
+    return '<section class="rc-panel" aria-label="Podium"><div class="pd-scene"><div class="pd-cols">' + cols.join('') + '</div><div class="pd-ground" aria-hidden="true"><i></i><i></i></div></div>' +
+      '<div class="pd-replay"><button type="button" data-race="replay">Replay ceremony</button></div></section>';
+  }
+  var raceAsk = '', raceBusy = false, raceSig = '', raceReplays = 0;
+  // The Admin button (and its confirm card) at the top right.
+  function raceActHTML(d) {
+    if (!d || !d.admin) return '';
+    var st = d.state, name = d.race ? d.race.name : '';
+    if (raceAsk && st !== 'none') {
+      var end = st === 'running';
+      return '<div class="rc-confirm" role="alertdialog" aria-label="' + (end ? 'Confirm ending the race' : 'Confirm starting a new race') + '"><p>' +
+        (end ? '<strong>End ' + esc(name) + ' now?</strong> Badges go to the top 3.' : '<strong>Start a new race?</strong> The podium will be cleared from this page.') +
+        '</p><div><button type="button" class="btn sm" data-race="cancel"' + (raceBusy ? ' disabled' : '') + '>Cancel</button><button type="button" class="btn primary sm" data-race="' + (end ? 'end' : 'start') + '"' + (raceBusy ? ' disabled' : '') + '>' + (end ? 'End race' : 'Start race') + '</button></div></div>';
+    }
+    return st === 'running' ? '<button type="button" class="btn sm" data-race="ask" title="Ends the race and opens the podium">End race</button>'
+      : '<button type="button" class="btn primary sm" data-race="' + (st === 'none' ? 'start' : 'ask') + '"' + (raceBusy ? ' disabled' : '') + '>' + (st === 'none' ? 'Start race' : 'Start new race') + '</button>';
+  }
+  function raceSeenKey(d) { return 'triage.race.seen.' + d.race.id; }
+  function renderRace() {
+    var d = raceData, body = document.getElementById('raceBody'), st = d ? d.state : '';
+    document.getElementById('raceNote').hidden = !d || st !== 'running' || !!d.mine;
+    document.getElementById('raceUpd').textContent = d ? raceAgo(d.updatedAt) : '';
+    document.getElementById('raceTitle').textContent = d && d.race ? d.race.name : 'Race';
+    document.getElementById('raceAct').innerHTML = raceActHTML(d);
+    var sub = 'Units race on closed projects. Every 100 hours logged on a closed project is 1 point.';
+    if (!d) { body.innerHTML = '<p class="empty">' + esc(raceErr || 'Loading…') + '</p>'; raceSig = ''; document.getElementById('raceSub').textContent = sub; return; }
+    var sig = JSON.stringify(d.units) + st + (d.race ? d.race.id : '') + raceReplays;
+    if (st === 'ended') {
+      var win = d.units.filter(function (u) { return u.place === 1; }).map(function (u) { return u.name; });
+      sub = win.length ? 'The race is over. Congratulations, ' + (win.length > 1 ? win.slice(0, -1).join(', ') + ' and ' + win[win.length - 1] : win[0]) + '!' : 'The race is over. Nobody scored.';
+    }
+    document.getElementById('raceSub').textContent = sub;
+    if (sig === raceSig) return; // nothing new: don't restart the animations
+    raceSig = sig;
+    if (st === 'none') { body.innerHTML = '<p class="empty">The race hasn’t started yet.</p>'; return; }
+    var list = d.units.slice().sort(function (a, b) { return b.points - a.points || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0); });
+    if (st === 'running') { body.innerHTML = raceTrack(d, list) + raceStandings(d, list, 'Standings'); return; }
+    var seen = false;
+    try { seen = !!localStorage.getItem(raceSeenKey(d)); localStorage.setItem(raceSeenKey(d), '1'); } catch (_) {}
+    body.innerHTML = '<div class="pd' + (seen && !raceReplays ? ' pd-still' : '') + '">' + racePodium(d, list, document.getElementById('raceView').clientWidth < 700) + '</div>' + raceStandings(d, list, 'Final standings');
+  }
+  function raceDo(what) {
+    raceBusy = true; renderRace();
+    api('POST', '/api/race/' + what).then(function () { raceAsk = ''; raceReplays = 0; }, function (e) { toast(e.offline ? 'Can’t reach the server.' : e.message); }).then(function () {
+      raceBusy = false; raceAt = 0; loadRace();
+    });
+  }
+  document.getElementById('raceView').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-race]');
+    if (!b || raceBusy) return;
+    var k = b.getAttribute('data-race');
+    if (k === 'ask') { raceAsk = '1'; renderRace(); }
+    else if (k === 'cancel') { raceAsk = ''; renderRace(); }
+    else if (k === 'replay') { raceReplays++; renderRace(); }
+    else raceDo(k);
+  });
+
+  /* ==========================================================
    * Pages, session and sign-in gate
    * ========================================================== */
   var gateEl = document.getElementById('gate');
 
   function showPage(name) {
-    page = name === 'snippets' || name === 'archive' || name === 'timesheet' ? name : 'board';
+    page = name === 'snippets' || name === 'archive' || name === 'timesheet' || (name === 'race' && unitsOn) ? name : 'board';
     appEl.dataset.page = page;
     document.body.dataset.page = page;
     applyAccent(); // project colour only applies on the board
@@ -4310,11 +5209,13 @@
     document.getElementById('snippetsView').hidden = page !== 'snippets';
     document.getElementById('archiveView').hidden = page !== 'archive';
     document.getElementById('timesheetView').hidden = page !== 'timesheet';
-    document.getElementById('topTitle').textContent = { snippets: 'Snippets', archive: 'Archive', timesheet: 'Timesheet', board: 'Board' }[page];
+    document.getElementById('raceView').hidden = page !== 'race';
+    document.getElementById('topTitle').textContent = { snippets: 'Snippets', archive: 'Archive', timesheet: 'Timesheet', race: 'Race', board: 'Board' }[page];
     try { history.replaceState(null, '', page === 'board' ? location.pathname : '#' + page); } catch (_) {}
     if (page === 'snippets' && !snipsLoaded) loadSnippets();
     if (page === 'archive') { if (!archLoaded) loadArchive(); else renderArchive(); }
     if (page === 'timesheet') { if (!archLoaded) loadArchive(); renderTimesheet(); } // archived items' time counts too
+    if (page === 'race') { renderRace(); loadRace(); markSeen('race', raceEventAt); }
     closePop(); closePicker();
     renderNav();
   }
@@ -4327,6 +5228,7 @@
       document.getElementById('snippetsView').hidden = true;
       document.getElementById('archiveView').hidden = true;
       document.getElementById('timesheetView').hidden = true;
+      document.getElementById('raceView').hidden = true;
     }
   }
 
@@ -4387,7 +5289,7 @@
     syncPaused = false;
     readQueue();
     setSync(queue.length ? 'saving' : 'ok');
-    document.getElementById('signOut').hidden = !gh;
+    sessionNow = s; unitsOn = !!s.units; myUnit = s.unit || null; myRole = s.role || null; people = {}; admins = []; allUnits = []; acctResult = '';
     var av = document.getElementById('whoAvatar');
     av.hidden = !gh;
     document.getElementById('whoLocal').hidden = gh;
@@ -4405,9 +5307,11 @@
     }
     snipsLoaded = false;
     archLoaded = false; archive = null; ownArchive = null; ownBoard = null; shared = {};
-    showPage(location.hash === '#snippets' ? 'snippets' : location.hash === '#archive' ? 'archive' : location.hash === '#timesheet' ? 'timesheet' : 'board');
+    showPage(location.hash === '#snippets' ? 'snippets' : location.hash === '#archive' ? 'archive' : location.hash === '#timesheet' ? 'timesheet' : location.hash === '#race' ? 'race' : 'board');
     loadBoard();
     fetchInvites(); // the session's count shows until this answers
+    showUnitCard(); syncUnit();
+    raceReport().then(checkRaceDot);
     if (!snipsLoaded) loadSnippets(); // for the sidebar count
     flush(); // send anything left over from last time (or from before signing in again)
   }

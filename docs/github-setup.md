@@ -116,7 +116,22 @@ Open http://localhost:4317 and click **Sign in with GitHub**.
 | `DATA_REPO` | `triage-data` | Name of each user's data repo |
 | `SESSION_SECRET` | – | 32+ random chars; encrypts the login cookie (required in GitHub mode) |
 | `ALLOWED_USERS` | *(anyone)* | Comma-separated GitHub usernames allowed to sign in |
+| `ADMIN_USERS` | *(nobody)* | Comma-separated GitHub usernames who are Admins (can change anyone's SE/Agent role). Local mode: `me` unless set |
 | `DATA_DIR` | `./data` | Where local mode keeps its files |
+| `UNITS_REPO` | *(off)* | `owner/name` of the private repo that holds units, roles and the Race. Empty = those features are off |
+| `GITHUB_APP_ID` | – | The GitHub App's ID (a number), so the server can write `UNITS_REPO` as the App |
+| `GITHUB_APP_PRIVATE_KEY_FILE` | – | Path to the App's private key (`.pem`) |
+| `GITHUB_APP_PRIVATE_KEY` | – | Or the key itself, with `\n` for line breaks (use this on Render) |
+
+### Turning on units, roles and the Race
+
+1. In the GitHub App's settings, note the **App ID** and, under **Private keys**, click
+   **Generate a private key**. Keep the `.pem` file outside the repo and never commit it.
+2. Create a **private** repo for the units data (for example `triage-units`) with a README.
+3. Install the App on that repo: github.com/settings/installations → **Configure** →
+   **Repository access** → add the repo. The App needs **Contents: read and write**.
+4. Set `UNITS_REPO`, `GITHUB_APP_ID` and the key (`GITHUB_APP_PRIVATE_KEY_FILE` locally,
+   `GITHUB_APP_PRIVATE_KEY` on Render), plus `ADMIN_USERS`, then restart.
 
 ## Hosting on Render (use it on your phone)
 

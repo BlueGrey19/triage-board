@@ -11,6 +11,7 @@ signing in with GitHub, see [GitHub setup](github-setup.md).
 - [Project stages](#project-stages)
 - [Archive](#archive)
 - [Shared projects](#shared-projects)
+- [Race](#race)
 - [Snippets](#snippets)
 - [The crew](#the-crew)
 - [Saving and working offline](#saving-and-working-offline)
@@ -35,9 +36,11 @@ signing in with GitHub, see [GitHub setup](github-setup.md).
   progress bar with the done percentage.
 - **Groups:** give an item several, separated by commas (`Books, Reporting tags`). Each
   shows as its own chip; click one to filter by it.
-- **Projects** are managed from **Manage** in the sidebar. Give each one an **accent
-  colour** from a preset palette: its view takes on that colour, and its chip shows in
-  that colour on every card.
+- **Projects:** click **+** next to Projects in the sidebar to add one (a name and a
+  colour). On a project's page, **Settings** (next to Snippets) holds its **accent
+  colour**, sharing, **Close project** and **Remove project**. The project's view takes
+  on its colour, and its chip shows in that colour on every card. In-house has no
+  Settings.
 - **Themes and phones:** light, dark or auto theme (follows your system), switchable in
   the sidebar. On phones the sidebar becomes a slide-out menu.
 
@@ -154,12 +157,22 @@ Every project moves through the same delivery stages:
   The Group field suggests the stage's activities first.
 - On Hypercare the button becomes **Close project**.
 
+## Documents
+
+Every project except In-house can hold documents, usually the SOW. Click **Documents** in the project's header (next to Snippets and Settings) to see them, add more, preview or download them.
+
+- **Add:** anyone on the project can add a file or a link. A file can be any type up to 25 MB. For anything bigger, add a link to it instead (for example a WorkDrive link); a link must start with http:// or https://.
+- **Preview:** PDFs and images (png, jpeg, gif, webp) open in a viewer inside Triage Board. Other files can be downloaded. If your browser can't show a PDF in the viewer (some phones), use **Open in new tab** or **Download**.
+- **Remove:** SEs and Admins can remove documents on any project. An Agent can remove them on their own private projects, but not on a shared one.
+- **Who sees them:** on a shared project everyone on it sees the documents, and the change dot lights up for the others when you add or remove one. On a private project only you do.
+- **Where files are kept:** in your private data repo (`docs/`), or for a shared project in that project's shared repo. When you share a project, its files are copied to the shared repo. Closing a project keeps its documents for when you reopen it.
+
 ## Archive
 
 - **Archive done** (next to the search box) archives the done items the current filters
   show, e.g. everything done in Project: Milltrans + Group: Development.
 - **Archive one item** from its `⋯` menu or popup, with Undo.
-- **Close project** (from the stage track on Hypercare, or **Manage** in the sidebar)
+- **Close project** (from the stage track on Hypercare, or **Settings** on the project's page)
   moves all of a project's items to the archive and takes the project off the board.
 - The **Archive** page lists archived items with search and project, group and stage
   filters. **Restore** puts an item back exactly as it was; **Reopen project** brings
@@ -169,9 +182,11 @@ Every project moves through the same delivery stages:
 
 Work on one project together with another person. Sharing needs GitHub sign-in.
 
-- **Share a project:** click **Manage** next to Projects in the sidebar, click **Share…** next to one of your own
-  projects (not In-house), and type the other person's GitHub username. Or click
-  **New shared project** to start one from scratch.
+- **Share a project:** open the project, click **Settings**, then **Share with your
+  unit…** (or **Share…** if units aren't set up), and tick who gets it. To share a
+  brand-new project, click **+** next to Projects, tick **Share with other people**, and add
+  it. SEs can also type a GitHub username to share with someone outside their unit.
+  In-house can't be shared.
 - **What happens:** the app creates a private repo `triage-shared-<project>` in your
   GitHub account, copies the project's items and archived items there (without anyone's
   time), invites the other person and moves the project onto the shared board.
@@ -186,13 +201,42 @@ Work on one project together with another person. Sharing needs GitHub sign-in.
 - **Always private:** your time entries and timer on shared items (the Timesheet, CSV
   and Hoot count only your own time), company-log ticks, snippets (snippet links are
   hidden on shared items), and all your other projects and In-house.
-- **Leave** (the person who joined): the project disappears from your board. Your time
+- **Leave** (the person who joined; in the project's **Settings**): the project disappears from your board. Your time
   stays in your Timesheet as archived copies. A running timer on it is stopped and
   logged first.
-- **Stop sharing** (the creator): the other person loses access and you keep the
+- **Stop sharing** (the creator; in the project's **Settings**): the other person loses access and you keep the
   project. Inviting someone new afterwards isn't possible yet.
 - **Not yet possible:** moving an item between a private and a shared project, turning
   a shared project back into a private one, and more than two people.
+- **Change dots:** a small dot in the side menu appears on a shared project when someone else changed it since you last opened it: an item added, edited, moved, finished, archived, restored or deleted, or the project's stage, closing or reopening. Your own changes never light it, and neither does time (that stays private). Opening the project clears the dot, and for that visit the items changed since your last visit have a small dot by the title (hover it to see who). There are no notifications, and private projects have no dots. Which projects you have seen is saved with your own board, so it follows you between devices.
+
+## Roles
+
+When units are set up, everyone picks a role once, the first time they sign in:
+
+- **SE:** creates a unit (or joins one) and shares projects with it. SEs can rename
+  their unit, change its character, and change the stage of or close a shared project.
+- **Agent:** joins a unit, works in the projects shared with them, logs their own time,
+  and fully manages their own private projects. On a shared project the stages are read
+  only. Agents can **Leave** a shared project.
+- **Admin:** set by the person running the server (`ADMIN_USERS`), never picked. Admins
+  can do everything an SE can, and in **Your account** a **People** list lets them
+  switch anyone between SE and Agent.
+
+An SE has to be in a unit, so the setup card keeps asking until they create or join one. Your role stays when you leave a unit. Without units there are no roles.
+
+## Race
+
+When units are set up, the **Race** page (below Timesheet) shows your unit racing the other units. Races are started and ended by an Admin, they aren't calendar years.
+
+- **Points:** every 100 hours logged on a project that was **closed during the race** is 1 point, so 50 hours is 0.5. In-house never counts. A race counts projects closed from the moment the previous race ended (for the very first race: from its start) until it ends, so projects closed between one race's end and the next start count for the next race. The race is named after the year it started ("Race 2026", or "Race 2026 #2" if an earlier race had that year).
+- **Starting and ending (Admin only):** with no race yet, an Admin sees **Start race**. **End race** (with a confirm) freezes the final standings and the Race page shows the podium with a short ceremony, played the first time you open the page after it ended (**Replay ceremony** plays it again), plus the final standings. It stays until an Admin chooses **Start new race**. While a race is ended, nothing new is counted.
+- **Badges:** when a race ends, the top 3 units get a gold, silver or bronze badge showing the race year. Units tied on points share a place (1st, 1st, 3rd), and a unit with 0 points gets none. Badges show beside the unit name on the Race page, and under **Achievements** on your unit card in your account panel.
+- **Whose hours:** a project belongs to the SE or Admin who owns it, and to that person's unit. Everyone's logged time on it counts for that unit, so an Agent's hours on a shared project go to the owner's unit, not their own. Agents' private projects don't count; SE and Admin private projects do. The page shows unit totals only.
+- **Hours before Triage Board:** open a project's **Settings** (SEs and Admins) and fill in the hours you spent on it before you started using Triage Board, with an optional note. They count once, in the race, when the project closes, and show as "carried in" on the Race page.
+- **Fixed at close:** the unit a project counts for is set when its project is closed and doesn't change if the owner moves unit later. If the owner has no unit yet, it counts once they have one. Reopening a project takes it out of the race again.
+- **Race dot:** the Race entry in the side menu gets a small dot when a race starts, when it ends, or when a different unit takes the lead. Opening the Race page clears it.
+- **Refresh:** totals update when people open Triage Board (at most every 10 minutes each) and right after you close a project, so "Updated … ago" can lag a little. Time you logged on a shared project you later left isn't included.
 
 ## Snippets
 

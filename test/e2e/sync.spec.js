@@ -117,15 +117,15 @@ test('sync', async ({ browser, app }, testInfo) => {
   // 9. Projects: add + colour while failing, then saved
   await page.click('#navBoard');
   await page.route('**/api/projects**', r => r.request().method() === 'GET' ? r.continue() : r.abort('connectionreset'));
-  await page.click('#manageProj');
-  await page.fill('#pNewIn', 'Sync Proj');
-  await page.click('#pAdd');
-  ok(await page.locator('#plist .pn', { hasText: 'Sync Proj' }).count() === 1, 'project shows straight away');
-  await page.fill('#pNewIn', 'sync proj');
-  await page.click('#pAdd');
-  ok(/already exists/.test(await page.textContent('#pErr')), 'duplicate project blocked in the browser');
+  await page.click('#newProj');
+  await page.fill('#npName', 'Sync Proj');
+  await page.click('#npGo');
+  ok(await page.locator('[data-nav="project"][data-v="Sync Proj"]').count() === 1, 'project shows straight away');
+  await page.click('#newProj');
+  await page.fill('#npName', 'sync proj');
+  await page.click('#npGo');
+  ok(/already exists/.test(await page.textContent('#npErr')), 'duplicate project blocked in the browser');
   await page.unroute('**/api/projects**');
-  await page.locator('#projBg [data-sync], #boardView [data-sync]').first().click({ force: true }).catch(() => {});
   await page.keyboard.press('Escape');
   await page.locator('#boardView [data-sync]').click();
   await page.waitForFunction(() => document.querySelector('#boardView [data-sync]').dataset.state === 'ok', null, { timeout: 10000 });

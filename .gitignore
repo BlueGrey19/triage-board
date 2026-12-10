@@ -12,6 +12,9 @@ data/board.json.tmp
 data/archive.json
 data/archive.json.tmp
 data/snippets/
+data/units.json
+data/units.json.tmp
+data/shared/
 
 # OS / editor noise
 .DS_Store
