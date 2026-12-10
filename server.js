@@ -33,6 +33,7 @@ const { createLocalStore } = require('./lib/store-local');
 const { createGithubStore } = require('./lib/store-github');
 const { githubOps, localOps } = require('./lib/sharing');
 const units = require('./lib/units');
+const docs = require('./lib/docs');
 
 /* ---------- config ---------- */
 
@@ -205,7 +206,8 @@ const SHARED_OK = [
   ['POST', /^\/items\/[^/]+\/subtasks$/],
   ['PATCH', /^\/items\/[^/]+\/subtasks\/[^/]+$/], ['DELETE', /^\/items\/[^/]+\/subtasks\/[^/]+$/],
   ['PATCH', /^\/projects\/[^/]+$/],
-  ['POST', /^\/projects\/[^/]+\/(stage|close|reopen|past)$/]
+  ['POST', /^\/projects\/[^/]+\/(stage|close|reopen|past|docs|links)$/],
+  ['DELETE', /^\/projects\/[^/]+\/docs\/[^/]+$/], ['GET', /^\/projects\/[^/]+\/docs\/[^/]+\/file$/]
 ];
 app.use((req, res, next) => {
   const m = /^\/api\/s\/([^/]+)\/([^/]+)(\/.*)$/.exec(req.path);
@@ -292,17 +294,17 @@ const withStore = h(async (req, res, next) => {
 });
 
 // A shared board's writes leave a trace for the "new changes" dots: item.ch = { at, by } on an item that was
-// added or changed, and one board.log entry ({ at, by }) when an item left the board or a project's stage or
-// existence changed. Stamped here (never taken from a request), by the signed-in user. Time and stage-only
+// added or changed, and one board.log entry ({ at, by }) when an item left the board or a project's stage,
+// existence or documents changed. Stamped here (never taken from a request), by the signed-in user. Time and stage-only
 // differences on items don't count (stage moves are logged on the project).
 function stampChanges(store, by) {
   const sig = ({ ch, time, stage, ...rest }) => JSON.stringify(rest); // eslint-disable-line no-unused-vars
   return { ...store, mutateBoard: (fn, message) => store.mutateBoard(b => {
-    const was = new Map(b.items.map(i => [i.id, sig(i)])), stages = JSON.stringify(b.projectStages), projs = b.projects.join('\n');
+    const was = new Map(b.items.map(i => [i.id, sig(i)])), stages = JSON.stringify(b.projectStages), projs = b.projects.join('\n'), files = JSON.stringify(b.projectDocs);
     const result = fn(b), at = new Date().toISOString();
     b.items.forEach(i => { if (was.get(i.id) !== sig(i)) i.ch = { at, by }; });
     const left = [...was.keys()].some(id => !b.items.some(i => i.id === id));
-    if (left || JSON.stringify(b.projectStages) !== stages || b.projects.join('\n') !== projs) b.log = (b.log || []).concat({ at, by }).slice(-MAX_LOG);
+    if (left || JSON.stringify(b.projectDocs) !== files || JSON.stringify(b.projectStages) !== stages || b.projects.join('\n') !== projs) b.log = (b.log || []).concat({ at, by }).slice(-MAX_LOG);
     return result;
   }, message) };
 }
@@ -363,13 +365,17 @@ app.delete('/api/projects/:name', h(async (req, res) => {
   notInHouse(name);
   // Items keep their project label even if the project is removed from the
   // list, so nothing is silently lost.
+  let gone = [];
   const board = await req.store.mutateBoard(b => {
     b.projects = b.projects.filter(p => p !== name);
     delete b.projectColors[name];
     delete b.projectStages[name];
     dropPast(b, name);
+    gone = ((b.projectDocs || {})[name] || []).filter(d => d.kind === 'file');
+    dropDocs(b, name);
     return b;
   }, 'Remove project: ' + name);
+  await Promise.all(gone.map(d => req.store.deleteFile(docs.docPath(d), 'Remove project: ' + name).catch(() => {}))); // a stray file is harmless
   res.json(board);
 }));
 
@@ -378,6 +384,12 @@ function dropPast(b, name) {
   if (!b.projectPast) return;
   delete b.projectPast[name];
   if (!Object.keys(b.projectPast).length) delete b.projectPast;
+}
+
+function dropDocs(b, name) {
+  if (!b.projectDocs) return;
+  delete b.projectDocs[name];
+  if (!Object.keys(b.projectDocs).length) delete b.projectDocs;
 }
 
 // Hours spent before Triage Board: { hours, note }. 0 hours removes it. SE and Admin only, on any project.
@@ -395,6 +407,95 @@ app.post('/api/projects/:name/past', h(async (req, res) => {
     return b;
   }, 'Hours before Triage Board: ' + name);
   res.json(board);
+}));
+
+/* ---------- project documents ---------- */
+
+// Every project but In-house can hold documents (usually the SOW): an uploaded file (any type, up to 10 MB) or an
+// http(s) link. They live on the board the project lives on (board.projectDocs); a file's bytes sit next to it
+// (docs/<id>/<name>). Anyone on the project can add; SEs and Admins can remove (an Agent on their own private
+// projects too, which are all theirs).
+
+// Add a document's metadata to the project's list (the caller has already stored the file, if any).
+function addDoc(req, name, doc) {
+  return req.store.mutateBoard(b => {
+    if (!b.projects.includes(name)) throw new HttpError(404, 'That project no longer exists.');
+    const list = (b.projectDocs || (b.projectDocs = {}))[name] || (b.projectDocs[name] = []);
+    if (list.length >= docs.MAX_DOCS) throw new HttpError(400, 'This project already has ' + docs.MAX_DOCS + ' documents. Remove one first.');
+    list.push(doc);
+  }, 'Add document: ' + doc.name + ' (' + name + ')');
+}
+
+// Upload: the file's bytes are the body (Content-Type is ignored; X-File-Name and X-File-Type carry the name and type).
+app.post('/api/projects/:name/docs', express.raw({ type: () => true, limit: '14mb' }), h(async (req, res) => {
+  const name = req.params.name, buf = req.body;
+  notInHouse(name);
+  if (!Buffer.isBuffer(buf) || !buf.length) throw new HttpError(400, 'Choose a file that isn’t empty.');
+  let given = req.get('X-File-Name') || '';
+  try { given = decodeURIComponent(given); } catch (_) { /* keep it as sent */ }
+  const fname = docs.cleanFileName(given);
+  if (buf.length > docs.MAX_DOC_BYTES) {
+    throw new HttpError(413, fname + ' is ' + (Math.round(buf.length / 104857.6) / 10) + ' MB. The limit is 10 MB.', 'too-big');
+  }
+  const doc = { id: docs.newDocId(), name: fname, kind: 'file', size: buf.length, type: docs.cleanType(req.get('X-File-Type'), fname), by: (await sharing(req, res)).me, at: new Date().toISOString() };
+  const board = await req.store.getBoard();
+  if (!board.projects.includes(name)) throw new HttpError(404, 'That project no longer exists.');
+  // The file first, then the list: a failure in between leaves a stray file, never a listed file that isn't there.
+  await req.store.putFile(docs.docPath(doc), buf, 'Add document: ' + fname + ' (' + name + ')');
+  try { await addDoc(req, name, doc); }
+  catch (e) { await req.store.deleteFile(docs.docPath(doc), 'Undo upload: ' + fname).catch(() => {}); throw e; }
+  res.json({ doc });
+}));
+
+app.post('/api/projects/:name/links', h(async (req, res) => {
+  const name = req.params.name, body = req.body || {};
+  notInHouse(name);
+  const url = docs.cleanUrl(body.url), title = docs.oneLine(body.name, 120);
+  if (!title) throw new HttpError(400, 'Give the link a name.');
+  if (!url) throw new HttpError(400, 'Links must start with http:// or https://.');
+  const doc = { id: docs.newDocId(), name: title, kind: 'link', url, by: (await sharing(req, res)).me, at: new Date().toISOString() };
+  await addDoc(req, name, doc);
+  res.json({ doc });
+}));
+
+app.delete('/api/projects/:name/docs/:id', h(async (req, res) => {
+  const name = req.params.name, id = req.params.id;
+  notInHouse(name);
+  if (!docs.DOC_ID_RE.test(id)) throw new HttpError(400, 'Bad document id.');
+  if (req.sharedRepo) await seCheck(req, res, 'remove documents from a shared project');
+  let gone = null;
+  await req.store.mutateBoard(b => {
+    if (!b.projects.includes(name)) throw new HttpError(404, 'That project no longer exists.');
+    const list = (b.projectDocs || {})[name] || [];
+    gone = list.find(d => d.id === id) || null; // already gone counts as done
+    if (!gone) return;
+    if (list.length > 1) b.projectDocs[name] = list.filter(d => d.id !== id); else dropDocs(b, name);
+  }, 'Remove document (' + name + ')');
+  if (gone && gone.kind === 'file') await req.store.deleteFile(docs.docPath(gone), 'Remove document: ' + gone.name).catch(() => {}); // a stray file is harmless
+  res.json({ ok: true });
+}));
+
+// The file itself. Only PDFs and the common image types are shown inline, and only when the stored type and the
+// file's first bytes agree; anything else (HTML, SVG...) is always a download with a generic type, so an upload
+// can never run as a page on this site.
+app.get('/api/projects/:name/docs/:id/file', h(async (req, res) => {
+  const name = req.params.name, id = req.params.id;
+  if (!docs.DOC_ID_RE.test(id)) throw new HttpError(400, 'Bad document id.');
+  const board = await req.store.getBoard();
+  const doc = ((board.projectDocs || {})[name] || []).find(d => d.id === id && d.kind === 'file');
+  const buf = doc && await req.store.getFile(docs.docPath(doc));
+  if (!buf) throw new HttpError(404, 'That document isn’t there any more.');
+  const real = docs.sniffType(buf), inline = !req.query.download && !!real && real === doc.type && docs.INLINE_TYPES.includes(real);
+  const ascii = doc.name.replace(/[^\x20-\x7e]|["\\%]/g, '_');
+  res.set({
+    'Content-Type': inline ? real : 'application/octet-stream',
+    'Content-Disposition': (inline ? 'inline' : 'attachment') + '; filename="' + ascii + '"; filename*=UTF-8\'\'' + encodeURIComponent(doc.name).replace(/['()*]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase()),
+    'X-Content-Type-Options': 'nosniff',
+    // A PDF needs the browser's viewer, which a sandboxed page can't start; the rest are sandboxed.
+    'Content-Security-Policy': inline && real === 'application/pdf' ? "default-src 'none'; style-src 'unsafe-inline'; object-src 'self'" : "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+    'Cache-Control': 'private, no-cache'
+  });
+  res.send(buf);
 }));
 
 // Trust boundary: on a shared board an item may only name one of that board's projects
@@ -846,6 +947,7 @@ async function archiveItems(store, items, message, closing, boardExtra) {
       const rec = { name: closing.name, color: closing.color, closedAt: now };
       if (closing.stage) rec.stage = closing.stage;
       if (closing.past) rec.past = closing.past;
+      if (closing.docs) rec.docs = closing.docs;
       const i = a.projects.findIndex(p => p.name === closing.name);
       if (i < 0) a.projects.push(rec); else a.projects[i] = rec;
     }
@@ -859,6 +961,7 @@ async function archiveItems(store, items, message, closing, boardExtra) {
       delete b.projectColors[closing.name];
       delete b.projectStages[closing.name];
       dropPast(b, closing.name);
+      dropDocs(b, closing.name); // the files stay where they are, for a reopen
     }
     if (boardExtra) boardExtra(b);
   }, message);
@@ -888,6 +991,7 @@ async function restoreItems(store, archive, items, message, reopen) {
       const rec = recOf(name);
       if (rec && rec.stage && rec.stage !== STAGE_KEYS[0]) b.projectStages[name] = rec.stage;
       if (rec && rec.past) (b.projectPast || (b.projectPast = {}))[name] = rec.past;
+      if (rec && rec.docs) (b.projectDocs || (b.projectDocs = {}))[name] = rec.docs;
     });
     return b;
   }, message);
@@ -931,7 +1035,7 @@ app.post('/api/projects/:name/close', h(async (req, res) => {
     throw new HttpError(404, 'That project no longer exists.');
   }
   const items = board.items.filter(i => i.project === name);
-  await archiveItems(req.store, items, 'Close project: ' + name, { name, color: board.projectColors[name] || '', stage: projectStage(board, name), past: (board.projectPast || {})[name] });
+  await archiveItems(req.store, items, 'Close project: ' + name, { name, color: board.projectColors[name] || '', stage: projectStage(board, name), past: (board.projectPast || {})[name], docs: (board.projectDocs || {})[name] });
   res.json({ ok: true });
 }));
 
@@ -1110,12 +1214,24 @@ app.post('/api/shared', h(async (req, res) => {
   }
   const shared = await sharedStore(req, res, repo);
   const message = 'Share project: ' + name;
-  // c. the shared board (items merged by id, never wiped); no time goes there
+  // c. the documents' files first (copied, so a failure leaves the originals), then the shared board
+  // (items merged by id, never wiped); no time goes there
+  const sharedDocs = (board.projectDocs || {})[name] || [];
+  await step("Couldn't copy the documents", async () => {
+    for (const d of sharedDocs) {
+      const buf = d.kind === 'file' && await own.getFile(docs.docPath(d));
+      if (buf) await shared.putFile(docs.docPath(d), buf, message);
+    }
+  });
   await step("Couldn't write the shared board", () => shared.mutateBoard(b => {
     if (!b.projects.includes(name)) b.projects.push(name);
     if (board.projectColors[name]) b.projectColors[name] = board.projectColors[name];
     if (projectStage(board, name) !== STAGE_KEYS[0]) b.projectStages[name] = projectStage(board, name);
     if (board.projectPast && board.projectPast[name]) (b.projectPast || (b.projectPast = {}))[name] = board.projectPast[name];
+    sharedDocs.forEach(d => {
+      const cur = (b.projectDocs || (b.projectDocs = {}))[name] || (b.projectDocs[name] = []);
+      if (!cur.some(x => x.id === d.id)) cur.push(d);
+    });
     items.forEach(it => { if (!b.items.some(x => x.id === it.id)) b.items.push(withoutTime(it)); });
     [me, ...invites].forEach(m => { if (!b.members.some(x => sameLogin(x, m))) b.members.push(m); });
     setNoAuto(b, invites, skip);
@@ -1139,8 +1255,10 @@ app.post('/api/shared', h(async (req, res) => {
     delete b.projectColors[name];
     delete b.projectStages[name];
     dropPast(b, name);
+    dropDocs(b, name);
     if (!isSharedMember(b, repo)) b.shared.push({ name, repo });
   }, message));
+  await Promise.all(sharedDocs.filter(d => d.kind === 'file').map(d => own.deleteFile(docs.docPath(d), message).catch(() => {}))); // the copies are safe in the shared repo
   // g. my archive, only after the time is safe in my board
   await step("Couldn't clean up your archive", () => own.mutateArchive(a => {
     a.items = a.items.filter(i => !goneArch.has(i.id));
@@ -1695,6 +1813,7 @@ app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
     console.error('GitHub error:', err.status, err.message);
     return res.status(502).json({ error: 'GitHub error: ' + err.message });
   }
+  if (err && err.type === 'entity.too.large') return res.status(413).json({ error: 'That’s too big. Uploads are limited to 10 MB.', code: 'too-big' });
   if (err && err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Invalid JSON.' });
   console.error(err);
   res.status(500).json({ error: 'Something went wrong on the server.' });

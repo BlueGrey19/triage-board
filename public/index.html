@@ -444,6 +444,25 @@
   </div>
 </div>
 
+<!-- Project documents -->
+<div class="modal-bg" id="docBg">
+  <div class="modal docs" role="dialog" aria-modal="true" aria-labelledby="docTitle">
+    <h2 id="docTitle">Documents</h2>
+    <div id="docBody"></div>
+  </div>
+</div>
+<div class="modal-bg" id="docViewBg">
+  <div class="dx-view" role="dialog" aria-modal="true" aria-labelledby="dvTitle">
+    <div class="dx-vh">
+      <b id="dvTitle"></b>
+      <a class="btn sm" id="dvDown" download><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg><span>Download</span></a>
+      <a class="btn sm" id="dvOpen" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg><span>Open in new tab</span></a>
+      <button type="button" class="btn sm icon" id="dvClose" aria-label="Close preview" title="Close preview"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+    </div>
+    <div class="dx-vb" id="dvBody"></div>
+  </div>
+</div>
+
 <!-- Your account -->
 <div class="modal-bg" id="acctBg">
   <div class="modal acct" role="dialog" aria-modal="true" aria-labelledby="acTitle">

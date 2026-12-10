@@ -5,7 +5,7 @@
  * test server on localhost) goes to the real fetch. Never touches the network.
  *
  *   const gh = createFakeGithub();   gh.install();   ...   gh.uninstall();
- *   gh.files    { 'board.json': '<text>', ... } of the default repo me/data
+ *   gh.files    { 'board.json': '<text>', ... } of the default repo me/data (docs/<id>/<name>: a Buffer)
  *   gh.log      one 'path | commit message' entry per commit to me/data, in order
  *   gh.store()  a real lib/store-github.js store talking to this fake
  *   gh.store(seed, { owner, repo, shared, by })   same, for another repo
@@ -85,6 +85,8 @@ function createFakeGithub() {
     const cur = files[p];
     if (method === 'GET') {
       if (cur === undefined) return json({ message: 'Not Found' }, 404);
+      // The raw media type answers with the bytes (document files; their entries in files are Buffers).
+      if (/raw/.test((opt.headers || {}).Accept || '')) return new Response(Buffer.from(cur), { status: 200 });
       return json({ content: Buffer.from(cur).toString('base64'), sha: sha(cur) });
     }
     const body = JSON.parse(opt.body);
@@ -97,7 +99,7 @@ function createFakeGithub() {
       if (cur !== undefined && body.sha !== sha(cur)) return json({ message: 'is at ' + sha(cur) + ' but expected ' + body.sha }, 409);
       if (cur === undefined && body.sha) return json({ message: 'sha mismatch' }, 409);
       if (cur !== undefined && !body.sha) return json({ message: '"sha" wasn\'t supplied.' }, 422);
-      files[p] = Buffer.from(body.content, 'base64').toString();
+      files[p] = /^docs\//.test(p) ? Buffer.from(body.content, 'base64') : Buffer.from(body.content, 'base64').toString();
       log.push(p + ' | ' + body.message);
       if (dropReply === true || dropReply === p) { dropReply = null; throw socketDrop(); }
       return json({ content: { sha: sha(files[p]) } }, cur !== undefined ? 200 : 201);

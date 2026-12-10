@@ -66,7 +66,15 @@
     doing:   '<svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="7 4 19 12 7 20 7 4"/></svg>',
     testing: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6M10 3v6L4.5 18.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3M7 15h10"/></svg>',
     blocked: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></svg>',
-    done:    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 11.1V12a10 10 0 1 1-5.9-9.1"/><polyline points="22 4 12 14 9 11"/></svg>'
+    done:    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 11.1V12a10 10 0 1 1-5.9-9.1"/><polyline points="22 4 12 14 9 11"/></svg>',
+    clip:  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>',
+    upload: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>',
+    eye:   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+    ext:   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>',
+    getfile: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',
+    trash: '<svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>',
+    warn:  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+    people: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>'
   };
 
   // Local view of server state.
@@ -799,6 +807,7 @@
     if (vs) markSeen(vs.repo, repoChanges(vs.repo, '').newest); // changes that arrive while I'm looking at it aren't "new"
     render();
     if (psBg.classList.contains('open')) renderSettings();
+    if (docBg.classList.contains('open') && docMode === 'list' && !docUp) renderDocs(); // not while a form is being filled
   }
   function onSharedArchive() {
     if (!ownArchive) return;
@@ -1263,7 +1272,7 @@
     var last = cur === STAGES.length - 1;
     if (!ro) h += '<button type="button" class="btn primary sm stage-next" data-stage-next="1">' +
       (last ? 'Close project' : 'Move to ' + STAGES[cur + 1].name) + '</button>';
-    h += snipsBtn(name);
+    h += snipsBtn(name) + docsBtn(name);
     h += '<button type="button" class="btn sm stage-snips" data-settings="1" aria-haspopup="dialog" title="Colour, sharing, close and remove">' + ICON.wrench + 'Settings</button>';
     stageBarEl.innerHTML = h;
     stageBarEl.hidden = false;
@@ -1306,6 +1315,7 @@
       if (html) openPop(sb, '<p class="pop-label">Snippets for ' + esc(name) + '</p>' + html, function (d) { if (d.sid) openSnippetPage(d.sid); });
       return;
     }
+    if (e.target.closest('[data-docs]')) { openDocs(name); return; }
     if (e.target.closest('[data-settings]')) { openSettings(name); return; }
     if (e.target.closest('[data-newyear]')) { startNewYear(); return; }
     if (e.target.closest('[data-starter]')) {
@@ -3173,6 +3183,236 @@
     });
   }
 
+  /* ---------- project documents ----------
+   * The SOW and anything else the team needs: uploaded files (up to 10 MB) and links. They live on the board the
+   * project lives on (projectDocs), so shared projects show them to everyone. These are direct requests, not queued
+   * changes: an upload needs the connection, and the others say so when offline. */
+  var docBg = document.getElementById('docBg'), docBody = document.getElementById('docBody');
+  var docViewBg = document.getElementById('docViewBg'), docViewer = null;
+  var docName = '', docMode = 'list', docMsg = null, docUp = null; // docMode: 'list' | 'file' | 'link'
+  var DOC_MAX = 10 * 1024 * 1024, DOC_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  var DOC_INLINE = ['application/pdf', 'image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+  function docsOf(name) {
+    var s = sharedOf(name), b = s ? (shared[s.repo] || {}).board : ownBoard;
+    return (b && b.projectDocs && b.projectDocs[name]) || [];
+  }
+  function docsBtn(name) {
+    return '<button type="button" class="btn sm stage-snips" data-docs="1" aria-haspopup="dialog" title="Documents for ' + esc(name) + '">' +
+      ICON.clip + 'Documents <span class="c">' + docsOf(name).length + '</span></button>';
+  }
+  function docBase(name) { return (sharedOf(name) ? '/api/s/' + sharedOf(name).repo : '/api') + '/projects/' + encodeURIComponent(name); }
+  function docFileUrl(name, id, dl) { return docBase(name) + '/docs/' + id + '/file' + (dl ? '?download=1' : ''); }
+  function docSize(n) { return n < 1024 ? n + ' B' : n < 1048576 ? Math.round(n / 1024) + ' KB' : (Math.round(n / 104857.6) / 10) + ' MB'; }
+  function docWhen(iso) { var d = new Date(iso); return isNaN(d) ? '' : d.getDate() + ' ' + DOC_MONTHS[d.getMonth()]; }
+  function docHost(url) { try { return new URL(url).host; } catch (_) { return url; } }
+  function docKind(d) { // the badge on a file's row
+    var m = { 'application/pdf': 'PDF', 'image/png': 'PNG', 'image/jpeg': 'JPG', 'image/gif': 'GIF', 'image/webp': 'WEBP' }[d.type];
+    var ext = /\.([A-Za-z0-9]{1,4})$/.exec(d.name);
+    return m || (ext ? ext[1].toUpperCase() : '');
+  }
+  function docRow(name, d, canRm) {
+    var lk = d.kind === 'link', badge = lk ? '<span class="dx-ft lk" aria-hidden="true">' + ICON.link + '</span>'
+      : '<span class="dx-ft" aria-hidden="true">' + (docKind(d) || ICON.note) + '</span>';
+    var btn = function (cls, label, icon, attrs) { return '<button type="button" class="btn sm icon ' + cls + '" aria-label="' + esc(label + ' ' + d.name) + '" title="' + esc(label + ' ' + d.name) + '" ' + attrs + '>' + icon + '</button>'; };
+    var a = function (label, icon, href, extra) { return '<a class="btn sm icon" aria-label="' + esc(label) + '" title="' + esc(label) + '" href="' + esc(href) + '" ' + extra + '>' + icon + '</a>'; };
+    var acts = '';
+    if (lk) acts += a('Open ' + d.name + ' in a new tab', ICON.ext, d.url, 'target="_blank" rel="noopener noreferrer"');
+    else {
+      if (DOC_INLINE.indexOf(d.type) >= 0) acts += btn('', 'Preview', ICON.eye, 'data-doc-view="' + d.id + '"');
+      acts += a('Download ' + d.name, ICON.getfile, docFileUrl(name, d.id, true), 'download');
+    }
+    if (canRm) acts += btn('danger', 'Remove', ICON.trash, 'data-doc-rm="' + d.id + '"');
+    return '<li class="dx-row">' + badge + '<div class="dx-meta"><span class="dx-name" title="' + esc(d.name) + '">' + esc(d.name) + '</span><span class="dx-sub">' +
+      (lk ? esc(docHost(d.url)) : docSize(d.size)) + ' · Added by @' + esc(d.by) + ' · ' + docWhen(d.at) + '</span></div><div class="dx-act">' + acts + '</div></li>';
+  }
+  function docModes() {
+    return '<div class="seg-toggle" role="group" aria-label="How to add">' +
+      '<button type="button" data-doc-mode="file" aria-pressed="' + (docMode === 'file') + '">' + ICON.upload + 'Upload a file</button>' +
+      '<button type="button" data-doc-mode="link" aria-pressed="' + (docMode === 'link') + '">' + ICON.link + 'Add a link</button></div>';
+  }
+  function renderDocs() {
+    var name = docName;
+    if (board.projects.indexOf(name) < 0 && !sharedOf(name)) return closeDocs();
+    var s = sharedOf(name), list = docsOf(name), canRm = !s || canShare();
+    var h = '<p class="psub">The SOW and anything else the team needs.</p>';
+    if (docMode === 'list') {
+      h += list.length ? '<ul class="dx-list">' + list.map(function (d) { return docRow(name, d, canRm); }).join('') + '</ul>'
+        : '<p class="dx-empty"><span class="dx-ft" aria-hidden="true">' + ICON.clip + '</span>No documents yet. Add the SOW so everyone on the project can find it.</p>';
+      if (docMsg) h += '<p class="merr" role="alert">' + esc(docMsg.err) + '</p>';
+      h += '<div class="dx-add"><button type="button" class="btn sm" data-doc-mode="file">' + ICON.upload + 'Upload a file</button>' +
+        '<button type="button" class="btn sm" data-doc-mode="link">' + ICON.link + 'Add link</button></div>' +
+        '<p class="dx-who">' + ICON.people + (s ? 'Everyone on this project can see these.' : 'Only you can see these.') + '</p>' +
+        '<div class="macts"><span class="grow"></span><button type="button" class="btn" data-doc-done="1">Done</button></div>';
+    } else if (docMode === 'file') {
+      h += docModes();
+      if (docUp) {
+        h += '<div class="dx-upl"><div class="top"><span class="dx-ft" aria-hidden="true">' + (docKind({ name: docUp.name, type: docUp.type }) || ICON.note) + '</span><div class="dx-meta"><span class="dx-name">' + esc(docUp.name) +
+          '</span><span class="dx-sub" id="docPct">Uploading… ' + docUp.pct + '% of ' + docSize(docUp.size) + '</span></div></div>' +
+          '<div class="dx-prog" role="progressbar" aria-label="Uploading ' + esc(docUp.name) + '" aria-valuenow="' + docUp.pct + '" aria-valuemin="0" aria-valuemax="100"><i id="docBar" style="width:' + docUp.pct + '%"></i></div></div>';
+      } else {
+        if (docMsg && docMsg.big) {
+          h += '<div class="dx-err" role="alert">' + ICON.warn + '<div>' + esc(docMsg.big) + '<br><button type="button" class="btn sm" data-doc-mode="link">' + ICON.link + 'Add as a link</button></div></div>';
+        } else if (docMsg) h += '<div class="dx-err" role="alert">' + ICON.warn + '<div>' + esc(docMsg.err) + '</div></div>';
+        h += '<div class="dx-drop">' + ICON.upload + '<span>Drop a PDF here or <button type="button" class="btn sm" data-doc-pick="1">choose a file</button></span>' +
+          '<small>Any file type, up to 10 MB. PDFs and images can be previewed.</small></div>' +
+          '<input type="file" id="docFile" hidden>' +
+          '<p class="dx-hint">' + (s ? 'Others on the project get a change dot when you add something.' : 'Only you can see these.') + '</p>';
+      }
+      h += '<div class="macts"><span class="grow"></span><button type="button" class="btn" data-doc-back="1">Cancel</button></div>';
+    } else {
+      h += docModes();
+      if (docMsg) h += '<div class="dx-err" role="alert">' + ICON.warn + '<div>' + esc(docMsg.err) + '</div></div>';
+      h += '<div class="fld"><label for="docLinkName">Name</label><input id="docLinkName" maxlength="120" autocomplete="off" value="' + esc(docMsg && docMsg.name || '') + '"></div>' +
+        '<div class="fld"><label for="docLinkUrl">URL</label><input id="docLinkUrl" type="url" inputmode="url" placeholder="https://" autocomplete="off" autocapitalize="off" spellcheck="false" value="' + esc(docMsg && docMsg.url || '') + '"></div>' +
+        '<p class="dx-hint">Opens in a new tab. ' + (s ? 'Anyone on the project can use it.' : 'Only you can see it.') + '</p>' +
+        '<div class="macts"><span class="grow"></span><button type="button" class="btn" data-doc-back="1">Cancel</button><button type="button" class="btn primary" data-doc-addlink="1">Add link</button></div>';
+    }
+    docBody.innerHTML = h;
+  }
+  function showDocs(mode, msg) { docMode = mode; docMsg = msg || null; renderDocs(); }
+  function openDocs(name) {
+    docName = name; docMode = 'list'; docMsg = null; docUp = null;
+    renderDocs(); docBg.classList.add('open'); closeMenu();
+    var done = docBody.querySelector('[data-doc-done]'); if (done) done.focus({ preventScroll: true });
+  }
+  function closeDocs() {
+    if (docUp) { docUp.xhr.abort(); docUp = null; }
+    closeDocView();
+    docBg.classList.remove('open');
+  }
+  // Fetch what changed on the board that holds the project, then redraw the button and the dialog.
+  function refreshDocs() {
+    var s = sharedOf(docName);
+    return (s ? pullShared('board', onSharedBoard) : loadBoard()).then(function () { if (docBg.classList.contains('open')) renderDocs(); });
+  }
+  function docFail(e, extra) {
+    var o = { err: sharingErr(e) };
+    if (e.code === 'too-big') o.big = o.err + ' Link to it instead?';
+    return Object.assign(o, extra || {});
+  }
+
+  function startUpload(f) {
+    if (docUp) return;
+    if (f.size > DOC_MAX) return showDocs('file', { big: f.name + ' is ' + docSize(f.size) + '. The limit is 10 MB. Link to it instead?' });
+    if (!f.size) return showDocs('file', { err: f.name + ' is empty.' });
+    if (navigator.onLine === false) return showDocs('file', { err: OFFLINE_MSG });
+    var xhr = new XMLHttpRequest(), name = docName;
+    docUp = { name: f.name, type: f.type, size: f.size, pct: 0, xhr: xhr };
+    docMsg = null; renderDocs();
+    xhr.open('POST', docBase(name) + '/docs');
+    xhr.setRequestHeader('X-Triage', '1');
+    xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+    xhr.setRequestHeader('X-File-Name', encodeURIComponent(f.name));
+    xhr.setRequestHeader('X-File-Type', f.type || '');
+    xhr.upload.onprogress = function (e) {
+      if (!e.lengthComputable || !docUp || docUp.xhr !== xhr) return;
+      docUp.pct = Math.min(99, Math.round(e.loaded / e.total * 100));
+      var bar = document.getElementById('docBar'), t = document.getElementById('docPct');
+      if (bar) { bar.style.width = docUp.pct + '%'; bar.parentNode.setAttribute('aria-valuenow', docUp.pct); }
+      if (t) t.textContent = 'Uploading… ' + docUp.pct + '% of ' + docSize(docUp.size);
+    };
+    xhr.onload = function () {
+      if (!docUp || docUp.xhr !== xhr) return;
+      var data = {}; try { data = JSON.parse(xhr.responseText); } catch (_) { /* not JSON */ }
+      docUp = null;
+      if (xhr.status >= 200 && xhr.status < 300) {
+        toast('Added ' + f.name + '.', true);
+        showDocs('list');
+        return refreshDocs();
+      }
+      if (data.code === 'auth' || data.code === 'setup') setTimeout(boot, 0);
+      var e = new Error(data.error || 'The upload failed (' + xhr.status + ').'); e.code = data.code;
+      showDocs('file', docFail(e));
+    };
+    xhr.onerror = xhr.ontimeout = function () {
+      if (!docUp || docUp.xhr !== xhr) return;
+      docUp = null; showDocs('file', { err: OFFLINE_MSG });
+    };
+    xhr.send(f);
+  }
+
+  function addDocLink() {
+    var nm = document.getElementById('docLinkName').value.trim(), url = document.getElementById('docLinkUrl').value.trim();
+    var keep = { name: nm, url: url };
+    if (!nm) { showDocs('link', Object.assign({ err: 'Give the link a name.' }, keep)); return document.getElementById('docLinkName').focus(); }
+    if (!/^https?:\/\/\S+$/i.test(url)) { showDocs('link', Object.assign({ err: 'Links must start with http:// or https://.' }, keep)); return document.getElementById('docLinkUrl').focus(); }
+    var go = docBody.querySelector('[data-doc-addlink]'); if (go) go.disabled = true;
+    api('POST', docBase(docName) + '/links', { name: nm, url: url }).then(function () {
+      toast('Added ' + nm + '.', true);
+      showDocs('list');
+      return refreshDocs();
+    }, function (e) { showDocs('link', docFail(e, keep)); });
+  }
+
+  function removeDoc(id) {
+    var d = docsOf(docName).filter(function (x) { return x.id === id; })[0], name = docName;
+    if (!d) return;
+    confirmDialog({ title: 'Remove document?', message: 'Remove ' + d.name + ' from ' + name + '? Everyone on the project loses access to it.', ok: 'Remove' }).then(function (ok) {
+      if (!ok) return;
+      api('DELETE', docBase(name) + '/docs/' + id).then(function () {
+        toast('Removed ' + d.name + '.', true);
+        return refreshDocs();
+      }, function (e) { showDocs('list', { err: sharingErr(e) }); });
+    });
+  }
+
+  function openDocView(id) {
+    var name = docName, d = docsOf(name).filter(function (x) { return x.id === id; })[0];
+    if (!d) return;
+    var url = docFileUrl(name, id);
+    document.getElementById('dvTitle').textContent = d.name;
+    document.getElementById('dvDown').href = docFileUrl(name, id, true);
+    document.getElementById('dvOpen').href = url;
+    document.getElementById('dvBody').innerHTML = d.type === 'application/pdf'
+      ? '<iframe src="' + esc(url) + '" title="' + esc(d.name) + '"></iframe><p>Can’t see the preview? Use Open in new tab or Download.</p>'
+      : '<img src="' + esc(url) + '" alt="' + esc(d.name) + '">';
+    docViewBg.classList.add('open');
+    document.getElementById('dvClose').focus({ preventScroll: true });
+  }
+  function closeDocView() {
+    if (!docViewBg.classList.contains('open')) return false;
+    docViewBg.classList.remove('open');
+    document.getElementById('dvBody').innerHTML = ''; // stops the viewer
+    return true;
+  }
+  document.getElementById('dvClose').addEventListener('click', closeDocView);
+  docViewBg.addEventListener('click', function (e) { if (e.target === docViewBg) closeDocView(); });
+
+  docBg.addEventListener('click', function (e) {
+    if (e.target === docBg) return closeDocs();
+    var b = e.target.closest('button'); if (!b) return;
+    var d = b.dataset;
+    if (d.docDone) closeDocs();
+    else if (d.docBack) { if (docUp) { docUp.xhr.abort(); docUp = null; } showDocs('list'); }
+    else if (d.docMode) {
+      if (docUp) return;
+      showDocs(d.docMode);
+      var f = document.getElementById('docLinkName'); if (f) f.focus();
+    }
+    else if (d.docPick) document.getElementById('docFile').click();
+    else if (d.docAddlink) addDocLink();
+    else if (d.docView) openDocView(d.docView);
+    else if (d.docRm) removeDoc(d.docRm);
+  });
+  docBg.addEventListener('change', function (e) {
+    if (e.target.id !== 'docFile' || !e.target.files.length) return;
+    var f = e.target.files[0]; e.target.value = '';
+    startUpload(f);
+  });
+  docBg.addEventListener('dragover', function (e) {
+    var z = e.target.closest('.dx-drop'); if (!z) return;
+    e.preventDefault(); z.classList.add('over');
+  });
+  docBg.addEventListener('dragleave', function (e) { var z = e.target.closest('.dx-drop'); if (z) z.classList.remove('over'); });
+  docBg.addEventListener('drop', function (e) {
+    var z = e.target.closest('.dx-drop'); if (!z) return;
+    e.preventDefault(); z.classList.remove('over');
+    if (e.dataTransfer.files.length) startUpload(e.dataTransfer.files[0]);
+  });
+  docBg.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && e.target.id && e.target.id.indexOf('docLink') === 0) { e.preventDefault(); addDocLink(); }
+  });
+
   /* ---------- sharing: share dialog, leave / stop sharing, invitations ----------
    * These are direct requests (not queued changes): they need the network, so offline says so. */
   var OFFLINE_MSG = 'You’re offline — try again when you’re connected.';
@@ -4770,6 +5010,8 @@
       if (closeConfirm(false)) return;
       if (closeLong(null)) return;
       if (closePh()) return;
+      if (closeDocView()) return;
+      if (docBg.classList.contains('open')) return closeDocs();
       if (qaBg.classList.contains('open')) return qaClose();
       if (modalBg.classList.contains('open')) return closeModal();
       if (snipBg.classList.contains('open')) return closeSnip();
