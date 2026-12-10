@@ -178,11 +178,12 @@ a { color: var(--acc); }
   margin: 12px 0 4px 10px; font-size: 10.5px; font-weight: 700; letter-spacing: .12em;
   text-transform: uppercase; color: var(--text-3);
 }
-.nav-manage {
-  border: 0; background: none; cursor: pointer; padding: 2px 6px; border-radius: 6px;
-  font-size: 11px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--text-3);
+.nav-add {
+  display: inline-grid; place-items: center; width: 22px; height: 22px; margin: -4px 0; padding: 0; border: 0; border-radius: 6px;
+  background: none; cursor: pointer; color: var(--text-3);
 }
-.nav-manage:hover { color: var(--acc); background: var(--panel-3); }
+.nav-add:hover { color: var(--acc); background: var(--panel-3); }
+.nav-add svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .nav-sub .nav-item { padding: 6px 10px; font-weight: 500; font-size: 13.5px; }
 /* every menu item spans the full width, with a small gap so highlights never touch */
 .nav-item { width: 100%; }
@@ -1099,6 +1100,7 @@ button.chip.proj:hover { background: color-mix(in srgb, var(--pc, var(--purple))
 .stage-seg.done { color: var(--st-done); background: color-mix(in srgb, var(--st-done) 14%, var(--panel-2)); }
 .stage-seg.cur { color: var(--acc-ink, #fff); background: linear-gradient(180deg, var(--acc-2), var(--acc)); cursor: default; }
 .stage-seg.done:hover, .stage-seg.todo:hover { color: var(--text); background: color-mix(in srgb, var(--acc) 16%, var(--panel-3)); }
+.stage-seg.ro { cursor: default; }
 .stage-seg:focus-visible { outline: 0; box-shadow: inset 0 0 0 2px var(--text); }
 .stage-next { flex: none; }
 @media (max-width: 700px) {
@@ -1436,7 +1438,7 @@ svg.solid { fill: currentColor; stroke: none; }
   .side { padding-top: calc(20px + env(safe-area-inset-top, 0px)); padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); overflow-y: auto; }
   .nav-item { min-height: 40px; }
   .nav-caret { min-width: 40px; min-height: 40px; }
-  .nav-manage { min-height: 32px; padding: 4px 8px; }
+  .nav-add { width: 36px; height: 36px; margin: -10px -4px; }
   .theme button { min-height: 36px; }
   .crew-sw { min-height: 40px; }
   .icon-btn { min-width: 40px; min-height: 40px; }
@@ -1486,9 +1488,10 @@ svg.solid { fill: currentColor; stroke: none; }
   .plist li { gap: 0 2px; padding: 4px 8px; }
   .plist .pn { flex: 1 1 calc(100% - 60px); min-width: 0; overflow-wrap: anywhere; }
   .plist .pn + * { margin-left: 32px; } /* second line starts under the name (dot 30px + gap 2px) */
+  .ppl .pn + * { margin-left: 0; }
+  .modal.share .swatch-btn { width: 40px; height: 40px; }
   .plist .pcl, .plist .prm, .plist .psh, .plist .pleave { min-height: 44px; padding: 2px; }
-  .inv-btns .btn, .modal.share .btn, #projBg .macts .btn { min-height: 44px; }
-  #projBg .macts { flex-wrap: wrap; }
+  .inv-btns .btn, .modal.share .btn { min-height: 44px; }
 }
 
 /* ---------- units: setup card, account panel, character builder ---------- */
@@ -1496,6 +1499,17 @@ svg.solid { fill: currentColor; stroke: none; }
 .unit-card[hidden] { display: none; }
 .unit-card b { font-size: 13px; color: var(--text); }
 .unit-card-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.uc-step { display: flex; flex-direction: column; gap: 6px; }
+.uc-step[hidden] { display: none; }
+.unit-card .btn.sm, .acct-btns .btn.sm { min-height: 36px; }
+.role-badge { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 700; color: var(--text-2); background: var(--panel-3); }
+.acct-role { margin: 0 0 12px; font-size: 13px; color: var(--text-2); }
+.acct-unit .psub { margin: 0; }
+.ps-row { display: flex; align-items: center; gap: 10px; font-size: 13.5px; }
+.ppl { max-height: 280px; }
+.ppl .pn { flex: 1 1 120px; min-width: 0; overflow-wrap: anywhere; }
+.ppl .ppl-unit { display: block; font-size: 12px; color: var(--text-3); }
+.ppl .seg-toggle button { min-height: 36px; }
 .modal.acct, .modal.ub { max-width: 520px; }
 .acct-me { display: flex; align-items: center; gap: 12px; margin: 10px 0 14px; min-width: 0; }
 .acct-me img { width: 40px; height: 40px; border-radius: 50%; flex: none; }
@@ -1510,6 +1524,9 @@ svg.solid { fill: currentColor; stroke: none; }
 .uj-list .uj-txt { flex: 1; min-width: 120px; display: flex; flex-direction: column; overflow-wrap: anywhere; }
 .uj-list .uj-txt small { font-size: 12px; color: var(--text-3); }
 .shu { display: flex; align-items: center; gap: 8px; padding: 6px 2px; font-size: 13.5px; cursor: pointer; }
+.shu-add { display: flex; gap: 8px; align-items: center; margin-top: 4px; }
+.shu-add .shu-in { flex: 1 1 auto; min-width: 0; }
+.shu-err { margin: 4px 0 0; min-height: 0; }
 .shu input { width: 18px; height: 18px; flex: none; accent-color: var(--acc); }
 .fld .shu { margin: 0; font-weight: 500; color: var(--text); }
 .ub-scene { position: relative; height: 108px; margin-top: 4px; border-radius: 12px 12px 0 0; overflow: hidden; background: var(--panel-3); }

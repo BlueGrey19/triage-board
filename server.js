@@ -867,6 +867,7 @@ app.post('/api/archive/restore', h(async (req, res) => {
 app.post('/api/projects/:name/close', h(async (req, res) => {
   const name = req.params.name;
   notInHouse(name);
+  if (req.sharedRepo) await seCheck(req, res, 'close a shared project');
   const board = await req.store.getBoard();
   if (!board.projects.includes(name)) {
     // Already closed (a retry): nothing to do.
@@ -887,6 +888,7 @@ app.post('/api/projects/:name/stage', h(async (req, res) => {
   const stage = req.body && req.body.stage;
   if (!STAGE_KEYS.includes(stage)) throw new HttpError(400, 'Unknown stage.');
   notInHouse(name);
+  if (req.sharedRepo) await seCheck(req, res, 'change the stage of a shared project');
   const board = await req.store.getBoard();
   if (!board.projects.includes(name)) throw new HttpError(404, 'That project no longer exists.');
   const from = STAGE_KEYS.indexOf(projectStage(board, name));
@@ -1006,10 +1008,10 @@ app.post('/api/shared', h(async (req, res) => {
   if (project.toLowerCase() === IN_HOUSE.toLowerCase()) throw new HttpError(400, IN_HOUSE + ' is built in and can’t be shared.');
   let skip = []; // unit members left unticked
   if (unitsStore()) {
+    await seCheck(req, res, 'share projects');
     const unit = await myUnit(me);
     if (!unit) throw new HttpError(400, 'Join a unit to share projects.', 'no-unit');
-    const out = invites.find(l => !unit.members.some(m => sameLogin(m, l)));
-    if (out) throw new HttpError(400, '@' + out + ' isn’t in your unit.');
+    // People outside the unit are fine; only unit members who were left unticked go on the skip list.
     skip = unit.members.filter(m => !sameLogin(m, me) && !invites.some(l => sameLogin(l, m)));
   }
   const own = req.store;
@@ -1229,6 +1231,21 @@ async function unitsDo(fn) {
     throw new HttpError(e.network ? 503 : 502, 'Couldn’t reach the unit list: ' + e.message, e.network ? 'network' : undefined);
   }
 }
+// Roles. Admin = ADMIN_USERS (local mode: 'me' unless the variable is set, even to nothing). SE or Agent is picked once.
+const adminList = () => { const v = process.env.ADMIN_USERS; return (v === undefined ? (MODE === 'local' ? 'me' : '') : v).split(',').map(x => x.trim().toLowerCase()).filter(Boolean); };
+const isAdmin = login => adminList().includes(String(login).toLowerCase());
+const roleOf = (data, login) => isAdmin(login) ? 'admin' : data.people[String(login).toLowerCase()] || null;
+// Only SE and Admin pass. With units off there are no roles, so nothing is checked.
+function needSE(data, me, what) {
+  const r = roleOf(data, me);
+  if (!r) throw new HttpError(400, 'Choose your role (SE or Agent) first.', 'no-role');
+  if (r === 'agent') throw new HttpError(403, 'Only SEs and Admins can ' + what + '.', 'role');
+}
+async function seCheck(req, res, what) {
+  if (!unitsStore()) return;
+  const { me } = await sharing(req, res);
+  needSE(await unitsDo(() => unitsStore().read()), me, what);
+}
 const unitView = u => ({ id: u.id, name: u.name, char: u.char, members: u.members });
 const inUnit = (u, login) => u.members.some(m => sameLogin(m, login));
 
@@ -1238,9 +1255,11 @@ async function myUnit(me) {
 
 // For /api/session: best effort, a failure reads as "no unit".
 async function unitFields(me) {
-  if (!unitsStore()) return { units: false, unit: null };
-  try { const u = await myUnit(me); return { units: true, unit: u && unitView(u) }; }
-  catch (_) { return { units: true, unit: null }; }
+  if (!unitsStore()) return { units: false, unit: null, role: null };
+  try {
+    const d = await unitsDo(() => unitsStore().read()), u = d.units.find(x => inUnit(x, me));
+    return { units: true, unit: u ? unitView(u) : null, role: roleOf(d, me) };
+  } catch (_) { return { units: true, unit: null, role: isAdmin(me) ? 'admin' : null }; }
 }
 
 // Signed-in user + the unit store (503 when units are off).
@@ -1287,16 +1306,35 @@ const bodyChar = body => units.cleanChar(body.char) || (() => { throw new HttpEr
 const noUnit = () => new HttpError(404, 'You’re not in a unit.', 'no-unit');
 
 app.get('/api/units', h(async (req, res) => {
-  if (!unitsStore()) return res.json({ enabled: false, units: [], mine: null });
+  if (!unitsStore()) return res.json({ enabled: false, units: [], mine: null, people: {}, admins: [] });
   const { me, store } = await unitsCtx(req, res);
-  const list = (await unitsDo(() => store.read())).units;
-  res.json({ enabled: true, units: list.map(unitView), mine: (list.find(u => inUnit(u, me)) || {}).id || null });
+  const d = await unitsDo(() => store.read()), list = d.units;
+  res.json({ enabled: true, units: list.map(unitView), mine: (list.find(u => inUnit(u, me)) || {}).id || null, people: d.people, admins: adminList() });
+}));
+
+// Set my own role (once), or, as an Admin, anyone's.
+app.post('/api/units/role', h(async (req, res) => {
+  const { me, store } = await unitsCtx(req, res);
+  const body = req.body || {}, role = body.role;
+  if (!units.ROLES.includes(role)) throw new HttpError(400, 'Pick SE or Agent.');
+  const other = body.login !== undefined;
+  if (other && !isAdmin(me)) throw new HttpError(403, 'Only Admins can change someone else’s role.', 'role');
+  const who = other ? body.login : me;
+  if (typeof who !== 'string' || !LOGIN_RE.test(who)) throw new HttpError(400, 'Enter a valid GitHub username.');
+  if (isAdmin(who)) throw new HttpError(400, 'Admins can’t take another role.', 'role');
+  const key = who.toLowerCase();
+  await unitsDo(() => store.mutate(d => {
+    if (!other && d.people[key]) throw new HttpError(409, 'You already chose your role. An Admin can change it.', 'role-set');
+    d.people[key] = role;
+  }, 'Set role: ' + key + ' ' + role));
+  res.json({ ok: true, login: key, role });
 }));
 
 app.post('/api/units', h(async (req, res) => {
   const { me, store } = await unitsCtx(req, res);
   const body = req.body || {}, name = bodyName(body), char = bodyChar(body);
   const unit = await unitsDo(() => store.mutate(d => {
+    needSE(d, me, 'create a unit');
     const mine = d.units.find(u => inUnit(u, me));
     if (mine) throw new HttpError(409, 'You’re already in ' + mine.name + '. Leave it first.', 'in-unit');
     nameFree(d, name); charFree(d, char);
@@ -1311,6 +1349,7 @@ app.post('/api/units/join', h(async (req, res) => {
   const { me, store } = await unitsCtx(req, res);
   const id = req.body && req.body.id;
   const unit = await unitsDo(() => store.mutate(d => {
+    if (!roleOf(d, me)) throw new HttpError(400, 'Choose your role (SE or Agent) first.', 'no-role');
     const mine = d.units.find(u => inUnit(u, me));
     if (mine) throw new HttpError(409, 'You’re already in ' + mine.name + '. Leave it first.', 'in-unit');
     const u = d.units.find(x => x.id === id);
@@ -1325,6 +1364,7 @@ app.post('/api/units/rename', h(async (req, res) => {
   const { me, store } = await unitsCtx(req, res);
   const name = bodyName(req.body || {});
   const unit = await unitsDo(() => store.mutate(d => {
+    needSE(d, me, 'rename the unit');
     const u = d.units.find(x => inUnit(x, me));
     if (!u) throw noUnit();
     nameFree(d, name, u.id);
@@ -1338,6 +1378,7 @@ app.post('/api/units/character', h(async (req, res) => {
   const { me, store } = await unitsCtx(req, res);
   const char = bodyChar(req.body || {});
   const unit = await unitsDo(() => store.mutate(d => {
+    needSE(d, me, 'change the unit’s character');
     const u = d.units.find(x => inUnit(x, me));
     if (!u) throw noUnit();
     charFree(d, char, u.id);

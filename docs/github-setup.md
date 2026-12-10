@@ -116,6 +116,7 @@ Open http://localhost:4317 and click **Sign in with GitHub**.
 | `DATA_REPO` | `triage-data` | Name of each user's data repo |
 | `SESSION_SECRET` | – | 32+ random chars; encrypts the login cookie (required in GitHub mode) |
 | `ALLOWED_USERS` | *(anyone)* | Comma-separated GitHub usernames allowed to sign in |
+| `ADMIN_USERS` | *(nobody)* | Comma-separated GitHub usernames who are Admins (can change anyone's SE/Agent role). Local mode: `me` unless set |
 | `DATA_DIR` | `./data` | Where local mode keeps its files |
 
 ## Hosting on Render (use it on your phone)

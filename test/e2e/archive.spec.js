@@ -52,7 +52,7 @@ test('archive', async ({ browser, app }, testInfo) => {
   await page.waitForSelector('#board .card, #board .empty');
   ok(await page.locator('#archDone').isHidden(), 'Archive done button hidden when nothing is done');
   await page.click('#navArchive');
-  await page.waitForSelector('#archList .empty');
+  await page.locator('#archList .empty', { hasText: /Nothing archived|Could not/ }).waitFor(); // not the "Loading…" placeholder
   ok(/Nothing archived yet\. Done items you archive will show here\./.test(await page.textContent('#archList')), 'empty state text');
   ok(await page.evaluate(() => location.hash) === '#archive', 'hash is #archive');
   ok(await page.locator('#navArchive').getAttribute('aria-current') === 'page', 'nav marks Archive current');
@@ -216,11 +216,15 @@ test('archive', async ({ browser, app }, testInfo) => {
   /* ---------- 6. close project ---------- */
   await page.click('#navBoard');
   await page.click('[data-nav="project"][data-v="Milltrans"]');
-  await page.click('#manageProj');
-  await page.click('.pcl[data-p="Beta"]');
+  await page.click('[data-nav="project"][data-v="Beta"]');
+  await page.click('[data-settings]');
+  await page.click('#psClose');
   ok(await cMsg() === 'The project leaves the board and is kept in the Archive, where you can reopen it.', '0 items message: ' + await cMsg());
   await page.click('#cCancel');
-  await page.click('.pcl[data-p="Milltrans"]');
+  await page.click('#psDone');
+  await page.click('[data-nav="project"][data-v="Milltrans"]');
+  await page.click('[data-settings]');
+  await page.click('#psClose');
   ok(await cTitle() === 'Close Milltrans?', 'close title: ' + await cTitle());
   ok(/^All 3 items move to the Archive \(1 isn’t done yet\)\. The project leaves the board and is kept in the Archive, where you can reopen it\.$/.test(await cMsg()), 'close message mentions not-done count: ' + await cMsg());
   await page.click('#cOk');
@@ -232,7 +236,6 @@ test('archive', async ({ browser, app }, testInfo) => {
   ok(rec && rec.color === 'teal' && /^\d{4}-/.test(rec.closedAt), 'closed record with colour: ' + JSON.stringify(rec));
   ok(await page.locator('[data-nav="project"][data-v="Milltrans"]').count() === 0, 'project gone from the sidebar');
   ok(await page.textContent('#boardTitle') === 'All items', 'board filter reset to all');
-  await page.click('#pClose');
 
   /* ---------- 7. archive page: closed project ---------- */
   await page.click('#navArchive');
@@ -265,12 +268,12 @@ test('archive', async ({ browser, app }, testInfo) => {
 
   /* ---------- 9. reopen project ---------- */
   await page.click('#navBoard');
-  await page.click('#manageProj');
-  await page.click('.pcl[data-p="Milltrans"]');
+  await page.click('[data-nav="project"][data-v="Milltrans"]');
+  await page.click('[data-settings]');
+  await page.click('#psClose');
   ok(/^The item moves to the Archive \(it isn’t done yet\)\./.test(await cMsg()), '1-item message: ' + await cMsg());
   await page.click('#cOk');
   await st();
-  await page.click('#pClose');
   await page.click('#navArchive');
   await setSel('archProj', 'Milltrans');
   await page.click('#archBanner [data-act="reopen"]');
@@ -326,11 +329,11 @@ test('archive', async ({ browser, app }, testInfo) => {
   await popClick('[data-a="archive"]');
   ok(await card('i-tt-o1').count() === 0, 'offline: archived card leaves the board at once');
   await state('pending');
-  await page.click('#manageProj');
-  await page.click('.pcl[data-p="Beta"]');
+  await page.click('[data-nav="project"][data-v="Beta"]');
+  await page.click('[data-settings]');
+  await page.click('#psClose');
   await page.click('#cOk');
   ok(await page.locator('[data-nav="project"][data-v="Beta"]').count() === 0 && await card('i-tt-o2').count() === 0, 'offline: closed project + item vanish at once');
-  await page.click('#pClose');
   await wait(300);
   ok(!!bItem('i-tt-o1') && disk().projects.includes('Beta'), 'offline: nothing saved yet');
   await page.reload();

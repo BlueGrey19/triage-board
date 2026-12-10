@@ -55,7 +55,7 @@
         <div class="nav-sub" id="navSub">
           <p class="nav-label">Priority</p>
           <div id="navPrios"></div>
-          <p class="nav-label">Projects <button class="nav-manage" id="manageProj" title="Add or remove projects">Manage</button></p>
+          <p class="nav-label">Projects <button class="nav-add" id="newProj" aria-label="New project" title="New project"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></p>
           <div id="navProjects"></div>
           <p class="nav-label" id="navGroupsLabel" hidden>
             <button class="nav-fold" id="navGroupsToggle" aria-expanded="false" aria-controls="navGroups">
@@ -122,12 +122,23 @@
       </button>
 
       <div class="unit-card" id="unitCard" hidden>
-        <b>Set up your unit</b>
-        <span>Units are groups of colleagues. You need one to share projects.</span>
-        <div class="unit-card-btns">
-          <button type="button" class="btn primary sm" id="ucCreate">Create</button>
-          <button type="button" class="btn sm" id="ucJoin">Join</button>
-          <button type="button" class="btn sm" id="ucLater">Later</button>
+        <div class="uc-step" id="ucRole" hidden>
+          <b>What’s your role?</b>
+          <span><b>SE</b>: you set up units and share projects with them.</span>
+          <span><b>Agent</b>: you join a unit and work in the projects your SEs share with you.</span>
+          <div class="unit-card-btns">
+            <button type="button" class="btn primary sm" id="ucSe">SE</button>
+            <button type="button" class="btn sm" id="ucAgent">Agent</button>
+          </div>
+        </div>
+        <div class="uc-step" id="ucUnit" hidden>
+          <b>Set up your unit</b>
+          <span>Units are groups of colleagues. You need one to share projects.</span>
+          <div class="unit-card-btns">
+            <button type="button" class="btn primary sm" id="ucCreate">Create</button>
+            <button type="button" class="btn sm" id="ucJoin">Join</button>
+            <button type="button" class="btn sm" id="ucLater">Later</button>
+          </div>
         </div>
       </div>
       <div class="who" id="who" role="button" tabindex="0" title="Your account">
@@ -376,24 +387,34 @@
   </div>
 </div>
 
-<!-- Manage projects modal -->
-<div class="modal-bg" id="projBg">
-  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="pTitle">
-    <h2 id="pTitle">Your projects</h2>
-    <p class="psub">These show up in the sidebar and in the dropdown when you add an item. Click a colour dot to give a project its own accent colour.</p>
-    <ul class="plist" id="plist"></ul>
-    <p class="merr" id="pErr"></p>
+<!-- New project -->
+<div class="modal-bg" id="npBg">
+  <div class="modal share" role="dialog" aria-modal="true" aria-labelledby="npTitle">
+    <h2 id="npTitle">New project</h2>
+    <p class="psub">It shows up in the sidebar and in the project list when you add an item.</p>
     <div class="fld addproj">
-      <label for="pNewIn">Add a project</label>
+      <label for="npName">Project name</label>
       <div class="frow">
-        <button class="swatch-btn" id="pNewColor" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Colour for the new project: Default (purple)" title="Choose a colour">
+        <button class="swatch-btn" id="npColor" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Colour for the new project: Default (purple)" title="Choose a colour">
           <span class="sw" style="--c:var(--purple)"></span>
         </button>
-        <input id="pNewIn" placeholder="e.g. Acme Rollout" maxlength="80">
-        <button class="btn primary" id="pAdd" style="flex:none">Add</button>
+        <input id="npName" placeholder="e.g. Acme Rollout" maxlength="80" autocomplete="off">
       </div>
     </div>
-    <div class="macts"><button class="btn" id="pShareNew">New shared project</button><span class="grow"></span><button class="btn" id="pClose">Done</button></div>
+    <label class="shu" id="npShareRow" hidden><input type="checkbox" id="npShare"> Share with other people</label>
+    <div class="fld" id="npUnitFld" hidden></div>
+    <p class="psub" id="npBusy" role="status" hidden>Creating the shared project… this takes a few seconds</p>
+    <p class="merr" id="npErr" role="alert"></p>
+    <div class="macts"><button class="btn" id="npCancel">Cancel</button><button class="btn primary" id="npGo">Add project</button></div>
+  </div>
+</div>
+
+<!-- Project settings -->
+<div class="modal-bg" id="psBg">
+  <div class="modal share" role="dialog" aria-modal="true" aria-labelledby="psTitle">
+    <h2 id="psTitle">Project settings</h2>
+    <div id="psBody"></div>
+    <div class="macts"><span class="grow"></span><button class="btn" id="psDone">Done</button></div>
   </div>
 </div>
 
@@ -460,7 +481,6 @@
 <div class="modal-bg" id="shareBg">
   <div class="modal share" role="dialog" aria-modal="true" aria-labelledby="shTitle">
     <h2 id="shTitle">Share project</h2>
-    <div class="fld" id="shNameFld" hidden><label for="shName">Project name</label><input id="shName" maxlength="80" autocomplete="off"></div>
     <div class="fld" id="shUserFld"><label for="shUser">Their GitHub username</label><input id="shUser" maxlength="39" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
     <div class="fld" id="shUnitFld" hidden></div>
     <p class="psub" id="shBusy" role="status" hidden>Creating the shared project… this takes a few seconds</p>

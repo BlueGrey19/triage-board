@@ -130,12 +130,12 @@ test.describe('shared', () => {
     ok(own().projects.indexOf('Joint') < 0, 'own board.json projects leave Joint out');
 
     // close Joint -> shared archive; reopen -> back in the shared board
-    await page.click('#manageProj');
-    await page.click('#plist .pcl[data-p="Joint"]');
+    await page.click('[data-nav="project"][data-v="Joint"]');
+    await page.click('[data-settings]');
+    await page.click('#psClose');
     await page.click('#cOk');
     await wait(() => sb().projects.indexOf('Joint') < 0 && sa().projects.some(p => p.name === 'Joint') && sa().items.length >= 3, 'closed into the shared archive');
     ok(!fs.existsSync(path.join(app.dataDir, 'archive.json')) || !JSON.stringify(JSON.parse(fs.readFileSync(path.join(app.dataDir, 'archive.json'), 'utf8'))).includes('Joint'), 'own archive has no Joint');
-    await page.click('#pClose');
     await page.click('#navArchive');
     await page.waitForSelector('#archList');
     await page.waitForSelector('#archProj option[value="Joint"]', { state: 'attached' });
@@ -263,11 +263,15 @@ test.describe('shared: sharing UI', () => {
       const page = await open(browser, app, ok, '.card[data-id="i-sh-p1"]');
       const own = () => readJ(path.join(app.dataDir, 'board.json'));
 
-      await page.click('#manageProj');
-      ok(await page.locator('#plist .psh[data-p="Mine"]').count() === 1 && await page.locator('#plist .psh[data-p="In-house"]').count() === 0, 'Share… on own projects only');
+      await page.click('[data-nav="project"][data-v="Mine"]');
+    await page.click('[data-settings]');
+      ok(await page.locator('#psShare').count() === 1 && /^Share…$/.test((await page.textContent('#psShare')).trim()), 'Share… on a private project');
+      await page.click('#psDone');
       // with a unit the dialog lists its other members, ticked; with nobody ticked Share is off
-      await page.click('#plist .psh[data-p="Plan"]');
-      ok(await page.locator('#shUnitFld input[data-l="matt"]:checked').count() === 1 && await page.locator('#shUnitFld input').count() === 1, 'matt is ticked, I am not listed');
+      await page.click('[data-nav="project"][data-v="Plan"]');
+    await page.click('[data-settings]');
+      await page.click('#psShare');
+      ok(await page.locator('#shUnitFld input[data-l="matt"]:checked').count() === 1 && await page.locator('#shUnitFld input[data-l]').count() === 1, 'matt is ticked, I am not listed');
       await page.uncheck('#shUnitFld input[data-l="matt"]');
       ok(await page.locator('#shGo').isDisabled(), 'Share is off with nobody ticked');
       ok(own().projects.includes('Plan') && !(own().shared || []).length, 'nothing changed');
@@ -281,7 +285,9 @@ test.describe('shared: sharing UI', () => {
       ok(sb.members.length === 2 && sb.members.includes('me') && sb.members.includes('matt'), 'members me and matt: ' + sb.members);
       await wait(ok, () => !own().projects.includes('Plan') && own().shared.some(s => s.repo === 'me/triage-shared-plan'), 'own board updated');
       ok(own().sharedTime['i-sh-p1'].length === 1, 'my time is in sharedTime');
-      await page.click('#pClose');
+      await page.locator('#psBody', { hasText: 'Shared with @matt.' }).waitFor();
+      ok(await page.locator('#psLeave').textContent() === 'Stop sharing', 'settings now offers Stop sharing');
+      await page.click('#psDone');
       await page.waitForSelector('#navProjects [data-v="Plan"] .sbadge');
       ok(await badge(page, 'Plan').getAttribute('title') === 'Shared with @matt', 'badge says Shared with @matt');
       ok(/45m/.test(await timesheetRow(page, 'Plan task one')), 'timesheet still has my 45m');
@@ -292,17 +298,17 @@ test.describe('shared: sharing UI', () => {
       const { ok, done } = checks(testInfo);
       seedUnit(app);
       const page = await open(browser, app, ok, '.card[data-id="i-sh-p1"]');
-      await page.click('#manageProj');
-      await page.click('#pShareNew');
-      ok(await page.evaluate(() => document.activeElement.id) === 'shName', 'name input focused');
-      await page.click('#shGo');
-      await page.locator('#shErr', { hasText: 'project name' }).waitFor();
-      await page.fill('#shName', 'Fresh start');
-      await page.click('#shGo');
-      await page.waitForFunction(() => !document.getElementById('shareBg').classList.contains('open'));
+      await page.click('#newProj');
+      await page.waitForFunction(() => document.activeElement.id === 'npName');
+      await page.check('#npShare');
+      ok(await page.locator('#npUnitFld input[data-l="matt"]:checked').count() === 1, 'unit members ticked');
+      await page.click('#npGo');
+      await page.locator('#npErr', { hasText: 'project name' }).waitFor();
+      await page.fill('#npName', 'Fresh start');
+      await page.click('#npGo');
+      await page.waitForFunction(() => !document.getElementById('npBg').classList.contains('open'));
       const sb = readJ(path.join(sharedDir(app, 'me/triage-shared-fresh-start'), 'board.json'));
       ok(sb.projects.length === 1 && sb.projects[0] === 'Fresh start' && sb.members.includes('matt'), 'shared repo created');
-      await page.click('#pClose');
       await page.waitForSelector('#navProjects [data-v="Fresh start"] .sbadge');
       ok(await badge(page, 'Fresh start').getAttribute('title') === 'Shared with @matt', 'badge');
       done();
@@ -351,22 +357,28 @@ test.describe('shared: sharing UI', () => {
       await badge(page, 'Own').waitFor();
       ok(await badge(page, 'Own').getAttribute('title') === 'Shared with @matt', 'owner badge');
 
-      await page.click('#manageProj');
-      ok(await page.locator('#plist .pleave[data-p="Old"]').textContent() === 'Leave', 'Leave for a joined project');
-      ok(await page.locator('#plist .prm[data-p="Old"]').count() === 0, 'no Remove on shared');
-      await page.click('#plist .pleave[data-p="Own"]');
+      await page.click('[data-nav="project"][data-v="Old"]');
+    await page.click('[data-settings]');
+      ok(await page.locator('#psLeave').textContent() === 'Leave', 'Leave for a joined project');
+      ok(await page.locator('#psRemove').count() === 0, 'no Remove on shared');
+      await page.click('#psDone');
+      await page.click('[data-nav="project"][data-v="Own"]');
+    await page.click('[data-settings]');
+      await page.click('#psLeave');
       ok(/Stop sharing Own with @matt\? They lose access\. You keep the project\./.test(await page.locator('#cMsg').textContent()), 'stop-sharing words');
       await page.click('#cOk');
       await wait(ok, () => readJ(path.join(sharedDir(app, 'me/triage-shared-own'), 'board.json')).members.join() === 'me', 'members [me] on disk');
-      await page.locator('#plist li', { hasText: 'Own' }).locator('.sbadge[title="Not shared with anyone"]').waitFor();
-      ok(await page.locator('#plist .pleave[data-p="Own"]').count() === 0, 'no Stop sharing once alone');
+      await page.locator('#psBody', { hasText: 'Not shared with anyone right now.' }).waitFor();
+      ok(await page.locator('#psLeave').count() === 0, 'no Stop sharing once alone');
+      await page.click('#psDone');
 
-      await page.click('#plist .pleave[data-p="Old"]');
+      await page.click('[data-nav="project"][data-v="Old"]');
+    await page.click('[data-settings]');
+      await page.click('#psLeave');
       ok(/Leave Old\? You’ll lose access to it\. Your time on it stays in your Timesheet\./.test(await page.locator('#cMsg').textContent()), 'leave words');
       await page.click('#cOk');
       await wait(ok, () => !own().shared.some(s => s.repo === 'matt/triage-shared-old'), 'shared entry gone');
-      await page.waitForFunction(() => !document.querySelector('#plist .pleave[data-p="Old"]'));
-      await page.click('#pClose');
+      await page.waitForFunction(() => !document.getElementById('psBg').classList.contains('open'));
       ok(await page.locator('.card[data-id="i-sh-o1"]').count() === 0, 'project gone from the board');
       const arch = readJ(path.join(app.dataDir, 'archive.json'));
       ok(arch.items.some(i => i.id === 'i-sh-o1' && i.time && i.time.length === 1), 'archived copy holds my time');

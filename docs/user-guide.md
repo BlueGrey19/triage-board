@@ -35,9 +35,11 @@ signing in with GitHub, see [GitHub setup](github-setup.md).
   progress bar with the done percentage.
 - **Groups:** give an item several, separated by commas (`Books, Reporting tags`). Each
   shows as its own chip; click one to filter by it.
-- **Projects** are managed from **Manage** in the sidebar. Give each one an **accent
-  colour** from a preset palette: its view takes on that colour, and its chip shows in
-  that colour on every card.
+- **Projects:** click **+** next to Projects in the sidebar to add one (a name and a
+  colour). On a project's page, **Settings** (next to Snippets) holds its **accent
+  colour**, sharing, **Close project** and **Remove project**. The project's view takes
+  on its colour, and its chip shows in that colour on every card. In-house has no
+  Settings.
 - **Themes and phones:** light, dark or auto theme (follows your system), switchable in
   the sidebar. On phones the sidebar becomes a slide-out menu.
 
@@ -159,7 +161,7 @@ Every project moves through the same delivery stages:
 - **Archive done** (next to the search box) archives the done items the current filters
   show, e.g. everything done in Project: Milltrans + Group: Development.
 - **Archive one item** from its `⋯` menu or popup, with Undo.
-- **Close project** (from the stage track on Hypercare, or **Manage** in the sidebar)
+- **Close project** (from the stage track on Hypercare, or **Settings** on the project's page)
   moves all of a project's items to the archive and takes the project off the board.
 - The **Archive** page lists archived items with search and project, group and stage
   filters. **Restore** puts an item back exactly as it was; **Reopen project** brings
@@ -169,9 +171,11 @@ Every project moves through the same delivery stages:
 
 Work on one project together with another person. Sharing needs GitHub sign-in.
 
-- **Share a project:** click **Manage** next to Projects in the sidebar, click **Share…** next to one of your own
-  projects (not In-house), and type the other person's GitHub username. Or click
-  **New shared project** to start one from scratch.
+- **Share a project:** open the project, click **Settings**, then **Share with your
+  unit…** (or **Share…** if units aren't set up), and tick who gets it. To share a
+  brand-new project, click **+** next to Projects, tick **Share with other people**, and add
+  it. SEs can also type a GitHub username to share with someone outside their unit.
+  In-house can't be shared.
 - **What happens:** the app creates a private repo `triage-shared-<project>` in your
   GitHub account, copies the project's items and archived items there (without anyone's
   time), invites the other person and moves the project onto the shared board.
@@ -186,13 +190,28 @@ Work on one project together with another person. Sharing needs GitHub sign-in.
 - **Always private:** your time entries and timer on shared items (the Timesheet, CSV
   and Hoot count only your own time), company-log ticks, snippets (snippet links are
   hidden on shared items), and all your other projects and In-house.
-- **Leave** (the person who joined): the project disappears from your board. Your time
+- **Leave** (the person who joined; in the project's **Settings**): the project disappears from your board. Your time
   stays in your Timesheet as archived copies. A running timer on it is stopped and
   logged first.
-- **Stop sharing** (the creator): the other person loses access and you keep the
+- **Stop sharing** (the creator; in the project's **Settings**): the other person loses access and you keep the
   project. Inviting someone new afterwards isn't possible yet.
 - **Not yet possible:** moving an item between a private and a shared project, turning
   a shared project back into a private one, and more than two people.
+
+## Roles
+
+When units are set up, everyone picks a role once, the first time they sign in:
+
+- **SE:** creates a unit (or joins one) and shares projects with it. SEs can rename
+  their unit, change its character, and change the stage of or close a shared project.
+- **Agent:** joins a unit, works in the projects shared with them, logs their own time,
+  and fully manages their own private projects. On a shared project the stages are read
+  only. Agents can **Leave** a shared project.
+- **Admin:** set by the person running the server (`ADMIN_USERS`), never picked. Admins
+  can do everything an SE can, and in **Your account** a **People** list lets them
+  switch anyone between SE and Agent.
+
+An SE has to be in a unit, so the setup card keeps asking until they create or join one. Your role stays when you leave a unit. Without units there are no roles.
 
 ## Snippets
 

@@ -21,7 +21,7 @@ before(async () => {
   base = 'http://127.0.0.1:' + server.address().port;
 });
 after(async () => { await new Promise(r => server.close(r)); fs.rmSync(dataDir, { recursive: true, force: true }); });
-beforeEach(() => { gh = createFakeGithub(); gh.install(); units = memUnits(); app.locals.unitsStoreOverride = units; app.locals.unitsSyncMs = 0; });
+beforeEach(() => { gh = createFakeGithub(); gh.install(); units = memUnits([], { ipl: 'se', bob: 'se' }); app.locals.unitsStoreOverride = units; app.locals.unitsSyncMs = 0; });
 afterEach(() => {
   gh.uninstall();
   ['storeOverride', 'sharedStoreFactory', 'githubUser', 'unitsStoreOverride', 'unitsSyncMs'].forEach(k => delete app.locals[k]);
@@ -124,7 +124,7 @@ test('normalizeUnits drops anything invalid', () => {
   const out = normalizeUnits({ units: [good, { ...good, id: 'bad' }, { ...good, id: 'u-00000099', name: '' }, { ...good, id: 'u-00000098', members: ['not a login'] },
     { ...good, id: 'u-00000097', char: { ...good.char, hat: 'cap' } }, null, 'x'] });
   assert.deepEqual(out.units, [good]);
-  assert.deepEqual(normalizeUnits(null), { units: [] });
+  assert.deepEqual(normalizeUnits(null), { units: [], people: {} });
 });
 
 /* ---------- sharing is unit-based ---------- */
@@ -132,10 +132,15 @@ test('normalizeUnits drops anything invalid', () => {
 const share = (invite, project = 'Mine') => api('POST', '/api/shared', { project, invite });
 function inUnit(...members) { units = memUnits([unit(members)]); app.locals.unitsStoreOverride = units; }
 
-test('share: an array of unit members works; a non-member, yourself and no unit are refused', async () => {
+test('share: someone outside the unit is allowed; unit members left unticked are skipped', async () => {
   inUnit('me', 'ipl', 'bob'); as('me');
-  const bad = await share(['ipl', 'zed']);
-  assert.deepEqual([bad.status, bad.body.error], [400, '@zed isn’t in your unit.']);
+  assert.equal((await share(['ipl', 'zed'])).status, 200);
+  assert.deepEqual(file(R, 'board.json').members, ['me', 'ipl', 'zed']);
+  assert.deepEqual(file(R, 'board.json').noAuto, ['bob']);
+});
+
+test('share: an array of unit members works; yourself, nobody and no unit are refused', async () => {
+  inUnit('me', 'ipl', 'bob'); as('me');
   assert.equal((await share([])).status, 400);
   assert.equal((await share(['ipl', 'ME'])).status, 400);
   assert.deepEqual(Object.keys(gh.meta), []);
@@ -249,7 +254,7 @@ test('units off: session says so, the unit routes are 503, sharing keeps working
   app.locals.unitsStoreOverride = null;
   const s = (await api('GET', '/api/session')).body;
   assert.deepEqual([s.units, s.unit], [false, null]);
-  assert.deepEqual((await api('GET', '/api/units')).body, { enabled: false, units: [], mine: null });
+  assert.deepEqual((await api('GET', '/api/units')).body, { enabled: false, units: [], mine: null, people: {}, admins: [] });
   for (const [m, u] of [['POST', '/api/units'], ['POST', '/api/units/join'], ['POST', '/api/units/rename'], ['POST', '/api/units/character'], ['POST', '/api/units/leave'], ['POST', '/api/units/sync']]) {
     const r = await api(m, u, {});
     assert.deepEqual([r.status, r.body.code, r.body.error], [503, 'units-off', 'Units aren’t set up on this server yet.'], u);
@@ -272,7 +277,7 @@ test('app token: JWT, installation, token cached, units.json read and written wi
   gh.appKey = publicKey;
   const env = key => ({ UNITS_REPO: 'BlueGrey19/triage-units', GITHUB_APP_ID: '123', GITHUB_APP_PRIVATE_KEY: key.replace(/\n/g, '\\n') });
   const store = unitsFromEnv(env(privateKey));
-  assert.deepEqual(await store.read(), { units: [] }); // no file yet
+  assert.deepEqual(await store.read(), { units: [], people: {} }); // no file yet
   assert.match(gh.lastAuth, /^Bearer ghs-/);
   const u = unit(['me']);
   await store.mutate(d => { d.units.push(u); }, 'Create unit');
@@ -287,4 +292,134 @@ test('app token: JWT, installation, token cached, units.json read and written wi
   // a key GitHub does not know is refused
   const other = unitsFromEnv(env(keys().privateKey));
   await assert.rejects(() => other.read(), e => e.status === 401);
+});
+
+/* ---------- roles: SE, Agent, Admin ---------- */
+
+const role = (body) => api('POST', '/api/units/role', body);
+const setPeople = people => { units = memUnits(units.data(), people); app.locals.unitsStoreOverride = units; };
+
+test('normalizeUnits keeps only valid logins with a known role (lower-cased); Admin is never stored', () => {
+  const out = normalizeUnits({ units: [], people: { Bob: 'agent', ipl: 'se', x: 'admin', 'bad login': 'se', me: 5 } });
+  assert.deepEqual(out.people, { bob: 'agent', ipl: 'se' });
+  assert.deepEqual(normalizeUnits({ units: [], people: [] }).people, {});
+});
+
+test('role: I set my own once, only se or agent; Admins (ADMIN_USERS) cannot pick; session and list report it', async () => {
+  as('stranger');
+  assert.equal((await role({ role: 'admin' })).status, 400);
+  assert.equal((await role({ role: 'se' })).status, 200);
+  const again = await role({ role: 'agent' });
+  assert.deepEqual([again.status, again.body.code], [409, 'role-set']);
+  assert.equal(units.people().stranger, 'se');
+  assert.deepEqual((await api('GET', '/api/units')).body.people.stranger, 'se');
+  as('me'); // local mode: 'me' is the Admin by default
+  const a = await role({ role: 'se' });
+  assert.deepEqual([a.status, a.body.code], [400, 'role']);
+  const s = (await api('GET', '/api/session')).body;
+  assert.equal(s.role, 'admin');
+  assert.deepEqual((await api('GET', '/api/units')).body.admins, ['me']);
+});
+
+test('ADMIN_USERS: comma separated, case-insensitive; empty means nobody is Admin', async () => {
+  process.env.ADMIN_USERS = ' IPL , Bob';
+  try {
+    as('ipl'); // an Admin can set someone's role; an SE cannot
+    assert.deepEqual((await api('GET', '/api/units')).body.admins, ['ipl', 'bob']);
+    assert.equal((await role({ login: 'cat', role: 'se' })).status, 200);
+    process.env.ADMIN_USERS = '';
+    as('me');
+    assert.equal((await role({ login: 'cat', role: 'agent' })).status, 403);
+    assert.equal((await role({ role: 'agent' })).status, 200); // 'me' is no Admin now: picks a role
+    assert.equal((await api('GET', '/api/session')).body.role, 'agent');
+  } finally { delete process.env.ADMIN_USERS; }
+});
+
+test('role: no role yet means no joining and no creating', async () => {
+  as('stranger');
+  units = memUnits([unit(['ipl'])], { ipl: 'se' }); app.locals.unitsStoreOverride = units;
+  const j = await api('POST', '/api/units/join', { id: units.data()[0].id });
+  assert.deepEqual([j.status, j.body.code], [400, 'no-role']);
+  const c = await create('New');
+  assert.deepEqual([c.status, c.body.code], [400, 'no-role']);
+  await role({ role: 'agent' });
+  assert.equal((await api('POST', '/api/units/join', { id: units.data()[0].id })).status, 200);
+});
+
+test('role: an Admin changes anyone\'s SE/Agent role; others cannot; Admins cannot be changed', async () => {
+  as('me');
+  setPeople({ ipl: 'se', bob: 'agent' });
+  assert.equal((await role({ login: 'Bob', role: 'se' })).status, 200);
+  assert.equal(units.people().bob, 'se');
+  assert.equal((await role({ login: 'newbie', role: 'agent' })).status, 200);
+  assert.equal(units.people().newbie, 'agent');
+  assert.equal((await role({ login: 'me', role: 'se' })).status, 400);
+  assert.equal((await role({ login: 'bad login', role: 'se' })).status, 400);
+  as('ipl');
+  const r = await role({ login: 'bob', role: 'agent' });
+  assert.deepEqual([r.status, r.body.code], [403, 'role']);
+  assert.equal(units.people().bob, 'se');
+});
+
+test('role: a role is kept when leaving the unit', async () => {
+  inUnit('ipl'); as('ipl');
+  assert.equal((await api('POST', '/api/units/leave')).status, 200);
+  assert.equal(units.people().ipl, 'se');
+});
+
+test('agents: refused to create, rename, change the character and share; they can join', async () => {
+  inUnit('me', 'bob'); setPeople({ bob: 'agent' }); as('bob');
+  for (const [u, b] of [['/api/units', { name: 'X', char: { ...CHAR, body: 7 } }], ['/api/units/rename', { name: 'Y' }], ['/api/units/character', { char: { ...CHAR, body: 8 } }]]) {
+    const r = await api('POST', u, b);
+    assert.deepEqual([r.status, r.body.code], [403, 'role'], u);
+    assert.match(r.body.error, /^Only SEs and Admins can /);
+  }
+  assert.equal(units.data()[0].name, 'Unit ' + (units.data()[0].name.split(' ')[1]));
+  const sh = await share(['me']);
+  assert.deepEqual([sh.status, sh.body.code], [403, 'role']);
+  assert.equal(gh.invites.length, 0);
+  // joining is allowed
+  units = memUnits([unit(['me'])], { bob: 'agent' }); app.locals.unitsStoreOverride = units;
+  assert.equal((await api('POST', '/api/units/join', { id: units.data()[0].id })).status, 200);
+});
+
+test('SEs create, rename and change the character', async () => {
+  as('ipl');
+  assert.equal((await create('Blue', { ...CHAR, body: 5 })).status, 200);
+  assert.equal((await api('POST', '/api/units/rename', { name: 'Green' })).status, 200);
+  assert.equal((await api('POST', '/api/units/character', { char: { ...CHAR, body: 6 } })).status, 200);
+});
+
+test('agents: stage and close are refused on a shared project, allowed on their own private ones; SEs are allowed', async () => {
+  inUnit('me', 'ipl', 'bob'); setPeople({ ipl: 'se', bob: 'agent' }); as('me');
+  await share(['ipl', 'bob']);
+  const S = '/api/s/' + R + '/projects/Mine';
+  for (const who of ['ipl', 'bob']) { as(who); const inv = (await api('GET', '/api/shared/invites')).body; await api('POST', '/api/shared/join', { id: inv[0].id }); }
+  as('bob');
+  for (const [m, u, b] of [['POST', S + '/stage', { stage: 'golive' }], ['POST', S + '/close']]) {
+    const r = await api(m, u, b);
+    assert.deepEqual([r.status, r.body.code], [403, 'role'], u);
+  }
+  assert.equal((await api('PATCH', S, { color: 'blue' })).status, 200); // colour is not restricted
+  // their own private project: everything works
+  app.locals.storeOverride = gh.store({ projects: ['Mine2'], items: [] }, { owner: 'bob', repo: 'data-own' });
+  const own = '/api/projects/Mine2';
+  assert.equal((await api('PATCH', own, { color: 'blue' })).status, 200);
+  assert.equal((await api('POST', own + '/stage', { stage: 'golive' })).status, 200);
+  assert.equal((await api('POST', own + '/close')).status, 200);
+  assert.equal((await api('POST', '/api/projects', { name: 'Fresh' })).status, 200);
+  assert.equal((await api('DELETE', '/api/projects/Fresh')).status, 200);
+  // an SE may stage the shared one
+  as('ipl');
+  assert.equal((await api('POST', S + '/stage', { stage: 'golive' })).status, 200);
+  assert.equal((await api('POST', S + '/close')).status, 200);
+});
+
+test('units off: no role checks anywhere', async () => {
+  as('me');
+  app.locals.unitsStoreOverride = null;
+  assert.equal((await api('GET', '/api/session')).body.role, null);
+  assert.equal((await share('stranger')).status, 200);
+  const S = '/api/s/' + R + '/projects/Mine';
+  assert.equal((await api('POST', S + '/stage', { stage: 'golive' })).status, 200);
 });

@@ -129,27 +129,36 @@ test.describe('units', () => {
   test('share dialog: no unit says so; with a unit it shares to the ticked members', async ({ browser, app }, testInfo) => {
     const { ok, done } = checks(testInfo);
     const page = await open(browser, app, ok, '.card[data-id="i-un-p1"]');
-    await page.click('#manageProj');
-    await page.click('#plist .psh[data-p="Plan"]');
+    await page.click('[data-nav="project"][data-v="Plan"]');
+    await page.click('[data-settings]');
+    await page.click('#psShare');
     ok(/Join a unit to share projects\./.test(await page.locator('#shUnitFld').textContent()), 'no-unit message');
     ok(await page.locator('#shGo').isDisabled(), 'Share off with no unit');
     await page.click('#shAcct');
     await page.locator('#acctBg.open').waitFor();
     ok(await page.locator('#shareBg.open').count() === 0, 'share dialog closed');
     await page.click('#acClose');
-    await page.click('#pClose');
+    await page.click('#psDone');
 
     seedUnits(app, [unit('u-e2e00001', 'Code Red', ['me', 'matt', 'sam'], plain)]);
     await page.reload();
     await page.waitForSelector('.card[data-id="i-un-p1"]');
-    await page.click('#manageProj');
-    await page.click('#plist .psh[data-p="Plan"]');
-    ok(await page.locator('#shUnitFld input:checked').count() === 2 && await page.locator('#shUnitFld input').count() === 2, 'matt and sam listed and ticked, not me');
+    await page.click('[data-nav="project"][data-v="Plan"]');
+    await page.click('[data-settings]');
+    await page.click('#psShare');
+    ok(await page.locator('#shUnitFld input:checked').count() === 2 && await page.locator('#shUnitFld input[data-l]').count() === 2, 'matt and sam listed and ticked, not me');
     await page.uncheck('#shUnitFld input[data-l="sam"]');
     await page.click('#shGo');
     await page.waitForFunction(() => !document.getElementById('shareBg').classList.contains('open'));
     const sb = readJ(path.join(app.dataDir, 'shared', 'me', 'triage-shared-plan', 'board.json'));
     ok(sb.members.includes('matt') && !sb.members.includes('sam'), 'shared with matt only: ' + sb.members);
+    // Settings (still open underneath) now offers Add people…, listing only who isn't in it yet
+    await page.locator('#psShare', { hasText: 'Add people…' }).waitFor();
+    await page.click('#psShare');
+    ok(await page.locator('#shUnitFld input[data-l]').count() === 1 && await page.locator('#shUnitFld input[data-l="sam"]').count() === 1, 'only sam offered');
+    await page.click('#shGo');
+    await page.waitForFunction(() => !document.getElementById('shareBg').classList.contains('open'));
+    await wait(ok, () => readJ(path.join(app.dataDir, 'shared', 'me', 'triage-shared-plan', 'board.json')).members.includes('sam'), 'sam added');
     done();
   });
 
@@ -157,9 +166,22 @@ test.describe('units', () => {
     const { ok, done } = checks(testInfo);
     seedUnits(app, [unit('u-e2e00001', 'Code Red', ['me'], plain)]);
     const page = await open(browser, app, ok, '.card[data-id="i-un-p1"]');
-    await page.click('#manageProj');
-    await page.click('#plist .psh[data-p="Plan"]');
+    await page.click('[data-nav="project"][data-v="Plan"]');
+    await page.click('[data-settings]');
+    await page.click('#psShare');
     ok(/No one else is in Code Red yet/.test(await page.locator('#shUnitFld').textContent()) && await page.locator('#shGo').isDisabled(), 'message and Share off');
+    // someone outside the unit can be added: validated, no duplicates, not me; Enter adds
+    await page.fill('#shUnitFld .shu-in', 'bad name!'); await page.click('#shUnitFld .shu-btn');
+    ok(/doesn’t look like/.test(await page.textContent('#shUnitFld .shu-err')), 'bad format refused');
+    await page.fill('#shUnitFld .shu-in', '@Me'); await page.click('#shUnitFld .shu-btn');
+    ok(/That’s you/.test(await page.textContent('#shUnitFld .shu-err')), 'not myself');
+    await page.fill('#shUnitFld .shu-in', 'outsider'); await page.press('#shUnitFld .shu-in', 'Enter');
+    ok(await page.locator('#shUnitFld input[data-l="outsider"]:checked').count() === 1 && await page.locator('#shGo').isEnabled(), 'outsider added ticked, Share on');
+    await page.fill('#shUnitFld .shu-in', 'OUTSIDER'); await page.click('#shUnitFld .shu-btn');
+    ok(/already in the list/.test(await page.textContent('#shUnitFld .shu-err')), 'no duplicates');
+    await page.click('#shGo');
+    await page.waitForFunction(() => !document.getElementById('shareBg').classList.contains('open'));
+    ok(readJ(path.join(app.dataDir, 'shared', 'me', 'triage-shared-plan', 'board.json')).members.includes('outsider'), 'shared with the outsider');
     done();
   });
 
@@ -206,8 +228,15 @@ test.describe('units', () => {
       await fits('builder');
       await page.click('#ubCancel');
       await page.click('#acClose');
-      await page.evaluate(() => document.getElementById('manageProj').click());
-      await page.evaluate(() => document.querySelector('#plist .psh[data-p="Plan"]').click());
+      const tall = async what => ok(await page.evaluate(() => [...document.querySelectorAll('.modal-bg.open .modal .btn, .modal-bg.open .modal .swatch-btn')].filter(b => b.offsetParent).every(b => b.getBoundingClientRect().height >= 36)), what + ' buttons are at least 36px tall at ' + w);
+      await page.evaluate(() => document.getElementById('newProj').click());
+      await page.check('#npShare');
+      await fits('new project dialog'); await tall('new project dialog');
+      await page.click('#npCancel');
+      await page.evaluate(() => document.querySelector('[data-nav="project"][data-v="Plan"]').click());
+      await page.evaluate(() => document.querySelector('[data-settings]').click());
+      await fits('settings dialog'); await tall('settings dialog');
+      await page.evaluate(() => document.getElementById('psShare').click());
       await fits('share dialog');
       await page.context().close();
     }

@@ -60,8 +60,7 @@ Joining is refused if you already have a project with the same name. Rename your
   other's changes within about a minute.
 - **Private to you:** your time entries and timer, company-log ticks, snippets, and all
   your other projects. The other person never sees your time.
-- **Leave:** click **Manage** next to Projects in the sidebar, then **Leave** on the
-  project. It disappears from your board. Your time on it stays in your Timesheet, and a
+- **Leave:** open the project, click **Settings**, then **Leave**. It disappears from your board. Your time on it stays in your Timesheet, and a
   timer running on it is stopped and logged first.
 
 ## Who can see what
