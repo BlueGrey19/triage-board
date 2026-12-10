@@ -55,7 +55,7 @@ test('board.projectDocs: validated for own and shared boards, capped, not on In-
   const link = { id: 'd-fedcba9876543210', name: 'Plan', kind: 'link', url: 'https://a.b/c', by: 'priya', at: AT };
   const many = Array.from({ length: 60 }, (_, i) => ({ ...good, id: 'd-' + String(i).padStart(16, '0') }));
   const raw = { projects: ['P', 'In-house'], projectDocs: {
-    P: [good, link, good, { ...link, id: 'd-1111111111111111', url: 'javascript:alert(1)' }, { ...good, id: 'bad' }, { ...good, id: 'd-2222222222222222', size: 11 * 1024 * 1024 }, null],
+    P: [good, link, good, { ...link, id: 'd-1111111111111111', url: 'javascript:alert(1)' }, { ...good, id: 'bad' }, { ...good, id: 'd-2222222222222222', size: 26 * 1024 * 1024 }, null],
     'In-house': [good], Gone: [good]
   } };
   for (const opts of [undefined, { shared: true }]) {
@@ -167,15 +167,15 @@ test('upload: listed on the own board, bytes stored, readable again; link added;
   assert.equal(ob().projectDocs, undefined);
 });
 
-test('upload limits: exactly 10 MB is fine, one byte more is refused with a clear message; empty, In-house, unknown project refused', async () => {
+test('upload limits: exactly 25 MB is fine, one byte more is refused with a clear message; empty, In-house, unknown project refused', async () => {
   as('me', { projects: ['Alpha'], items: [] });
-  const ten = Buffer.alloc(10 * 1024 * 1024, 1);
+  const ten = Buffer.alloc(25 * 1024 * 1024, 1);
   assert.equal((await upload('/api/projects/Alpha/docs', 'ten.bin', ten)).status, 200);
-  const big = await upload('/api/projects/Alpha/docs', 'SOW-final.pdf', Buffer.alloc(10 * 1024 * 1024 + 1, 1));
+  const big = await upload('/api/projects/Alpha/docs', 'SOW-final.pdf', Buffer.alloc(25 * 1024 * 1024 + 1, 1));
   assert.equal(big.status, 413);
   assert.equal(big.body.code, 'too-big');
-  assert.match(big.body.error, /^SOW-final\.pdf is 10 MB\. The limit is 10 MB\.$/);
-  const huge = await upload('/api/projects/Alpha/docs', 'huge.bin', Buffer.alloc(15 * 1024 * 1024, 1)); // over the route's body limit
+  assert.match(big.body.error, /^SOW-final\.pdf is 25 MB\. The limit is 25 MB\.$/);
+  const huge = await upload('/api/projects/Alpha/docs', 'huge.bin', Buffer.alloc(31 * 1024 * 1024, 1)); // over the route's body limit
   assert.equal(huge.status, 413);
   assert.equal((await upload('/api/projects/Alpha/docs', 'empty.txt', Buffer.alloc(0))).status, 400);
   assert.equal((await upload('/api/projects/In-house/docs', 'a.txt', Buffer.from('a'))).status, 400);

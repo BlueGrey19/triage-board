@@ -1,4 +1,4 @@
-// Project documents: the Documents dialog (links, uploads, preview, download, remove, the 10 MB limit) and the Agent view of a shared project.
+// Project documents: the Documents dialog (links, uploads, preview, download, remove, the 25 MB limit) and the Agent view of a shared project.
 // Local mode: I am 'me' (the Admin unless the server runs with ADMIN_USERS= and units.json says otherwise).
 const fs = require('fs');
 const path = require('path');
@@ -102,7 +102,7 @@ test.describe('documents', () => {
     done();
   });
 
-  test('a file over 10 MB: clear message and a way to add it as a link instead', async ({ browser, app }, testInfo) => {
+  test('a file over 25 MB: clear message and a way to add it as a link instead', async ({ browser, app }, testInfo) => {
     const { ok, done } = checks(testInfo);
     const page = await open(browser, app, ok);
     await toProject(page, 'Plan');
@@ -110,11 +110,11 @@ test.describe('documents', () => {
     await page.click('#docBody [data-doc-mode="file"]');
     await page.evaluate(() => {
       const dt = new DataTransfer();
-      dt.items.add(new File([new ArrayBuffer(14 * 1024 * 1024)], 'SOW-final.pdf', { type: 'application/pdf' })); // stubbed: never sent
+      dt.items.add(new File([new ArrayBuffer(30 * 1024 * 1024)], 'SOW-final.pdf', { type: 'application/pdf' })); // stubbed: never sent
       const inp = document.getElementById('docFile'); inp.files = dt.files; inp.dispatchEvent(new Event('change', { bubbles: true }));
     });
     await page.waitForSelector('.dx-err');
-    ok(/SOW-final\.pdf is 14 MB\. The limit is 10 MB\. Link to it instead\?/.test(await page.locator('.dx-err').textContent()), 'inline error text');
+    ok(/SOW-final\.pdf is 30 MB\. The limit is 25 MB\. Link to it instead\?/.test(await page.locator('.dx-err').textContent()), 'inline error text');
     await page.click('.dx-err [data-doc-mode="link"]');
     ok(await page.locator('#docLinkUrl').isVisible(), 'Add as a link opens the link form');
     ok(!fs.existsSync(path.join(app.dataDir, 'docs')), 'nothing was uploaded');

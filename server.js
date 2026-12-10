@@ -411,7 +411,7 @@ app.post('/api/projects/:name/past', h(async (req, res) => {
 
 /* ---------- project documents ---------- */
 
-// Every project but In-house can hold documents (usually the SOW): an uploaded file (any type, up to 10 MB) or an
+// Every project but In-house can hold documents (usually the SOW): an uploaded file (any type, up to 25 MB) or an
 // http(s) link. They live on the board the project lives on (board.projectDocs); a file's bytes sit next to it
 // (docs/<id>/<name>). Anyone on the project can add; SEs and Admins can remove (an Agent on their own private
 // projects too, which are all theirs).
@@ -427,7 +427,7 @@ function addDoc(req, name, doc) {
 }
 
 // Upload: the file's bytes are the body (Content-Type is ignored; X-File-Name and X-File-Type carry the name and type).
-app.post('/api/projects/:name/docs', express.raw({ type: () => true, limit: '14mb' }), h(async (req, res) => {
+app.post('/api/projects/:name/docs', express.raw({ type: () => true, limit: '30mb' }), h(async (req, res) => {
   const name = req.params.name, buf = req.body;
   notInHouse(name);
   if (!Buffer.isBuffer(buf) || !buf.length) throw new HttpError(400, 'Choose a file that isn’t empty.');
@@ -435,7 +435,7 @@ app.post('/api/projects/:name/docs', express.raw({ type: () => true, limit: '14m
   try { given = decodeURIComponent(given); } catch (_) { /* keep it as sent */ }
   const fname = docs.cleanFileName(given);
   if (buf.length > docs.MAX_DOC_BYTES) {
-    throw new HttpError(413, fname + ' is ' + (Math.round(buf.length / 104857.6) / 10) + ' MB. The limit is 10 MB.', 'too-big');
+    throw new HttpError(413, fname + ' is ' + (Math.round(buf.length / 104857.6) / 10) + ' MB. The limit is 25 MB.', 'too-big');
   }
   const doc = { id: docs.newDocId(), name: fname, kind: 'file', size: buf.length, type: docs.cleanType(req.get('X-File-Type'), fname), by: (await sharing(req, res)).me, at: new Date().toISOString() };
   const board = await req.store.getBoard();
@@ -1813,7 +1813,7 @@ app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
     console.error('GitHub error:', err.status, err.message);
     return res.status(502).json({ error: 'GitHub error: ' + err.message });
   }
-  if (err && err.type === 'entity.too.large') return res.status(413).json({ error: 'That’s too big. Uploads are limited to 10 MB.', code: 'too-big' });
+  if (err && err.type === 'entity.too.large') return res.status(413).json({ error: 'That’s too big. Uploads are limited to 25 MB.', code: 'too-big' });
   if (err && err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Invalid JSON.' });
   console.error(err);
   res.status(500).json({ error: 'Something went wrong on the server.' });

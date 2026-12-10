@@ -3184,13 +3184,13 @@
   }
 
   /* ---------- project documents ----------
-   * The SOW and anything else the team needs: uploaded files (up to 10 MB) and links. They live on the board the
+   * The SOW and anything else the team needs: uploaded files (up to 25 MB) and links. They live on the board the
    * project lives on (projectDocs), so shared projects show them to everyone. These are direct requests, not queued
    * changes: an upload needs the connection, and the others say so when offline. */
   var docBg = document.getElementById('docBg'), docBody = document.getElementById('docBody');
   var docViewBg = document.getElementById('docViewBg'), docViewer = null;
   var docName = '', docMode = 'list', docMsg = null, docUp = null; // docMode: 'list' | 'file' | 'link'
-  var DOC_MAX = 10 * 1024 * 1024, DOC_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  var DOC_MAX = 25 * 1024 * 1024, DOC_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   var DOC_INLINE = ['application/pdf', 'image/png', 'image/jpeg', 'image/gif', 'image/webp'];
   function docsOf(name) {
     var s = sharedOf(name), b = s ? (shared[s.repo] || {}).board : ownBoard;
@@ -3254,7 +3254,7 @@
           h += '<div class="dx-err" role="alert">' + ICON.warn + '<div>' + esc(docMsg.big) + '<br><button type="button" class="btn sm" data-doc-mode="link">' + ICON.link + 'Add as a link</button></div></div>';
         } else if (docMsg) h += '<div class="dx-err" role="alert">' + ICON.warn + '<div>' + esc(docMsg.err) + '</div></div>';
         h += '<div class="dx-drop">' + ICON.upload + '<span>Drop a PDF here or <button type="button" class="btn sm" data-doc-pick="1">choose a file</button></span>' +
-          '<small>Any file type, up to 10 MB. PDFs and images can be previewed.</small></div>' +
+          '<small>Any file type, up to 25 MB. PDFs and images can be previewed.</small></div>' +
           '<input type="file" id="docFile" hidden>' +
           '<p class="dx-hint">' + (s ? 'Others on the project get a change dot when you add something.' : 'Only you can see these.') + '</p>';
       }
@@ -3293,7 +3293,7 @@
 
   function startUpload(f) {
     if (docUp) return;
-    if (f.size > DOC_MAX) return showDocs('file', { big: f.name + ' is ' + docSize(f.size) + '. The limit is 10 MB. Link to it instead?' });
+    if (f.size > DOC_MAX) return showDocs('file', { big: f.name + ' is ' + docSize(f.size) + '. The limit is 25 MB. Link to it instead?' });
     if (!f.size) return showDocs('file', { err: f.name + ' is empty.' });
     if (navigator.onLine === false) return showDocs('file', { err: OFFLINE_MSG });
     var xhr = new XMLHttpRequest(), name = docName;

@@ -161,7 +161,7 @@ Every project moves through the same delivery stages:
 
 Every project except In-house can hold documents, usually the SOW. Click **Documents** in the project's header (next to Snippets and Settings) to see them, add more, preview or download them.
 
-- **Add:** anyone on the project can add a file or a link. A file can be any type up to 10 MB. For anything bigger, add a link to it instead (for example a WorkDrive link); a link must start with http:// or https://.
+- **Add:** anyone on the project can add a file or a link. A file can be any type up to 25 MB. For anything bigger, add a link to it instead (for example a WorkDrive link); a link must start with http:// or https://.
 - **Preview:** PDFs and images (png, jpeg, gif, webp) open in a viewer inside Triage Board. Other files can be downloaded. If your browser can't show a PDF in the viewer (some phones), use **Open in new tab** or **Download**.
 - **Remove:** SEs and Admins can remove documents on any project. An Agent can remove them on their own private projects, but not on a shared one.
 - **Who sees them:** on a shared project everyone on it sees the documents, and the change dot lights up for the others when you add or remove one. On a private project only you do.
