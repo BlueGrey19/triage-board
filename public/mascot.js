@@ -236,10 +236,14 @@
 
   Crew.patchWide = function (heroW) { return heroW >= HERO_WIDE; };
 
+  /* The signed-in user's unit character (or null): walks with Hoot on the wide patch only. */
+  var buddyCh = null;
+  Crew.setBuddy = function (ch) { buddyCh = ch || null; };
+
   /* Scene geometry for a patch width: wide (>= 320px) adds the tree, mailbox and bench. All px. */
   Crew.layout = function (width) {
     var w = Math.max(200, Math.min(640, Math.round(width) || 200)), tx = 3 * Math.round((w - 69) / 3), bx = 3 * Math.round(w * 0.3 / 3);
-    return { w: w, wide: w >= 320, tx: tx, bx: bx, bl: bx - 4, l1: Math.min(w - SPRITE, tx - 30), l2: tx - 2 }; // bl: on the bench, l1: at the trunk, l2: under the hollow
+    return { w: w, wide: w >= 320, tx: tx, bx: bx, bl: bx - 4 + (buddyCh && w >= 320 ? 3 : 0), l1: Math.min(w - SPRITE, tx - 30), l2: tx - 2 }; // bl: on the bench, l1: at the trunk, l2: under the hollow
   };
 
   /* Sky for a mood: clear, dull (worried/thirsty), over (hurt) or storm (fainted). */
@@ -250,6 +254,7 @@
   /* The next walk for a mood, or null when he just lies there. x, width and spriteW are px.
      stop ({kind: 'bench' | 'tree', to}) sends him there instead of anywhere, unless the mood rules it out
      (worried keeps running, hurt can't hop up into the hollow). */
+  var SPEEDS = { thirsty: 18, hurt: 15, worried: 60 }; // px per second
   Crew.walkPlan = function (mood, x, width, spriteW, rand, stop) {
     if (mood === 'fainted') return null;
     rand = rand || Math.random;
@@ -261,7 +266,7 @@
       if (Math.abs(to - x) < 20) to = x < max / 2 ? Math.min(max, x + 20 + rand() * 40) : Math.max(0, x - 20 - rand() * 40);
     }
     to = Math.round(to);
-    var speed = { thirsty: 18, hurt: 15, worried: 60 }[mood] || 30;
+    var speed = SPEEDS[mood] || 30;
     return {
       to: to, ms: Math.round(Math.abs(to - x) / speed * 1000), stop: kind,
       rest: mood === 'hurt' ? 800 : 0,
@@ -283,11 +288,11 @@
      Light/dark and the weather colours come from CSS (.nt = night only, .dy = day only, --var fills). */
   Crew.patchHTML = function (mood, width) {
     if (!Crew.enabled()) return '';
-    var L = Crew.layout(width), w = L.w, wide = L.wide, tx = L.tx, bx = L.bx, wx = Crew.weather(mood), i;
+    var L = Crew.layout(width), w = L.w, wide = L.wide, tx = L.tx, bx = L.bx, bd = wide && !!buddyCh, bxl = bd ? bx - 36 : bx, wx = Crew.weather(mood), i;
     var happy = mood === 'happy', calm = happy || mood === 'idle', wilt = mood === 'fainted', droop = wx === 'dull' || mood === 'hurt';
     var tiles = Math.ceil(w / 198), nr, s1 = '', cl = '', s2 = '', fx = '';
     var sx = wide ? 3 * Math.round(w * 0.5 / 3) : 160; // sun / moon x
-    function free(x) { return x <= w - 12 && !(wide && (x > tx - 6 || (x >= bx - 6 && x <= bx + 42))); }
+    function free(x) { return x <= w - 12 && !(wide && (x > tx - 6 || (x >= bxl - 6 && x <= bx + 42))); }
     // stars (night)
     var stars = { clear: [[30, 9, '#fde68a', 0], [87, 18, '#cbd5ff', 0.5], [141, 8, '#cbd5ff', 1.1], [176, 21, '#fde68a', 0.8]], dull: [[30, 9, '#fde68a', 0], [141, 8, '#cbd5ff', 1.1]], over: [[87, 18, '#cbd5ff', 0.5]], storm: [] }[wx];
     if (happy) stars = stars.concat([[9, 24, '#cbd5ff', 0.3], [58, 6, '#fde68a', 0.9], [114, 12, '#fde68a', 0.2], [160, 33, '#cbd5ff', 1.4], [193, 6, '#cbd5ff', 0.6], [66, 30, '#fde68a', 1]]);
@@ -324,7 +329,7 @@
     // puddles
     if (wx === 'storm') for (i = 0; i < tiles * 2; i++) {
       var pu = 40 + i * 97;
-      if (pu < w - 20 && !(wide && pu > bx - 12 && pu < bx + 42) && !(wide && pu > tx - 6)) s2 += sq(pu, 50, 'var(--pud1)') + sq(pu + 3, 50, 'var(--pud2)');
+      if (pu < w - 20 && !(wide && pu > bxl - 12 && pu < bx + 42) && !(wide && pu > tx - 6)) s2 += sq(pu, 50, 'var(--pud1)') + sq(pu + 3, 50, 'var(--pud2)');
     }
     if (wide) { // the tree: round canopy, a trunk with a hollow Hoot hops up into, a mailbox beside it and a bench
       [7, 11, 13, 15, 15, 13, 11].forEach(function (n, r) {
@@ -344,8 +349,9 @@
       for (i = 0; i < 3; i++) s2 += sq(mb + 3, 42 + i * 3, 'var(--b-d)');
       for (i = 0; i < 4; i++) s2 += sq(mb + i * 3, 36, 'var(--mb1)') + sq(mb + i * 3, 39, 'var(--mb2)');
       s2 += sq(mb + 9, 33, 'var(--flag)');
-      for (i = 0; i < 13; i++) s2 += sq(bx + i * 3, 44, i === 0 ? 'var(--b-h)' : 'var(--b-m)'); // bench
-      s2 += sq(bx, 47, 'var(--b-d)') + sq(bx + 36, 47, 'var(--b-d)');
+      var bn = bd ? 26 : 13; // the bench grows to seat the companion too
+      for (i = 0; i < bn; i++) s2 += sq(bxl + i * 3, 44, i === 0 ? 'var(--b-h)' : 'var(--b-m)'); // bench
+      s2 += sq(bxl, 47, 'var(--b-d)') + sq(bxl + (bn - 1) * 3, 47, 'var(--b-d)');
     }
     s2 += '<rect x="0" y="50" width="' + w + '" height="3" style="fill:#3fd176"/><rect x="0" y="53" width="' + w + '" height="3" style="fill:#14532d"/>';
     var T1 = wilt ? '#a3a35a' : droop ? '#6fbf8a' : '#3fd176', T2 = wilt ? '#7f7f3f' : droop ? '#4aa56d' : '#22c55e';
@@ -389,6 +395,7 @@
     return '<svg class="patch-scene" aria-hidden="true" width="' + w + '" height="56" viewBox="0 0 ' + w + ' 56" style="width:' + w + 'px" data-wx="' + wx + '" data-mood="' + mood + '" shape-rendering="crispEdges">' +
       '<defs><radialGradient id="hpGlow"><stop offset="0" stop-color="rgba(253,224,71,.5)"/><stop offset=".68" stop-color="rgba(253,224,71,0)"/></radialGradient></defs>' +
       s1 + '<g class="cl">' + cl + '</g>' + s2 + peek + '</svg>' +
+      (bd ? '<span class="buddy-walker"><span class="buddy-face"></span></span>' : '') + // behind Hoot
       '<span class="hoot-walker"><span class="hoot-face">' + Crew.slotHTML('hoot', 'hoot', mood, SPRITE, true) + '</span></span>' +
       (fx ? '<svg class="patch-scene patch-fx" aria-hidden="true" width="' + w + '" height="56" viewBox="0 0 ' + w + ' 56" style="width:' + w + 'px" shape-rendering="crispEdges">' + fx + '</svg>' : '');
   };
@@ -479,6 +486,44 @@
 
   function later(w) { wtimer = setTimeout(function () { start(w); }, Math.max(0, W.nextAt - Date.now())); }
 
+  /* The companion: keeps about 60px behind Hoot (42 when he is hurt) at 1.15x his speed, sits beside him on the bench,
+     waits left of the trunk while he is in the hollow, and stands by him when he has fainted. Ticks every 100ms; Crew.walk restarts it. */
+  var B = { x: null, side: -1, key: '', t: null };
+  function buddyShow(bw, x, face, pose, walking) {
+    bw.style.transition = bw.style.transform ? 'transform 100ms linear' : 'none'; bw.style.transform = 'translateX(' + x + 'px)';
+    bw.classList.toggle('walking', walking);
+    var f = bw.firstChild, key = pose + '|' + face;
+    f.classList.toggle('left', face < 0);
+    if (B.key !== key || !f.firstChild) { B.key = key; f.innerHTML = Crew.unitSvg(buddyCh, SPRITE, false, pose); }
+  }
+  function buddyTick() {
+    var bw = whost && whost.querySelector('.buddy-walker'), w = whost && whost.querySelector('.hoot-walker');
+    if (!bw || !w || !document.contains(bw)) { clearInterval(B.t); B.t = null; return; }
+    var mood = moodOf(w), max = whost.clientWidth - SPRITE, wf = mood === 'hurt' || mood === 'worried' ? ' worry drop' : '', gap = mood === 'hurt' ? 42 : 60;
+    var hx = new DOMMatrixReadOnly(getComputedStyle(w).transform).m41, sit = w.classList.contains('sit'), hid = w.style.visibility === 'hidden';
+    function cl(v) { return Math.max(0, Math.min(max, v)); }
+    var want = hx + B.side * gap;
+    if (want < 0 || want > max) { B.side = -B.side; want = hx + B.side * gap; }
+    if (B.x === null) B.x = cl(hx - gap);
+    var d = cl(sit ? W.lay.bl - 39 : hid ? W.lay.l1 : want) - B.x, vb = (SPEEDS[mood] || 30) * 1.15;
+    var st = Math.max(-vb * 0.1, Math.min(vb * 0.1, d)), mv = Math.abs(st) > 0.01;
+    B.x = cl(B.x + st);
+    buddyShow(bw, Math.round(B.x * 10) / 10, mv ? (st > 0 ? 1 : -1) : sit || hid ? 1 : W.face, (mv ? 'walk' : sit && Math.abs(d) < 2 ? 'sit' : hid && Math.abs(d) < 2 ? 'look' : 'stand') + wf, mv);
+  }
+  function buddyStart(host, still) {
+    clearInterval(B.t); B.t = null;
+    var bw = host.querySelector('.buddy-walker');
+    if (!bw) return;
+    if (still) { // fainted, tab hidden or reduced motion: placed once beside him, no walking
+      var m = moodOf(host.querySelector('.hoot-walker')), max = host.clientWidth - SPRITE;
+      var g = m === 'fainted' ? 39 : m === 'hurt' ? 42 : 60;
+      B.x = W.x - g < 0 ? Math.min(max, W.x + g) : W.x - g; // no room on his left: stands on his right
+      return buddyShow(bw, B.x, 1, m === 'fainted' ? 'alarm' : 'walk strideA' + (m === 'hurt' || m === 'worried' ? ' worry drop' : ''), false);
+    }
+    buddyTick();
+    B.t = setInterval(buddyTick, 100);
+  }
+
   /* Call after the patch's markup is (re)written. One pending timer at most; a new call replaces it. */
   Crew.walk = function (host) {
     clearTimeout(wtimer); wtimer = null;
@@ -496,6 +541,7 @@
     if (still && W.act) { if (W.act.kind === 'tree') W.x = W.lay.l1; W.act = null; }
     paint(w, W.x);
     w.firstChild.classList.toggle('left', W.face < 0 && moodOf(w) !== 'fainted');
+    buddyStart(host, still);
     if (still) return;
     if (W.act) return driveAct(w);
     if (W.mv) return drive(w);
@@ -535,36 +581,42 @@
   Crew.autoHatColor = function (color) { return UAUTO[color]; };
 
   // An SVG string of a unit's character. Static unless animate (only the builder preview does).
-  Crew.unitSvg = function (ch, size, animate) {
+  Crew.unitSvg = function (ch, size, animate, pose) {
     var bi = Math.max(0, Math.min(9, ch.body | 0)), ci = Math.max(0, Math.min(8, ch.color | 0));
     var eyes = ch.eyes || 'dots', hat = ch.hat || 'none';
     var B = UBODIES[bi], C = UCOLORS[ci], t = B.top, y = B.eyes, L = B.ex[0], R = B.ex[1];
     var hci = ch.hatColor, H = UHCOL[typeof hci === 'number' && hci >= 0 && hci <= 10 ? hci : UAUTO[ci]];
     var pal = { o: C[0], O: C[1], h: C[2], a: H[0], b: H[1], c: H[2] };
     var out = [];
-    function add(x, py, c, cls) { out.push(px(x + 2, py + 4, pal[c] || UFIX[c], animate ? cls : '')); }
+    // pose (companion only): space-separated tokens: walk, strideA (frozen stride), sit, look (up), worry (brows), drop (sweat), alarm (worry + "!" + bob)
+    var tk = ' ' + (pose || '') + ' ', has = function (t) { return tk.indexOf(' ' + t + ' ') >= 0; };
+    var alarm = has('alarm'), sit = has('sit'), look = has('look'), worry = has('worry') || alarm, sA = has('strideA');
+    var LIFT = [1, 1, 1, 0, 0, 1, 1, 1, 0, 1][bi], LEG = [10, 9, 11, 11, 11, 10, 10, 10, 11, 10][bi]; // legs to lift (else it hops); first leg row, hidden when sitting
+    function add(x, py, c, cls, pc) { out.push(px(x + 2, py + 4 + (sA && pc === 'bd-l' ? -1 : 0), pal[c] || UFIX[c], animate ? cls : pose ? pc : '')); }
     function ext(r) { var row = B.rows[r], l = 0, rr = 11; while (l < 12 && row.charAt(l) === '.') l++; while (rr >= 0 && row.charAt(rr) === '.') rr--; return [l, rr]; }
-    B.rows.forEach(function (row, ry) { for (var rx = 0; rx < 12; rx++) if (row.charAt(rx) !== '.') add(rx, ry, row.charAt(rx)); });
-    var pairs = [[L - 1, L], [R, R + 1]], x;
+    B.rows.forEach(function (row, ry) { for (var rx = 0; rx < 12; rx++) if (row.charAt(rx) !== '.' && !(sit && ry >= LEG)) add(rx, ry, row.charAt(rx), '', LIFT && ry >= LEG ? (rx < 6 ? 'bd-l' : 'bd-r') : ''); });
+    var pairs = [[L - 1, L], [R, R + 1]], x, dy0 = look ? -1 : 0;
+    if (worry && (eyes === 'sleepy' || eyes === 'happy' || eyes === 'determined')) eyes = 'dots'; // calm eyes read as calm, so dots first
     if (eyes === 'dots' || eyes === 'determined') {
-      B.ex.forEach(function (ex) { add(ex, y, 'k', 'uc-eye'); add(ex, y + 1, 'k', 'uc-eye'); });
+      B.ex.forEach(function (ex) { add(ex, y + dy0, 'k', 'uc-eye'); add(ex, y + 1 + dy0, 'k', 'uc-eye'); });
       if (eyes === 'determined') { add(L - 1, y - 1, 'k'); add(L, y - 1, 'k'); add(L + 1, y, 'k'); add(R + 1, y - 1, 'k'); add(R, y - 1, 'k'); add(R - 1, y, 'k'); }
     } else if (eyes === 'big') {
-      pairs.forEach(function (p) { p.forEach(function (ex) { add(ex, y, ex === p[0] ? 'W' : 'k', 'uc-eye'); add(ex, y + 1, 'k', 'uc-eye'); }); });
+      pairs.forEach(function (p) { p.forEach(function (ex) { add(ex, y + dy0, ex === p[0] ? 'W' : 'k', 'uc-eye'); add(ex, y + 1 + dy0, 'k', 'uc-eye'); }); });
     } else if (eyes === 'sleepy') {
-      pairs.forEach(function (p) { add(p[0], y + 1, 'k'); add(p[1], y + 1, 'k'); });
+      pairs.forEach(function (p) { add(p[0], y + 1 + dy0, 'k'); add(p[1], y + 1 + dy0, 'k'); });
     } else if (eyes === 'happy') {
-      B.ex.forEach(function (ex) { add(ex - 1, y + 1, 'k'); add(ex, y, 'k'); add(ex + 1, y + 1, 'k'); });
+      B.ex.forEach(function (ex) { add(ex - 1, y + 1, 'k'); add(ex, y + dy0, 'k'); add(ex + 1, y + 1, 'k'); });
     } else if (eyes === 'glasses') {
       B.ex.forEach(function (ex) {
         add(ex, y - 1, 'G'); add(ex, y + 2, 'G'); add(ex - 1, y, 'G'); add(ex + 1, y, 'G'); add(ex - 1, y + 1, 'G'); add(ex + 1, y + 1, 'G');
-        add(ex, y, 'l'); add(ex, y + 1, 'k');
+        add(ex, look ? y + 1 : y, 'l'); add(ex, look ? y : y + 1, 'k');
       });
       for (x = L + 2; x < R - 1; x++) add(x, y, 'G');
     } else if (eyes === 'sunglasses') {
-      B.ex.forEach(function (ex) { for (var dx = -1; dx <= 1; dx++) { add(ex + dx, y, 'Z'); add(ex + dx, y + 1, 'Z'); } add(ex - 1, y, 'l'); });
-      for (x = L + 2; x < R - 1; x++) add(x, y, 'Z');
+      B.ex.forEach(function (ex) { for (var dx = -1; dx <= 1; dx++) { add(ex + dx, y + dy0, 'Z'); add(ex + dx, y + 1 + dy0, 'Z'); } add(ex - 1, y + dy0, 'l'); });
+      for (x = L + 2; x < R - 1; x++) add(x, y + dy0, 'Z');
     }
+    if (worry) B.ex.forEach(function (ex, i) { var bx = ex + (i === 0 ? 1 : -1); if (B.rows[y - 1] && B.rows[y - 1].charAt(bx) !== '.') add(bx, y - 1, 'k'); }); // brows
     if (hat === 'tophat') {
       for (x = 4; x <= 7; x++) { add(x, t - 3, x === 7 ? 'Q' : 'P'); add(x, t - 2, 'y'); }
       for (x = 3; x <= 8; x++) add(x, t - 1, x === 8 ? 'Q' : 'P');
@@ -590,7 +642,12 @@
     } else if (hat === 'flower') {
       add(6, t - 3, 'F'); add(5, t - 2, 'F'); add(7, t - 2, 'F'); add(6, t - 2, 'y'); add(6, t - 1, 'N');
     }
+    if (pose && has('drop')) out.push(px(14, t + 5, '#60a5fa', 'bd-dp'), px(14, t + 6, '#60a5fa', 'bd-dp')); // sweat drop and "!" on the same cells as Hoot's
+    if (alarm) [t - 3, t - 2, t].forEach(function (r) { out.push(px(14, r + 4, '#f59e0b', 'bd-bg')); });
+    var gt = sit ? 'translate(0 ' + (11 - LEG) + ')' : sA && !LIFT ? 'translate(0 -1)' : ''; // sit: seat lowered to Hoot's seat level
     var delay = -((bi * 0.37 + ci * 0.21) % 1.6).toFixed(2);
+    if (pose) return '<svg class="uchar" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="width:' + size + 'px;height:' + size +
+      'px;stroke:none;fill:none;display:block;flex:none;shape-rendering:crispEdges"><g class="bd-g' + (LIFT ? '' : ' bd-nl') + (alarm ? ' bd-al' : '') + '"' + (gt ? ' transform="' + gt + '"' : '') + '>' + out.join('') + '</g></svg>';
     return '<svg class="uchar" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="width:' + size + 'px;height:' + size +
       'px;stroke:none;fill:none;display:block;flex:none;shape-rendering:crispEdges"><g' + (animate ? ' class="uc-bob" style="animation-delay:' + delay + 's"' : '') + '>' + out.join('') + '</g></svg>';
   };

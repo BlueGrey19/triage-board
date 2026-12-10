@@ -1161,7 +1161,7 @@ svg.sp { display: block; overflow: visible; fill: none; stroke: none; shape-rend
 .still .sp, .still .sp *, .sp.still, .sp.still * { animation: none !important; }
 .still .sp:is(.idle, .worried) .eyes, .sp.still:is(.idle, .worried) .eyes { animation: blink 5.5s infinite !important; }
 @media (prefers-reduced-motion: reduce) {
-  .sp, .sp *, .still .sp .eyes, .sp.still:is(.idle, .worried) .eyes, .patch-scene *, .hoot-walker { animation: none !important; }
+  .sp, .sp *, .still .sp .eyes, .sp.still:is(.idle, .worried) .eyes, .patch-scene *, .hoot-walker, .buddy-walker * { animation: none !important; }
 }
 
 /* Hoot's patch (Timesheet header): a night sky in dark theme, a day sky in light; he walks across it now and then */
@@ -1199,6 +1199,20 @@ svg.sp { display: block; overflow: visible; fill: none; stroke: none; shape-rend
 :root[data-theme="light"] .patch-scene .dy { display: inline; }
 .hoot-walker { position: absolute; left: 0; top: 2px; width: 48px; height: 48px; }
 .hoot-face { display: block; width: 48px; height: 48px; }
+/* the unit companion: same box as Hoot, drawn behind him; poses come from Crew.unitSvg */
+.buddy-walker { position: absolute; left: 0; top: 2px; width: 48px; height: 48px; }
+.buddy-face { display: block; width: 48px; height: 48px; }
+.buddy-face.left { transform: scaleX(-1); }
+.buddy-walker.walking .bd-l { animation: bdl .36s steps(1) infinite; }
+.buddy-walker.walking .bd-r { animation: bdr .36s steps(1) infinite; }
+.buddy-walker.walking .bd-nl { animation: bdbob .36s steps(1) infinite; }
+.bd-al { animation: bdbob .5s steps(1) infinite; }
+.bd-bg { animation: bdbob .5s steps(1) infinite; }
+.bd-dp { animation: bddp 1.4s steps(3, end) infinite; }
+@keyframes bdl { 0% { transform: translateY(-1px); } 50% { transform: none; } }
+@keyframes bdr { 0% { transform: none; } 50% { transform: translateY(-1px); } }
+@keyframes bdbob { 50% { transform: translateY(-1px); } }
+@keyframes bddp { 0% { transform: translateY(0); opacity: 1; } 100% { transform: translateY(2px); opacity: 0; } }
 .hoot-face.left { transform: scaleX(-1); }
 .hoot-face.left .hflip { transform-box: fill-box; transform-origin: center; transform: scaleX(-1); }
 .hoot-walker.hop { animation: hootHop .36s ease-out; }

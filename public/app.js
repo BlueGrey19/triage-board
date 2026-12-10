@@ -3584,7 +3584,7 @@
       myRole = role; showUnitCard(); unitChanged(); render(); toast('You’re an ' + ROLE_NAME[role] + '.', true);
     }, function (e) { refreshMyUnit().then(unitChanged); toast(unitsErr(e)); });
   }
-  function setUnit(u) { myUnit = u || null; showUnitCard(); }
+  function setUnit(u) { var was = JSON.stringify(myUnit && myUnit.char); myUnit = u || null; showUnitCard(); if (page === 'timesheet' && was !== JSON.stringify(myUnit && myUnit.char)) renderHoot(); }
   function unitsErr(e) { return e.code === 'units-off' ? 'Units aren’t set up on this server yet.' : sharingErr(e); }
   // Re-read the unit list; true when my unit changed.
   function refreshMyUnit() {
@@ -4872,6 +4872,7 @@
   function renderHoot() {
     var hootEl = document.getElementById('tsHoot'), hero = hootEl.parentNode;
     hootEl.classList.toggle('wide', Crew.patchWide(hero.clientWidth));
+    Crew.setBuddy(unitsOn && myUnit ? myUnit.char : null); // his unit's character walks with him on the wide patch
     hootEl.innerHTML = Crew.patchHTML(hootMood, hootW || 200);
     var w = Crew.layout(hootEl.clientWidth).w;
     if (hootEl.clientWidth && w !== (hootW || 200)) { hootEl.innerHTML = Crew.patchHTML(hootMood, w); }

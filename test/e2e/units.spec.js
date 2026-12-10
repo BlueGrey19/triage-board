@@ -242,4 +242,23 @@ test.describe('units', () => {
     }
     done();
   });
+  test('Timesheet: the unit companion walks with Hoot on the wide patch only', async ({ browser, app }, testInfo) => {
+    const { ok, done } = checks(testInfo);
+    seedUnits(app, [unit('u-e2e00001', 'Code Red', ['me'], { ...plain, color: 5, hat: 'cap', hatColor: 9 })]);
+    const page = await open(browser, app, ok, '.card[data-id="i-un-p1"]', 1700);
+    await page.click('#navTimesheet');
+    await page.waitForSelector('#tsHoot .hoot-walker');
+    ok(await page.locator('#tsHoot .peek').count() === 1, 'wide patch');
+    await page.locator('#tsHoot .buddy-walker svg.uchar').waitFor();
+    ok(await page.locator('#tsHoot .buddy-walker svg.uchar').count() === 1, 'wide + unit: companion present');
+    await page.setViewportSize({ width: 700, height: 900 });
+    await page.waitForFunction(() => !document.querySelector('#tsHoot .peek'));
+    ok(await page.locator('#tsHoot .buddy-walker').count() === 0, 'narrow patch: no companion');
+    await page.setViewportSize({ width: 1700, height: 900 });
+    await page.locator('#tsHoot .buddy-walker svg.uchar').waitFor();
+    await page.click('#who'); await page.click('#acLeave'); await page.click('#cOk');
+    await page.waitForFunction(() => !document.querySelector('#tsHoot .buddy-walker'));
+    ok(true, 'no unit: companion gone');
+    done();
+  });
 });
