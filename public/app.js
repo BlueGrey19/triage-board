@@ -5108,8 +5108,11 @@
         '<div class="rc-lab-c">' + name + badges + '<span class="grow"></span><span class="rc-pts">' + pts + '</span></div>' +
         '<div class="rc-row"><div class="rc-lab-w"><div class="rc-l1">' + name + (lead ? '<span class="rc-bdg rc-first">1st</span>' : '') + '</div>' +
         '<div class="rc-pts">' + pts + (mine ? '<span class="rc-yours"> - your unit</span>' : '') + '</div></div>' +
-        '<div class="rc-scene" aria-hidden="true"><div class="rc-edge"><i class="rc-start"></i><i class="rc-finish"></i>' +
-        '<div class="rc-run" style="--to:' + pos + '%;left:' + pos + '%;animation-delay:' + (i * 0.08).toFixed(2) + 's"><i class="rc-shadow"></i>' + Crew.unitSvg(u.char, 48, true) + '</div></div></div></div></div>';
+        '<div class="rc-scene" aria-hidden="true"><i class="rc-star" style="left:18%;top:10px"></i><i class="rc-star" style="left:47%;top:38px"></i><i class="rc-star" style="left:76%;top:16px"></i>' +
+        '<i class="rc-cloud" style="left:' + (20 + i * 17 % 60) + '%;top:' + (6 + (i % 2) * 24) + 'px;width:40px"></i><i class="rc-cloud" style="left:' + (62 - i * 9 % 40) + '%;top:' + (32 - (i % 2) * 22) + 'px;width:26px"></i>' +
+        '<div class="rc-edge"><i class="rc-finish"></i>' +
+        '<div class="rc-run" style="--to:' + pos + '%;left:' + pos + '%;animation-delay:' + (i * 0.08).toFixed(2) + 's"><i class="rc-trail"></i><div class="rc-fly" style="animation-delay:-' + (i * 0.7).toFixed(1) + 's">' +
+        '<span class="rc-pilot">' + Crew.unitSvg(u.char, 36, false) + '</span>' + Crew.planeSvg(Crew.unitColor(u.char), false, 72) + '</div></div></div></div></div></div>';
     });
     return '<section class="rc-panel" aria-label="Race track"><div class="rc-lanes">' + rows.join('') + '</div>' +
       '<div class="rc-axis" aria-hidden="true"><span class="rc-lab-w"></span><div><span class="rc-ax-s">Start</span><span class="rc-ax-f">Finish</span></div></div>' +
@@ -5138,7 +5141,15 @@
       return '<div class="pd-col"><div class="pd-units">' + units + '</div><div class="pd-block p' + place + (us.length ? '' : ' empty') + '" style="animation-delay:' + t.rise.toFixed(2) + 's"><span class="pd-ord">' + ORD[place - 1] + '</span>' +
         us.map(function (u) { return '<div style="max-width:100%"><div class="pd-bn">' + esc(u.name) + '</div><div class="pd-bp">' + raceNum(u.points) + (u.points === 1 ? ' point' : ' points') + '</div></div>'; }).join('') + '</div></div>';
     });
-    return '<section class="rc-panel" aria-label="Podium"><div class="pd-scene"><div class="pd-cols">' + cols.join('') + '</div><div class="pd-ground" aria-hidden="true"><i></i><i></i></div></div>' +
+    // Fly-by behind the podium: the winner leads, 2nd above and 3rd below, ~0.3 s behind (with a tie the first unit of that place flies).
+    var FB = [{ top: 58, dl: 1.6 }, { top: 14, dl: 1.9 }, { top: 102, dl: 1.9 }];
+    var fly = [1, 2, 3].map(function (place) {
+      var u = list.filter(function (o) { return o.place === place; })[0];
+      if (!u) return '';
+      var c = Crew.unitColor(u.char), f = FB[place - 1];
+      return '<div class="pd-fb" style="top:' + f.top + 'px;animation-delay:' + f.dl + 's"><i class="pd-trail" style="background:linear-gradient(90deg,rgba(0,0,0,0),' + c + ');animation-delay:' + f.dl + 's"></i>' + Crew.planeSvg(c, true, 72) + '</div>';
+    }).join('');
+    return '<section class="rc-panel" aria-label="Podium"><div class="pd-scene"><div class="pd-sky" aria-hidden="true">' + fly + '</div><div class="pd-cols">' + cols.join('') + '</div><div class="pd-ground" aria-hidden="true"><i></i><i></i></div></div>' +
       '<div class="pd-replay"><button type="button" data-race="replay">Replay ceremony</button></div></section>';
   }
   var raceAsk = '', raceBusy = false, raceSig = '', raceReplays = 0;

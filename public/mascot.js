@@ -580,6 +580,24 @@
   };
   Crew.autoHatColor = function (color) { return UAUTO[color]; };
 
+  // A unit's own colour (the body colour of its character).
+  Crew.unitColor = function (ch) { return UCOLORS[Math.max(0, Math.min(8, ch.color | 0))][0]; };
+
+  // A little 32x16 pixel plane facing right in the given stripe/tail colour; closed = canopy shut (no pilot gap). size is the width in px.
+  var PLANE = ['................................', '................................', '................................', '................................', '..TT............................', '..TTT...........................', '..TTTT..........................', '..TTTTT.............WW.......P..', '..TTTTTB.............WW......P..', '..BBBBBBBB........BBBBBBBBBN.P..', '...BBBBBBBBBBBBBBBBBBBBBBBBNNP..', '...SSSSSSSSSSSSSSSSSSSSSSSSNNP..', '....DDDDDDDDDDDDDDDDDDDDDDDN.P..', '..........SSSSSSSSSSSSSS.....P..', '............K.......K...........', '...........KKK.....KKK..........'];
+  Crew.planeSvg = function (colour, closed, size) {
+    var pal = { B: '#f1f5f9', S: colour, D: '#cbd5e1', W: '#a5f3fc', P: '#94a3b8', K: '#334155', T: colour, N: '#64748b' }, out = [];
+    PLANE.forEach(function (row, y) {
+      for (var x = 0; x < 32; x++) {
+        var c = pal[row.charAt(x)];
+        if (closed && y === 8 && x >= 12 && x <= 16) c = '#a5f3fc';
+        if (closed && y === 9 && x >= 10 && x <= 17) c = '#67e8f9';
+        if (c) out.push(px(x, y, c));
+      }
+    });
+    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 16" width="' + size + '" height="' + (size / 2) + '" shape-rendering="crispEdges" style="stroke:none" aria-hidden="true">' + out.join('') + '</svg>';
+  };
+
   // An SVG string of a unit's character. Static unless animate (only the builder preview does).
   Crew.unitSvg = function (ch, size, animate, pose) {
     var bi = Math.max(0, Math.min(9, ch.body | 0)), ci = Math.max(0, Math.min(8, ch.color | 0));
