@@ -1668,7 +1668,7 @@ svg.solid { fill: currentColor; stroke: none; }
 .rc-fly { position: relative; width: 100%; height: 100%; animation: rc-bob 2.4s ease-in-out infinite; }
 .rc-fly > svg { position: relative; display: block; width: 100%; height: auto; stroke: none; }
 .rc-pilot { position: absolute; left: 28.125%; top: 3.125%; width: 31.25%; aspect-ratio: 1; }
-.rc-pilot svg { display: block; width: 100%; height: 100%; stroke: none; }
+.rc-pilot svg { display: block; width: 100% !important; height: 100% !important; stroke: none; } /* beats unitSvg's inline 36px so the pilot scales with the plane */
 .rc-trail { position: absolute; right: 100%; margin-right: -4px; top: 22px; width: 2000px; height: 2px; background: repeating-linear-gradient(270deg, rgba(255, 255, 255, .35) 0 8px, transparent 8px 14px); }
 :root[data-theme="light"] .rc-trail { background: repeating-linear-gradient(270deg, rgba(255, 255, 255, .95) 0 8px, transparent 8px 14px); }
 @keyframes rc-bob { 50% { transform: translateY(-3px); } }
