@@ -2279,10 +2279,12 @@
    * What's typed in the add row, and an entry being edited, live in these variables,
    * so they survive the popup being rebuilt. */
   var timeDraft = { d: '', y: '', n: '', c: '' }; // add row: duration, day, note, category ('' = the item's last one)
+  var timeAll = false;                        // false: only the latest TIME_CAP entries are listed
   var timeOlderOpen = false;                  // the "Earlier" entries are folded away until opened
   var timeEdit = null;                        // { tid, d, y, n } while an entry is being edited
   var timeErr = { where: '', msg: '' };       // 'add' or 'edit' + the message under it
-  function resetTimeState() { timeDraft = { d: '', y: '', n: '', c: '' }; timeEdit = null; timeErr = { where: '', msg: '' }; timeOlderOpen = false; }
+  function resetTimeState() { timeDraft = { d: '', y: '', n: '', c: '' }; timeEdit = null; timeErr = { where: '', msg: '' }; timeOlderOpen = false; timeAll = false; }
+  var TIME_CAP = 5;
   function catSelectHTML(f, val, dis) {
     return '<select class="te-in te-cat-in" data-btn="sel-te" data-f="' + f + '" aria-label="Timesheet category" title="Timesheet category"' + (dis ? ' disabled' : '') + '>' +
       TU.CATS.map(function (c) { return '<option' + (c === val ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select>';
@@ -2330,7 +2332,7 @@
       '<button type="button" class="btn sm" data-dact="time-add"' + (full ? ' disabled' : '') + '>Add</button></div>';
     h += timeErrHTML('add');
     // This week's entries; older ones fold away by month so the list stays short.
-    var wk = TU.weekStart(new Date()), list = sortedTime(it);
+    var wk = TU.weekStart(new Date()), all = sortedTime(it), list = timeAll ? all : all.slice(0, TIME_CAP);
     var recent = list.filter(function (e) { return e.day >= wk; }), older = list.filter(function (e) { return e.day < wk; });
     if (recent.length) h += '<ul class="te-list">' + recent.map(timeRowHTML).join('') + '</ul>';
     if (older.length) {
@@ -2346,6 +2348,7 @@
           return '<p class="te-month">' + monthLabel(m.k) + ' <span>' + TU.fmtMins(m.mins) + '</span></p><ul class="te-list">' + m.list.map(timeRowHTML).join('') + '</ul>';
         }).join('') + '</details>';
     }
+    if (all.length > TIME_CAP) h += '<button type="button" class="te-more" data-dact="time-more">' + (timeAll ? 'Show less' : 'Show all (' + all.length + ')') + '</button>';
     return h + '</div>';
   }
   var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -2550,6 +2553,7 @@
       if (tact === 'timer-start') startTimer(detailId);
       else if (tact === 'timer-stop') stopTimer();
       else if (tact === 'time-add') addTimeFromDraft();
+      else if (tact === 'time-more') { timeAll = !timeAll; renderDetail(); var mb = detailEl.querySelector('.te-more'); if (mb) mb.focus({ preventScroll: true }); }
       else if (tact === 'time-save') saveTimeEdit();
       else if (tact === 'time-cancel') {
         var cid = timeEdit && timeEdit.tid; timeEdit = null; timeErr = { where: '', msg: '' };
