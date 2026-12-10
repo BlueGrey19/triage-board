@@ -24,7 +24,7 @@ if (process.env.TRIAGE_NO_DOTENV !== '1') require('./lib/env').loadEnv(path.join
 
 const {
   HttpError, SNIPPET_ID_RE, ITEM_ID_RE, SUBTASK_ID_RE, MAX_SUBTASKS, MAX_SNIPPET_LINKS, sanitizeSubtask,
-  IN_HOUSE, lastCat, TIME_ID_RE, MAX_TIME_ENTRIES, MAX_ENTRY_MINS, validDay, cleanIso, sanitizeTimeEntry, normalizeBoard, SHARED_REPO_RE, LOGIN_RE, isSharedMember, cleanProjectColor, STAGES, STAGE_KEYS, projectStage, effectiveStage, oneLine, sanitizeItem, sanitizeSnippet
+  IN_HOUSE, lastCat, TIME_ID_RE, MAX_TIME_ENTRIES, MAX_ENTRY_MINS, validDay, cleanIso, sanitizeTimeEntry, normalizeBoard, cleanPast, SHARED_REPO_RE, LOGIN_RE, isSharedMember, cleanProjectColor, STAGES, STAGE_KEYS, projectStage, effectiveStage, oneLine, sanitizeItem, sanitizeSnippet
 } = require('./lib/model');
 const { fmtMins } = require('./public/timeutil');
 const { GitHubError, request, authorizeUrl, exchangeCode, refreshToken } = require('./lib/github');
@@ -205,7 +205,7 @@ const SHARED_OK = [
   ['POST', /^\/items\/[^/]+\/subtasks$/],
   ['PATCH', /^\/items\/[^/]+\/subtasks\/[^/]+$/], ['DELETE', /^\/items\/[^/]+\/subtasks\/[^/]+$/],
   ['PATCH', /^\/projects\/[^/]+$/],
-  ['POST', /^\/projects\/[^/]+\/(stage|close|reopen)$/]
+  ['POST', /^\/projects\/[^/]+\/(stage|close|reopen|past)$/]
 ];
 app.use((req, res, next) => {
   const m = /^\/api\/s\/([^/]+)\/([^/]+)(\/.*)$/.exec(req.path);
@@ -340,8 +340,33 @@ app.delete('/api/projects/:name', h(async (req, res) => {
     b.projects = b.projects.filter(p => p !== name);
     delete b.projectColors[name];
     delete b.projectStages[name];
+    dropPast(b, name);
     return b;
   }, 'Remove project: ' + name);
+  res.json(board);
+}));
+
+// Take a project's hours-before-Triage-Board off a board (and the empty map).
+function dropPast(b, name) {
+  if (!b.projectPast) return;
+  delete b.projectPast[name];
+  if (!Object.keys(b.projectPast).length) delete b.projectPast;
+}
+
+// Hours spent before Triage Board: { hours, note }. 0 hours removes it. SE and Admin only, on any project.
+app.post('/api/projects/:name/past', h(async (req, res) => {
+  const name = req.params.name, body = req.body || {};
+  notInHouse(name);
+  await seCheck(req, res, 'record hours before Triage Board');
+  const hours = body.hours;
+  if (typeof hours !== 'number' || !(hours >= 0 && hours <= 100000)) throw new HttpError(400, 'Hours must be a number from 0 to 100000.');
+  const mins = Math.round(hours * 60);
+  const board = await req.store.mutateBoard(b => {
+    if (!b.projects.includes(name)) throw new HttpError(404, 'That project no longer exists.');
+    if (mins) (b.projectPast || (b.projectPast = {}))[name] = cleanPast({ mins, note: body.note });
+    else dropPast(b, name);
+    return b;
+  }, 'Hours before Triage Board: ' + name);
   res.json(board);
 }));
 
@@ -793,6 +818,7 @@ async function archiveItems(store, items, message, closing, boardExtra) {
     if (closing) {
       const rec = { name: closing.name, color: closing.color, closedAt: now };
       if (closing.stage) rec.stage = closing.stage;
+      if (closing.past) rec.past = closing.past;
       const i = a.projects.findIndex(p => p.name === closing.name);
       if (i < 0) a.projects.push(rec); else a.projects[i] = rec;
     }
@@ -805,6 +831,7 @@ async function archiveItems(store, items, message, closing, boardExtra) {
       b.projects = b.projects.filter(p => p !== closing.name);
       delete b.projectColors[closing.name];
       delete b.projectStages[closing.name];
+      dropPast(b, closing.name);
     }
     if (boardExtra) boardExtra(b);
   }, message);
@@ -833,6 +860,7 @@ async function restoreItems(store, archive, items, message, reopen) {
       if (c) b.projectColors[name] = c;
       const rec = recOf(name);
       if (rec && rec.stage && rec.stage !== STAGE_KEYS[0]) b.projectStages[name] = rec.stage;
+      if (rec && rec.past) (b.projectPast || (b.projectPast = {}))[name] = rec.past;
     });
     return b;
   }, message);
@@ -876,7 +904,7 @@ app.post('/api/projects/:name/close', h(async (req, res) => {
     throw new HttpError(404, 'That project no longer exists.');
   }
   const items = board.items.filter(i => i.project === name);
-  await archiveItems(req.store, items, 'Close project: ' + name, { name, color: board.projectColors[name] || '', stage: projectStage(board, name) });
+  await archiveItems(req.store, items, 'Close project: ' + name, { name, color: board.projectColors[name] || '', stage: projectStage(board, name), past: (board.projectPast || {})[name] });
   res.json({ ok: true });
 }));
 
@@ -1060,6 +1088,7 @@ app.post('/api/shared', h(async (req, res) => {
     if (!b.projects.includes(name)) b.projects.push(name);
     if (board.projectColors[name]) b.projectColors[name] = board.projectColors[name];
     if (projectStage(board, name) !== STAGE_KEYS[0]) b.projectStages[name] = projectStage(board, name);
+    if (board.projectPast && board.projectPast[name]) (b.projectPast || (b.projectPast = {}))[name] = board.projectPast[name];
     items.forEach(it => { if (!b.items.some(x => x.id === it.id)) b.items.push(withoutTime(it)); });
     [me, ...invites].forEach(m => { if (!b.members.some(x => sameLogin(x, m))) b.members.push(m); });
     setNoAuto(b, invites, skip);
@@ -1082,6 +1111,7 @@ app.post('/api/shared', h(async (req, res) => {
     b.projects = b.projects.filter(p => p !== name);
     delete b.projectColors[name];
     delete b.projectStages[name];
+    dropPast(b, name);
     if (!isSharedMember(b, repo)) b.shared.push({ name, repo });
   }, message));
   // g. my archive, only after the time is safe in my board
@@ -1438,6 +1468,78 @@ app.post('/api/units/sync', h(async (req, res) => {
     } catch (_) { /* best effort: the next load tries again */ }
   }
   res.json({ invited });
+}));
+
+/* ---------- race ---------- */
+
+// Called by the browser on load: put my minutes on this year's closed projects into the race data.
+// shortcut: time I had on a shared project I later LEFT (it became archived copies) isn't reported; upgrade by also reading my own archive's copies.
+app.post('/api/race/report', h(async (req, res) => {
+  if (!unitsStore()) return res.json({ ok: true, enabled: false });
+  const { me, store } = await unitsCtx(req, res);
+  const year = String(new Date().getFullYear());
+  const closedNow = p => !!p.closedAt && String(new Date(p.closedAt).getFullYear()) === year;
+  const sum = items => items.reduce((n, i) => n + (i.time || []).reduce((m, e) => m + e.mins, 0), 0);
+  const role = roleOf(await unitsDo(() => store.read()), me);
+  const board = await req.store.getBoard();
+  const found = {}; // key -> what I know about the project
+  if (role === 'se' || role === 'admin') {
+    const a = await req.store.getArchive();
+    a.projects.filter(closedNow).forEach(p => {
+      found[me + '/' + p.name] = { name: p.name, owner: me, closedAt: p.closedAt, past: p.past ? p.past.mins : 0, mins: sum(a.items.filter(i => i.project === p.name)) };
+    });
+  }
+  const read = []; // shared repos I could read: closed or not, I know the truth about them
+  for (const s of board.shared) {
+    let a;
+    try { a = await (await sharedStore(req, res, s.repo)).getArchive(); } catch (_) { continue; } // unreachable now: leave its record alone
+    read.push(s.repo);
+    a.projects.filter(closedNow).forEach(p => {
+      const mine = a.items.filter(i => i.project === p.name).map(i => ({ time: board.sharedTime[i.id] }));
+      found[s.repo] = { name: p.name, owner: s.repo.split('/')[0], closedAt: p.closedAt, past: p.past ? p.past.mins : 0, mins: sum(mine) };
+    });
+  }
+  await unitsDo(() => store.mutate(d => {
+    const race = d.race || (d.race = { updatedAt: null, years: {} });
+    const before = JSON.stringify(race.years);
+    const yr = race.years[year] || (race.years[year] = {});
+    Object.keys(found).forEach(key => {
+      const f = found[key];
+      const r = yr[key] || (yr[key] = { name: f.name, owner: f.owner, unit: null, closedAt: f.closedAt, past: 0, hours: {} });
+      if (!r.unit) { const u = d.units.find(x => inUnit(x, f.owner)); r.unit = u ? u.id : null; } // fixed once it has one
+      r.name = f.name; r.closedAt = f.closedAt; r.past = f.past;
+      if (f.mins || r.hours[me] !== undefined) r.hours[me] = f.mins;
+    });
+    Object.keys(yr).forEach(key => {
+      const shared = SHARED_REPO_RE.test(key);
+      if (!(key in found) && (shared ? read.includes(key) : key.startsWith(me + '/'))) delete yr[key];
+    });
+    if (!Object.keys(yr).length) delete race.years[year];
+    if (JSON.stringify(race.years) !== before) race.updatedAt = new Date().toISOString();
+    if (!race.updatedAt) delete d.race;
+  }, 'Race report (' + me + ')'));
+  res.json({ ok: true });
+}));
+
+// Unit totals only, never per person.
+app.get('/api/race', h(async (req, res) => {
+  const year = new Date().getFullYear();
+  if (!unitsStore()) return res.json({ enabled: false, year, updatedAt: null, mine: null, units: [] });
+  const { me, store } = await unitsCtx(req, res);
+  const d = await unitsDo(() => store.read());
+  const race = d.race || { updatedAt: null, years: {} };
+  const recs = Object.values(race.years[String(year)] || {});
+  const h1 = m => Math.round(m / 6) / 10;
+  res.json({
+    enabled: true, year, updatedAt: race.updatedAt,
+    mine: (d.units.find(u => inUnit(u, me)) || {}).id || null,
+    units: d.units.map(u => {
+      const mine = recs.filter(r => r.unit === u.id);
+      const carried = mine.reduce((n, r) => n + r.past, 0);
+      const mins = mine.reduce((n, r) => n + r.past + Object.values(r.hours).reduce((a, b) => a + b, 0), 0);
+      return { id: u.id, name: u.name, char: u.char, projects: mine.length, hours: h1(mins), carried: h1(carried), points: Math.round(mins / 60) / 100 };
+    })
+  });
 }));
 
 /* ---------- snippets API ---------- */

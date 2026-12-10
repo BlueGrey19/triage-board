@@ -86,6 +86,15 @@
 
       <div class="nav-group board-acc">
         <div class="nav-row">
+          <button class="nav-item" data-nav="race" id="navRace" hidden>
+            <svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4"/><path d="M5 4h13l-2.5 4 2.5 4H5"/></svg>
+            <span>Race</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="nav-group board-acc">
+        <div class="nav-row">
           <button class="nav-item" data-nav="invites" id="navInv" hidden>
             <svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><polyline points="3 7 12 13 21 7"/></svg>
             <span>Invitations</span>
@@ -278,6 +287,19 @@
         <button type="button" class="btn sm" id="tsCsv" title="Download this week as a CSV file"></button>
       </div>
       <div id="tsBody" class="ts-body"><p class="empty">Loading…</p></div>
+    </section>
+
+    <!-- ---------- Race ---------- -->
+    <section id="raceView" class="view" hidden>
+      <div class="race-head">
+        <div>
+          <h1 id="raceTitle">Race</h1>
+          <p class="race-sub">Units race through the year. Every 100 hours logged on a closed project is 1 point.</p>
+        </div>
+        <span class="race-upd" id="raceUpd" title="Totals refresh as people open Triage Board"></span>
+      </div>
+      <p class="psub race-note" id="raceNote" hidden>Join a unit to race.</p>
+      <div id="raceBody"></div>
     </section>
 
     <!-- ---------- Snippets ---------- -->

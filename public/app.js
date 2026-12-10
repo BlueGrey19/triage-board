@@ -557,6 +557,7 @@
     return sendOp(op).then(function (dropped) {
       if (isSnipOp(op)) snipsTouched = true;
       if (isArchOp(op)) archTouched = true;
+      if (op.t === 'proj.close') raceStale = true;
       readQueue();
       queue = queue.filter(function (x) { return x.id !== op.id; });
       writeQueue();
@@ -596,6 +597,7 @@
       loadBoard();
       if (snipsTouched) { snipsTouched = false; loadSnippets(); }
       if (archTouched) { archTouched = false; if (archive) loadArchive(); }
+      if (raceStale) { raceStale = false; raceReport(true).then(function () { if (page === 'race') loadRace(); }); }
     }, function (e) {
       flushing = false;
       if (e.kind === 'auth') { syncPaused = true; setSync('pending'); boot(); return; }
@@ -1309,6 +1311,8 @@
     setCurrent(document.getElementById('navSnips'), page === 'snippets');
     setCurrent(document.getElementById('navArchive'), page === 'archive');
     setCurrent(document.getElementById('navTimesheet'), page === 'timesheet');
+    document.getElementById('navRace').hidden = !unitsOn;
+    setCurrent(document.getElementById('navRace'), page === 'race');
   }
   function setCurrent(el, on) { if (on) el.setAttribute('aria-current', 'page'); else el.removeAttribute('aria-current'); }
 
@@ -1316,7 +1320,7 @@
     var b = e.target.closest('[data-nav]'); if (!b) return;
     var k = b.dataset.nav;
     if (k === 'invites') { closeMenu(); return openInv(); }
-    if (k === 'snippets' || k === 'archive' || k === 'timesheet') { showPage(k); }
+    if (k === 'snippets' || k === 'archive' || k === 'timesheet' || k === 'race') { showPage(k); }
     else {
       filters.prio = k === 'prio' ? b.dataset.v : 'all';
       filters.project = k === 'project' ? b.dataset.v : 'all';
@@ -3015,11 +3019,33 @@
       h += '<p class="psub">Shared by @' + esc(s.repo.split('/')[0]) + '.</p><div class="acct-btns"><button class="btn sm danger" id="psLeave">Leave</button></div>';
     }
     h += '</div>';
+    if (unitsOn && canShare() && name !== IN_HOUSE) {
+      var pp = pastOf(name);
+      h += '<div class="acct-unit"><h3>Hours before Triage Board</h3><p class="psub">Time spent on this project before you started using Triage Board. Counts in the race when the project closes.</p>' +
+        '<div class="fld"><label for="psPastH">Hours</label><input id="psPastH" type="number" min="0" max="100000" step="any" inputmode="decimal" value="' + (pp ? Math.round(pp.mins / 60 * 100) / 100 : '') + '"></div>' +
+        '<div class="fld"><label for="psPastNote">Note <span class="opt">(optional)</span></label><input id="psPastNote" maxlength="200" value="' + esc(pp ? pp.note : '') + '"></div>' +
+        '<div class="acct-btns" style="margin-top:0"><button class="btn sm" id="psPastSave">Save</button></div><p class="merr" id="psPastErr" role="alert"></p></div>';
+    }
     var end = '';
     if (!s || canShare()) end += '<button class="btn sm" id="psClose" title="Move this project and its items to the Archive">Close project</button>';
     if (!s) end += '<button class="btn sm danger" id="psRemove">Remove project</button>';
     if (end) h += '<div class="acct-unit"><h3>Finish</h3><div class="acct-btns" style="margin-top:0">' + end + '</div></div>';
     psBody.innerHTML = h;
+  }
+  // Hours before Triage Board, from the board that holds the project (mine, or the shared repo's).
+  function pastOf(name) {
+    var s = sharedOf(name), b = s ? (shared[s.repo] || {}).board : ownBoard;
+    return (b && b.projectPast && b.projectPast[name]) || null;
+  }
+  function savePast() {
+    var inp = document.getElementById('psPastH'), err = document.getElementById('psPastErr'), s = sharedOf(psName);
+    var v = inp.value.trim() === '' ? 0 : Number(inp.value);
+    if (!(v >= 0 && v <= 100000)) { err.textContent = 'Hours must be a number from 0 to 100000.'; inp.focus(); return; }
+    err.textContent = '';
+    api('POST', (s ? '/api/s/' + s.repo : '/api') + '/projects/' + encodeURIComponent(psName) + '/past', { hours: v, note: document.getElementById('psPastNote').value }).then(function () {
+      toast(v ? 'Saved ' + v + ' hours before Triage Board.' : 'Removed the hours before Triage Board.', true);
+      return reloadSharing();
+    }, function (e) { err.textContent = sharingErr(e); });
   }
   function openSettings(name) { psName = name; renderSettings(); psBg.classList.add('open'); closeMenu(); }
   function closeSettings() { psBg.classList.remove('open'); }
@@ -3033,6 +3059,7 @@
     else if (b.id === 'psLeave') leaveShared(sharedOf(psName));
     else if (b.id === 'psClose') closeProject(psName);
     else if (b.id === 'psRemove') removeProject(psName);
+    else if (b.id === 'psPastSave') savePast();
   });
 
   function removeProject(name) {
@@ -4677,12 +4704,79 @@
   });
 
   /* ==========================================================
+   * Race: units racing through the year on hours of closed projects
+   * ========================================================== */
+  var raceAt = 0, raceStale = false, raceData = null, raceErr = '';
+  // Tell the server my minutes on this year's closed projects: on load, at most every 10 minutes, and right after a close.
+  function raceReport(force) {
+    if (!unitsOn || (!force && Date.now() - raceAt < 600000)) return Promise.resolve();
+    raceAt = Date.now();
+    return api('POST', '/api/race/report').catch(function () { raceAt = 0; });
+  }
+  function loadRace() {
+    raceReport(raceStale).then(function () {
+      raceStale = false;
+      return api('GET', '/api/race');
+    }).then(function (r) { raceData = r; raceErr = ''; renderRace(); }, function (e) {
+      raceErr = e.offline ? 'Can’t reach the server.' : e.message; renderRace();
+    });
+  }
+  function raceAgo(iso) {
+    if (!iso) return 'Not updated yet';
+    var m = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));
+    return 'Updated ' + (m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago');
+  }
+  function renderRace() {
+    var d = raceData, body = document.getElementById('raceBody');
+    document.getElementById('raceNote').hidden = !d || !!d.mine;
+    document.getElementById('raceUpd').textContent = d ? raceAgo(d.updatedAt) : '';
+    document.getElementById('raceTitle').textContent = 'Race ' + (d ? d.year : new Date().getFullYear());
+    if (!d) { body.innerHTML = '<p class="empty">' + esc(raceErr || 'Loading…') + '</p>'; return; }
+    var list = d.units.slice().sort(function (a, b) { return b.points - a.points || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0); });
+    var top = list.length ? list[0].points : 0, empty = top === 0;
+    function num(p) { return String(Math.round(p * 100) / 100); }
+    var rows = list.map(function (u, i) {
+      var rank = empty ? '-' : String(1 + list.filter(function (o) { return o.points > u.points; }).length);
+      var lead = !empty && u.points === top, mine = u.id === d.mine;
+      var pos = empty ? 0 : Math.round(9000 * u.points / top) / 100;
+      var pts = num(u.points) + (u.points === 1 ? ' point' : ' points');
+      var badges = (lead ? '<span class="rc-bdg rc-first">1st</span>' : '') + (mine ? '<span class="rc-bdg rc-you">You</span>' : '');
+      var name = '<span class="rc-name">' + esc(u.name) + '</span>';
+      var p1 = u.projects + (u.projects === 1 ? ' project' : ' projects');
+      return { u: u, rank: rank, lead: lead, mine: mine, i: i,
+        lane: '<div class="rc-lane' + (mine ? ' mine' : '') + '">' +
+          '<div class="rc-lab-c">' + name + badges + '<span class="grow"></span><span class="rc-pts">' + pts + '</span></div>' +
+          '<div class="rc-row"><div class="rc-lab-w"><div class="rc-l1">' + name + (lead ? '<span class="rc-bdg rc-first">1st</span>' : '') + '</div>' +
+          '<div class="rc-pts">' + pts + (mine ? '<span class="rc-yours"> - your unit</span>' : '') + '</div></div>' +
+          '<div class="rc-scene" aria-hidden="true"><div class="rc-edge"><i class="rc-start"></i><i class="rc-finish"></i>' +
+          '<div class="rc-run" style="--to:' + pos + '%;left:' + pos + '%;animation-delay:' + (i * 0.08).toFixed(2) + 's"><i class="rc-shadow"></i>' + Crew.unitSvg(u.char, 48, true) + '</div></div></div></div></div>',
+        sub: p1 + ' - ' + u.hours + ' h' + (u.carried ? ' (incl. ' + u.carried + ' h carried in)' : ''),
+        p1: u.projects, ptsNum: num(u.points) };
+    });
+    var h = '<section class="rc-panel" aria-label="Race track"><div class="rc-lanes">' + rows.map(function (r) { return r.lane; }).join('') + '</div>' +
+      '<div class="rc-axis" aria-hidden="true"><span class="rc-lab-w"></span><div><span class="rc-ax-s">Start</span><span class="rc-ax-f">Finish</span></div></div>' +
+      (empty ? '<p class="rc-empty" role="status">Nobody has closed a project this year yet. Close one and your unit will take its first steps.</p>' : '') + '</section>';
+    h += '<section class="rc-panel" aria-label="Standings"><h2>Standings</h2>' +
+      '<div class="rc-tr rc-th"><span>Rank</span><span>Unit</span><span class="r">Projects closed</span><span class="r">Hours</span><span class="r">Points</span></div>' +
+      rows.map(function (r) {
+        var u = r.u;
+        return '<div class="rc-tr' + (r.mine ? ' mine' : '') + '"><span class="rc-rank' + (r.lead ? ' lead' : '') + '">' + r.rank + '</span>' +
+          '<div class="rc-unit"><span class="rc-av" aria-hidden="true">' + Crew.unitSvg(u.char, 32, false) + '</span><div class="rc-un"><div class="rc-l1"><span class="rc-name">' + esc(u.name) + '</span>' +
+          (r.mine ? '<span class="rc-bdg rc-you">You</span>' : '') + '</div><div class="rc-sub">' + esc(r.sub) + '</div></div></div>' +
+          '<span class="r rc-w">' + u.projects + '</span>' +
+          '<span class="r rc-w">' + u.hours + ' h' + (u.carried ? '<small>incl. ' + u.carried + ' h carried in</small>' : '') + '</span>' +
+          '<span class="r rc-pn">' + r.ptsNum + '</span></div>';
+      }).join('') + '</section>';
+    body.innerHTML = h;
+  }
+
+  /* ==========================================================
    * Pages, session and sign-in gate
    * ========================================================== */
   var gateEl = document.getElementById('gate');
 
   function showPage(name) {
-    page = name === 'snippets' || name === 'archive' || name === 'timesheet' ? name : 'board';
+    page = name === 'snippets' || name === 'archive' || name === 'timesheet' || (name === 'race' && unitsOn) ? name : 'board';
     appEl.dataset.page = page;
     document.body.dataset.page = page;
     applyAccent(); // project colour only applies on the board
@@ -4690,11 +4784,13 @@
     document.getElementById('snippetsView').hidden = page !== 'snippets';
     document.getElementById('archiveView').hidden = page !== 'archive';
     document.getElementById('timesheetView').hidden = page !== 'timesheet';
-    document.getElementById('topTitle').textContent = { snippets: 'Snippets', archive: 'Archive', timesheet: 'Timesheet', board: 'Board' }[page];
+    document.getElementById('raceView').hidden = page !== 'race';
+    document.getElementById('topTitle').textContent = { snippets: 'Snippets', archive: 'Archive', timesheet: 'Timesheet', race: 'Race', board: 'Board' }[page];
     try { history.replaceState(null, '', page === 'board' ? location.pathname : '#' + page); } catch (_) {}
     if (page === 'snippets' && !snipsLoaded) loadSnippets();
     if (page === 'archive') { if (!archLoaded) loadArchive(); else renderArchive(); }
     if (page === 'timesheet') { if (!archLoaded) loadArchive(); renderTimesheet(); } // archived items' time counts too
+    if (page === 'race') { renderRace(); loadRace(); }
     closePop(); closePicker();
     renderNav();
   }
@@ -4707,6 +4803,7 @@
       document.getElementById('snippetsView').hidden = true;
       document.getElementById('archiveView').hidden = true;
       document.getElementById('timesheetView').hidden = true;
+      document.getElementById('raceView').hidden = true;
     }
   }
 
@@ -4785,10 +4882,11 @@
     }
     snipsLoaded = false;
     archLoaded = false; archive = null; ownArchive = null; ownBoard = null; shared = {};
-    showPage(location.hash === '#snippets' ? 'snippets' : location.hash === '#archive' ? 'archive' : location.hash === '#timesheet' ? 'timesheet' : 'board');
+    showPage(location.hash === '#snippets' ? 'snippets' : location.hash === '#archive' ? 'archive' : location.hash === '#timesheet' ? 'timesheet' : location.hash === '#race' ? 'race' : 'board');
     loadBoard();
     fetchInvites(); // the session's count shows until this answers
     showUnitCard(); syncUnit();
+    raceReport();
     if (!snipsLoaded) loadSnippets(); // for the sidebar count
     flush(); // send anything left over from last time (or from before signing in again)
   }

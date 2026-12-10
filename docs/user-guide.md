@@ -11,6 +11,7 @@ signing in with GitHub, see [GitHub setup](github-setup.md).
 - [Project stages](#project-stages)
 - [Archive](#archive)
 - [Shared projects](#shared-projects)
+- [Race](#race)
 - [Snippets](#snippets)
 - [The crew](#the-crew)
 - [Saving and working offline](#saving-and-working-offline)
@@ -212,6 +213,16 @@ When units are set up, everyone picks a role once, the first time they sign in:
   switch anyone between SE and Agent.
 
 An SE has to be in a unit, so the setup card keeps asking until they create or join one. Your role stays when you leave a unit. Without units there are no roles.
+
+## Race
+
+When units are set up, the **Race** page (below Timesheet) shows your unit racing the other units through the calendar year.
+
+- **Points:** every 100 hours logged on a project that was **closed this year** is 1 point, so 50 hours is 0.5. In-house never counts.
+- **Whose hours:** a project belongs to the SE or Admin who owns it, and to that person's unit. Everyone's logged time on it counts for that unit, so an Agent's hours on a shared project go to the owner's unit, not their own. Agents' private projects don't count; SE and Admin private projects do. The page shows unit totals only.
+- **Hours before Triage Board:** open a project's **Settings** (SEs and Admins) and fill in the hours you spent on it before you started using Triage Board, with an optional note. They count once, in the race, when the project closes, and show as "carried in" on the Race page.
+- **Fixed at close:** the unit a project counts for is set when its project is closed and doesn't change if the owner moves unit later. If the owner has no unit yet, it counts once they have one. Reopening a project takes it out of the race again.
+- **Refresh:** totals update when people open Triage Board (at most every 10 minutes each) and right after you close a project, so "Updated … ago" can lag a little. Time you logged on a shared project you later left isn't included.
 
 ## Snippets
 

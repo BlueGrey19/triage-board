@@ -22,6 +22,7 @@ function memUnits(units = [], people) {
   });
   store.data = () => JSON.parse(text).units;
   store.people = () => JSON.parse(text).people;
+  store.race = () => JSON.parse(text).race || { updatedAt: null, years: {} };
   return store;
 }
 
