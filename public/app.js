@@ -5111,12 +5111,12 @@
         '<div class="rc-scene" aria-hidden="true"><i class="rc-star" style="left:18%;top:10px"></i><i class="rc-star" style="left:47%;top:38px"></i><i class="rc-star" style="left:76%;top:16px"></i>' +
         '<i class="rc-cloud" style="left:' + (20 + i * 17 % 60) + '%;top:' + (6 + (i % 2) * 24) + 'px;width:40px"></i><i class="rc-cloud" style="left:' + (62 - i * 9 % 40) + '%;top:' + (32 - (i % 2) * 22) + 'px;width:26px"></i>' +
         '<div class="rc-edge"><i class="rc-finish"></i>' +
-        '<div class="rc-run" style="--to:' + pos + '%;left:' + pos + '%;animation-delay:' + (i * 0.08).toFixed(2) + 's"><i class="rc-trail"></i><div class="rc-fly" style="animation-delay:-' + (i * 0.7).toFixed(1) + 's">' +
+        '<div class="rc-run" style="--p:' + pos + ';animation-delay:' + (i * 0.08).toFixed(2) + 's"><i class="rc-trail"></i><div class="rc-fly" style="animation-delay:-' + (i * 0.7).toFixed(1) + 's">' +
         '<span class="rc-pilot">' + Crew.unitSvg(u.char, 36, false) + '</span>' + Crew.planeSvg(Crew.unitColor(u.char), false, 72) + '</div></div></div></div></div></div>';
     });
     return '<section class="rc-panel" aria-label="Race track"><div class="rc-lanes">' + rows.join('') + '</div>' +
       '<div class="rc-axis" aria-hidden="true"><span class="rc-lab-w"></span><div><span class="rc-ax-s">Start</span><span class="rc-ax-f">Finish</span></div></div>' +
-      (empty ? '<p class="rc-empty" role="status">Nobody has closed a project in this race yet. Close one and your unit will take its first steps.</p>' : '') + '</section>';
+      (empty ? '<p class="rc-empty" role="status">Nobody has closed a project in this race yet. Close one and your unit will take off.</p>' : '') + '</section>';
   }
   // The podium: blocks rise, 3rd / 2nd / 1st hop on, the gold badge flips onto the winner. Ties share a block; missing places stay empty.
   var CONF = ['#fbbf24', '#f43f5e', '#22d3ee', '#a3e635', '#8b5cf6', '#fb7a5c', '#ffffff'];

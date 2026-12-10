@@ -60,7 +60,7 @@ test.describe('race', () => {
     ok(await row(1).locator('.rc-w').nth(1).textContent().then(t => /^40 h/.test(t)), '40 h');
     ok(await row(0).locator('.rc-pn').textContent() === '0.5', 'Beta 0.5 points');
     ok(await page.locator('.rc-lane').count() === 2 && await page.locator('.rc-lane.mine').count() === 1, 'a lane per unit, mine marked');
-    const left = async n => Number((await page.locator('.rc-run').nth(n).getAttribute('style')).match(/left:([\d.]+)%/)[1]);
+    const left = async n => Number((await page.locator('.rc-run').nth(n).getAttribute('style')).match(/--p:([\d.]+)/)[1]);
     ok(await left(0) === 90 && await left(1) === 72, 'leader at 90%, Alpha at 40/50 of it: ' + await left(0) + ' ' + await left(1));
     const box = await page.locator('.rc-fly > svg').first().boundingBox();
     ok(Math.round(box.width) === 72, 'plane is 72px wide, not shrunk by the global svg rule');
