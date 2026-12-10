@@ -421,6 +421,42 @@
       'px;stroke:none;fill:none;display:block;flex:none;shape-rendering:crispEdges"><g' + (animate ? ' class="uc-bob" style="animation-delay:' + delay + 's"' : '') + '>' + out.join('') + '</g></svg>';
   };
 
+  // A race medal: ribbon tails, a round medal and a banner with the race year in 3x5 pixel digits (all four digits from 32px up, else the last two).
+  // size is the height in px; the width follows. 1st twinkles.
+  var BPAL = [
+    { o: '#fbbf24', O: '#b97a06', h: '#fde68a', r: '#e0287a', R: '#9f1050', n: '#6b4200' },
+    { o: '#cbd5e1', O: '#64748b', h: '#f8fafc', r: '#38bdf8', R: '#0e7fb8', n: '#334155' },
+    { o: '#e08a4a', O: '#8f451c', h: '#f5b987', r: '#14b8a6', R: '#0b7c70', n: '#4a220a' }
+  ];
+  var BDIG = { 0: 'XXXX.XX.XX.XXXX', 1: '.X.XX..X..X.XXX', 2: 'XXX..XXXXX..XXX', 3: 'XXX..XXXX..XXXX', 4: 'X.XX.XXXX..X..X', 5: 'XXXX..XXX..XXXX', 6: 'XXXX..XXXX.XXXX', 7: 'XXX..X..X.X..X.', 8: 'XXXX.XXXXX.XXXX', 9: 'XXXX.XXXX..XXXX' };
+  var BHW = [2, 3, 4, 4, 4, 4, 4, 3, 2];
+  Crew.badgeSvg = function (place, year, size) {
+    place = Math.max(1, Math.min(3, place | 0 || 1));
+    var P = BPAL[place - 1], full = size >= 32, txt = String(year).slice(full ? -4 : -2), W = full ? 19 : 11, cx = (W - 1) / 2, out = [], ry, dx;
+    function add(x, y, f, cls) { out.push('<rect' + (cls ? ' class="' + cls + '"' : '') + ' x="' + x + '" y="' + y + '" width="1" height="1" style="fill:' + f + '"/>'); }
+    for (ry = 0; ry < 4; ry++) for (dx = 1; dx <= 3; dx++) { add(cx - dx, ry, dx === 1 ? P.R : P.r); add(cx + dx, ry, dx === 3 ? P.R : P.r); }
+    for (ry = 0; ry < 9; ry++) {
+      for (dx = -BHW[ry]; dx <= BHW[ry]; dx++) {
+        var ad = Math.abs(dx), ring = ad === BHW[ry] || ry === 0 || ry === 8 || (ry > 0 && ad > BHW[ry - 1]) || (ry < 8 && ad > BHW[ry + 1]);
+        add(cx + dx, 2 + ry, ring ? P.O : !ring && ((ry === 2 && dx <= -2) || (ry === 3 && dx === -3)) ? P.h : P.o);
+      }
+    }
+    for (ry = 0; ry < 9; ry++) for (dx = 0; dx < W; dx++) add(dx, 9 + ry, ry === 0 || ry === 8 || dx === 0 || dx === W - 1 ? P.O : P.h);
+    var x0 = (W - (txt.length * 4 - 1)) / 2;
+    txt.split('').forEach(function (ch, k) {
+      var g = BDIG[ch] || BDIG[0];
+      for (var i = 0; i < 15; i++) if (g.charAt(i) === 'X') add(x0 + k * 4 + i % 3, 11 + Math.floor(i / 3), P.n);
+    });
+    if (place === 1) {
+      var sx = W - 2;
+      [[sx, 1], [sx - 1, 2], [sx, 2], [sx + 1, 2], [sx, 3]].forEach(function (p) { add(p[0], p[1], p[0] === sx && p[1] === 2 ? 'var(--bd-s)' : 'var(--bd-s2)', 'uc-glow'); });
+      add(0, 6, 'var(--bd-s)', 'uc-glow');
+    }
+    var label = ['1st', '2nd', '3rd'][place - 1] + ' place, Race ' + year;
+    return '<svg class="bdg" viewBox="0 0 ' + W + ' 18" role="img" aria-label="' + label + '" style="width:' + Math.round(W * size / 18) + 'px;height:' + size +
+      'px;stroke:none;fill:none;display:block;flex:none;shape-rendering:crispEdges"><title>' + label + '</title>' + out.join('') + '</svg>';
+  };
+
   if (typeof window !== 'undefined') window.Crew = Crew;
   if (typeof module !== 'undefined' && module.exports) module.exports = Crew;
 })();

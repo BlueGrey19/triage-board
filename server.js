@@ -1276,7 +1276,7 @@ async function seCheck(req, res, what) {
   const { me } = await sharing(req, res);
   needSE(await unitsDo(() => unitsStore().read()), me, what);
 }
-const unitView = u => ({ id: u.id, name: u.name, char: u.char, members: u.members });
+const unitView = u => ({ id: u.id, name: u.name, char: u.char, members: u.members, ...(u.badges ? { badges: u.badges } : {}) });
 const inUnit = (u, login) => u.members.some(m => sameLogin(m, login));
 
 async function myUnit(me) {
@@ -1472,15 +1472,70 @@ app.post('/api/units/sync', h(async (req, res) => {
 
 /* ---------- race ---------- */
 
-// Called by the browser on load: put my minutes on this year's closed projects into the race data.
+// Admin starts and ends races. A race counts projects closed from its "from" (the previous race's end, or its own start
+// for the first race) up to its end. Ended: the final standings are frozen on the race and the top 3 get badges.
+const curRace = d => d.race && d.race.list.find(r => r.id === d.race.current) || null;
+const needAdmin = (me, what) => { if (!isAdmin(me)) throw new HttpError(403, 'Only Admins can ' + what + '.', 'role'); };
+const h1 = m => Math.round(m / 6) / 10;
+// Unit totals of a race's records (never per person).
+function raceTotals(d, race) {
+  const recs = Object.values(race.records);
+  return d.units.map(u => {
+    const mine = recs.filter(r => r.unit === u.id);
+    const carried = mine.reduce((n, r) => n + r.past, 0);
+    const mins = mine.reduce((n, r) => n + r.past + Object.values(r.hours).reduce((a, b) => a + b, 0), 0);
+    return { id: u.id, name: u.name, char: u.char, projects: mine.length, hours: h1(mins), carried: h1(carried), points: Math.round(mins / 60) / 100 };
+  });
+}
+
+app.post('/api/race/start', h(async (req, res) => {
+  const { me, store } = await unitsCtx(req, res);
+  needAdmin(me, 'start a race');
+  await unitsDo(() => store.mutate(d => {
+    const prev = curRace(d);
+    if (prev && !prev.endedAt) throw new HttpError(409, 'A race is already running.', 'running');
+    const now = new Date().toISOString(), year = new Date(now).getFullYear();
+    const same = d.race ? d.race.list.filter(r => r.year === year).length : 0;
+    const race = d.race || (d.race = { current: null, updatedAt: null, list: [] });
+    const r = { id: units.newRaceId(), name: 'Race ' + year + (same ? ' #' + (same + 1) : ''), year, startedAt: now, from: prev ? prev.endedAt : now, endedAt: null, records: {}, final: null };
+    race.list.push(r); race.current = r.id; race.updatedAt = now;
+  }, 'Start race'));
+  res.json({ ok: true });
+}));
+
+app.post('/api/race/end', h(async (req, res) => {
+  const { me, store } = await unitsCtx(req, res);
+  needAdmin(me, 'end the race');
+  await unitsDo(() => store.mutate(d => {
+    const r = curRace(d);
+    if (!r) throw new HttpError(409, 'There’s no race to end.', 'no-race');
+    if (r.endedAt) return; // already ended: nothing to do
+    const now = new Date().toISOString();
+    const list = raceTotals(d, r).sort((a, b) => b.points - a.points);
+    list.forEach(u => {
+      const place = 1 + list.filter(o => o.points > u.points).length;
+      if (u.points > 0 && place <= 3) {
+        u.place = place;
+        const unit = d.units.find(x => x.id === u.id);
+        (unit.badges || (unit.badges = [])).push({ race: r.id, year: r.year, place });
+      }
+    });
+    r.final = list; r.endedAt = now; d.race.updatedAt = now;
+  }, 'End race'));
+  res.json({ ok: true });
+}));
+
+// Called by the browser on load: put my minutes on the running race's closed projects into the race data.
 // shortcut: time I had on a shared project I later LEFT (it became archived copies) isn't reported; upgrade by also reading my own archive's copies.
 app.post('/api/race/report', h(async (req, res) => {
   if (!unitsStore()) return res.json({ ok: true, enabled: false });
   const { me, store } = await unitsCtx(req, res);
-  const year = String(new Date().getFullYear());
-  const closedNow = p => !!p.closedAt && String(new Date(p.closedAt).getFullYear()) === year;
+  const d0 = await unitsDo(() => store.read()), cur = curRace(d0);
+  if (!cur || cur.endedAt) return res.json({ ok: true }); // no race running: nothing counts
+  const from = Date.parse(cur.from);
+  const closedNow = p => !!p.closedAt && Date.parse(p.closedAt) >= from;
   const sum = items => items.reduce((n, i) => n + (i.time || []).reduce((m, e) => m + e.mins, 0), 0);
-  const role = roleOf(await unitsDo(() => store.read()), me);
+  const role = roleOf(d0, me);
   const board = await req.store.getBoard();
   const found = {}; // key -> what I know about the project
   if (role === 'se' || role === 'admin') {
@@ -1500,45 +1555,37 @@ app.post('/api/race/report', h(async (req, res) => {
     });
   }
   await unitsDo(() => store.mutate(d => {
-    const race = d.race || (d.race = { updatedAt: null, years: {} });
-    const before = JSON.stringify(race.years);
-    const yr = race.years[year] || (race.years[year] = {});
+    const r = curRace(d);
+    if (!r || r.id !== cur.id || r.endedAt) return; // it ended meanwhile
+    const yr = r.records, before = JSON.stringify(yr);
     Object.keys(found).forEach(key => {
       const f = found[key];
-      const r = yr[key] || (yr[key] = { name: f.name, owner: f.owner, unit: null, closedAt: f.closedAt, past: 0, hours: {} });
-      if (!r.unit) { const u = d.units.find(x => inUnit(x, f.owner)); r.unit = u ? u.id : null; } // fixed once it has one
-      r.name = f.name; r.closedAt = f.closedAt; r.past = f.past;
-      if (f.mins || r.hours[me] !== undefined) r.hours[me] = f.mins;
+      const rec = yr[key] || (yr[key] = { name: f.name, owner: f.owner, unit: null, closedAt: f.closedAt, past: 0, hours: {} });
+      if (!rec.unit) { const u = d.units.find(x => inUnit(x, f.owner)); rec.unit = u ? u.id : null; } // fixed once it has one
+      rec.name = f.name; rec.closedAt = f.closedAt; rec.past = f.past;
+      if (f.mins || rec.hours[me] !== undefined) rec.hours[me] = f.mins;
     });
     Object.keys(yr).forEach(key => {
       const shared = SHARED_REPO_RE.test(key);
       if (!(key in found) && (shared ? read.includes(key) : key.startsWith(me + '/'))) delete yr[key];
     });
-    if (!Object.keys(yr).length) delete race.years[year];
-    if (JSON.stringify(race.years) !== before) race.updatedAt = new Date().toISOString();
-    if (!race.updatedAt) delete d.race;
+    if (JSON.stringify(yr) !== before) d.race.updatedAt = new Date().toISOString();
   }, 'Race report (' + me + ')'));
   res.json({ ok: true });
 }));
 
-// Unit totals only, never per person.
+// Unit totals only, never per person. Ended: the frozen final standings, with places.
 app.get('/api/race', h(async (req, res) => {
-  const year = new Date().getFullYear();
-  if (!unitsStore()) return res.json({ enabled: false, year, updatedAt: null, mine: null, units: [] });
+  if (!unitsStore()) return res.json({ enabled: false, state: 'none', race: null, updatedAt: null, mine: null, admin: false, units: [] });
   const { me, store } = await unitsCtx(req, res);
   const d = await unitsDo(() => store.read());
-  const race = d.race || { updatedAt: null, years: {} };
-  const recs = Object.values(race.years[String(year)] || {});
-  const h1 = m => Math.round(m / 6) / 10;
+  const r = curRace(d);
+  const list = !r ? raceTotals(d, { records: {} }) : r.endedAt ? r.final : raceTotals(d, r);
   res.json({
-    enabled: true, year, updatedAt: race.updatedAt,
-    mine: (d.units.find(u => inUnit(u, me)) || {}).id || null,
-    units: d.units.map(u => {
-      const mine = recs.filter(r => r.unit === u.id);
-      const carried = mine.reduce((n, r) => n + r.past, 0);
-      const mins = mine.reduce((n, r) => n + r.past + Object.values(r.hours).reduce((a, b) => a + b, 0), 0);
-      return { id: u.id, name: u.name, char: u.char, projects: mine.length, hours: h1(mins), carried: h1(carried), points: Math.round(mins / 60) / 100 };
-    })
+    enabled: true, state: !r ? 'none' : r.endedAt ? 'ended' : 'running',
+    race: r ? { id: r.id, name: r.name, year: r.year, startedAt: r.startedAt, endedAt: r.endedAt } : null,
+    updatedAt: d.race ? d.race.updatedAt : null, mine: (d.units.find(u => inUnit(u, me)) || {}).id || null, admin: isAdmin(me),
+    units: list.map(u => ({ ...u, badges: (d.units.find(x => x.id === u.id) || {}).badges || [] }))
   });
 }));
 

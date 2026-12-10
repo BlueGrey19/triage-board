@@ -3303,6 +3303,7 @@
       h += '<div class="acct-unit"><h3>Your unit</h3><div class="acct-unit-top">' + charHTML(myUnit.char, 64) +
         '<div><b>' + esc(myUnit.name) + '</b><span class="acct-members">' + myUnit.members.length + (myUnit.members.length === 1 ? ' member: ' : ' members: ') +
         esc(myUnit.members.map(function (m) { return '@' + m; }).join(', ')) + '</span></div></div>' +
+        achievementsHTML(myUnit) +
         '<div class="acct-btns">' + (se ? '<button class="btn sm" id="acRename">Rename</button><button class="btn sm" id="acChange">Change character</button>' : '') +
         '<button class="btn sm danger" id="acLeave">Leave unit</button></div></div>';
     } else if (unitsOn && myRole) {
@@ -3311,6 +3312,12 @@
     }
     if (unitsOn && myRole === 'admin') h += peopleHTML();
     acUnitEl.innerHTML = h;
+  }
+  function achievementsHTML(u) {
+    var list = (u.badges || []).slice().reverse();
+    return '<div class="acct-ach"><h4>Achievements</h4>' + (list.length
+      ? '<div class="acct-badges">' + list.map(function (b) { return '<div class="acct-badge">' + Crew.badgeSvg(b.place, b.year, 40) + '<span>' + ORD[b.place - 1] + '</span></div>'; }).join('') + '</div>'
+      : '<p class="psub" role="status">No badges yet. Win a race to earn one.</p>') + '</div>';
   }
   // Admin only: everyone known (roles and units) with an SE / Agent toggle.
   function peopleHTML() {
@@ -4726,49 +4733,125 @@
     var m = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));
     return 'Updated ' + (m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago');
   }
-  function renderRace() {
-    var d = raceData, body = document.getElementById('raceBody');
-    document.getElementById('raceNote').hidden = !d || !!d.mine;
-    document.getElementById('raceUpd').textContent = d ? raceAgo(d.updatedAt) : '';
-    document.getElementById('raceTitle').textContent = 'Race ' + (d ? d.year : new Date().getFullYear());
-    if (!d) { body.innerHTML = '<p class="empty">' + esc(raceErr || 'Loading…') + '</p>'; return; }
-    var list = d.units.slice().sort(function (a, b) { return b.points - a.points || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0); });
-    var top = list.length ? list[0].points : 0, empty = top === 0;
-    function num(p) { return String(Math.round(p * 100) / 100); }
-    var rows = list.map(function (u, i) {
-      var rank = empty ? '-' : String(1 + list.filter(function (o) { return o.points > u.points; }).length);
-      var lead = !empty && u.points === top, mine = u.id === d.mine;
-      var pos = empty ? 0 : Math.round(9000 * u.points / top) / 100;
-      var pts = num(u.points) + (u.points === 1 ? ' point' : ' points');
-      var badges = (lead ? '<span class="rc-bdg rc-first">1st</span>' : '') + (mine ? '<span class="rc-bdg rc-you">You</span>' : '');
-      var name = '<span class="rc-name">' + esc(u.name) + '</span>';
-      var p1 = u.projects + (u.projects === 1 ? ' project' : ' projects');
-      return { u: u, rank: rank, lead: lead, mine: mine, i: i,
-        lane: '<div class="rc-lane' + (mine ? ' mine' : '') + '">' +
-          '<div class="rc-lab-c">' + name + badges + '<span class="grow"></span><span class="rc-pts">' + pts + '</span></div>' +
-          '<div class="rc-row"><div class="rc-lab-w"><div class="rc-l1">' + name + (lead ? '<span class="rc-bdg rc-first">1st</span>' : '') + '</div>' +
-          '<div class="rc-pts">' + pts + (mine ? '<span class="rc-yours"> - your unit</span>' : '') + '</div></div>' +
-          '<div class="rc-scene" aria-hidden="true"><div class="rc-edge"><i class="rc-start"></i><i class="rc-finish"></i>' +
-          '<div class="rc-run" style="--to:' + pos + '%;left:' + pos + '%;animation-delay:' + (i * 0.08).toFixed(2) + 's"><i class="rc-shadow"></i>' + Crew.unitSvg(u.char, 48, true) + '</div></div></div></div></div>',
-        sub: p1 + ' - ' + u.hours + ' h' + (u.carried ? ' (incl. ' + u.carried + ' h carried in)' : ''),
-        p1: u.projects, ptsNum: num(u.points) };
-    });
-    var h = '<section class="rc-panel" aria-label="Race track"><div class="rc-lanes">' + rows.map(function (r) { return r.lane; }).join('') + '</div>' +
-      '<div class="rc-axis" aria-hidden="true"><span class="rc-lab-w"></span><div><span class="rc-ax-s">Start</span><span class="rc-ax-f">Finish</span></div></div>' +
-      (empty ? '<p class="rc-empty" role="status">Nobody has closed a project this year yet. Close one and your unit will take its first steps.</p>' : '') + '</section>';
-    h += '<section class="rc-panel" aria-label="Standings"><h2>Standings</h2>' +
+  var ORD = ['1st', '2nd', '3rd'];
+  // A unit's badges, newest first.
+  function medalsHTML(u, size) {
+    var list = (u.badges || []).slice().reverse();
+    return list.length ? '<span class="rc-medals">' + list.map(function (b) { return Crew.badgeSvg(b.place, b.year, size); }).join('') + '</span>' : '';
+  }
+  function raceNum(p) { return String(Math.round(p * 100) / 100); }
+  function raceRank(list, u) { return list[0].points === 0 ? '-' : String(1 + list.filter(function (o) { return o.points > u.points; }).length); }
+  function raceStandings(d, list, title) {
+    return '<section class="rc-panel" aria-label="' + title + '"><h2>' + title + '</h2>' +
       '<div class="rc-tr rc-th"><span>Rank</span><span>Unit</span><span class="r">Projects closed</span><span class="r">Hours</span><span class="r">Points</span></div>' +
-      rows.map(function (r) {
-        var u = r.u;
-        return '<div class="rc-tr' + (r.mine ? ' mine' : '') + '"><span class="rc-rank' + (r.lead ? ' lead' : '') + '">' + r.rank + '</span>' +
+      list.map(function (u) {
+        var rank = raceRank(list, u), mine = u.id === d.mine, sub = u.projects + (u.projects === 1 ? ' project' : ' projects') + ' - ' + u.hours + ' h' + (u.carried ? ' (incl. ' + u.carried + ' h carried in)' : '');
+        return '<div class="rc-tr' + (mine ? ' mine' : '') + '"><span class="rc-rank' + (rank === '1' ? ' lead' : rank === '2' ? ' r2' : rank === '3' ? ' r3' : '') + '">' + rank + '</span>' +
           '<div class="rc-unit"><span class="rc-av" aria-hidden="true">' + Crew.unitSvg(u.char, 32, false) + '</span><div class="rc-un"><div class="rc-l1"><span class="rc-name">' + esc(u.name) + '</span>' +
-          (r.mine ? '<span class="rc-bdg rc-you">You</span>' : '') + '</div><div class="rc-sub">' + esc(r.sub) + '</div></div></div>' +
+          medalsHTML(u, 28) + (mine ? '<span class="rc-bdg rc-you">You</span>' : '') + '</div><div class="rc-sub">' + esc(sub) + '</div></div></div>' +
           '<span class="r rc-w">' + u.projects + '</span>' +
           '<span class="r rc-w">' + u.hours + ' h' + (u.carried ? '<small>incl. ' + u.carried + ' h carried in</small>' : '') + '</span>' +
-          '<span class="r rc-pn">' + r.ptsNum + '</span></div>';
+          '<span class="r rc-pn">' + raceNum(u.points) + '</span></div>';
       }).join('') + '</section>';
-    body.innerHTML = h;
   }
+  function raceTrack(d, list) {
+    var top = list.length ? list[0].points : 0, empty = top === 0;
+    var rows = list.map(function (u, i) {
+      var lead = !empty && u.points === top, mine = u.id === d.mine;
+      var pos = empty ? 0 : Math.round(9000 * u.points / top) / 100;
+      var pts = raceNum(u.points) + (u.points === 1 ? ' point' : ' points');
+      var badges = (lead ? '<span class="rc-bdg rc-first">1st</span>' : '') + (mine ? '<span class="rc-bdg rc-you">You</span>' : '');
+      var name = '<span class="rc-name">' + esc(u.name) + '</span>';
+      return '<div class="rc-lane' + (mine ? ' mine' : '') + '">' +
+        '<div class="rc-lab-c">' + name + badges + '<span class="grow"></span><span class="rc-pts">' + pts + '</span></div>' +
+        '<div class="rc-row"><div class="rc-lab-w"><div class="rc-l1">' + name + (lead ? '<span class="rc-bdg rc-first">1st</span>' : '') + '</div>' +
+        '<div class="rc-pts">' + pts + (mine ? '<span class="rc-yours"> - your unit</span>' : '') + '</div></div>' +
+        '<div class="rc-scene" aria-hidden="true"><div class="rc-edge"><i class="rc-start"></i><i class="rc-finish"></i>' +
+        '<div class="rc-run" style="--to:' + pos + '%;left:' + pos + '%;animation-delay:' + (i * 0.08).toFixed(2) + 's"><i class="rc-shadow"></i>' + Crew.unitSvg(u.char, 48, true) + '</div></div></div></div></div>';
+    });
+    return '<section class="rc-panel" aria-label="Race track"><div class="rc-lanes">' + rows.join('') + '</div>' +
+      '<div class="rc-axis" aria-hidden="true"><span class="rc-lab-w"></span><div><span class="rc-ax-s">Start</span><span class="rc-ax-f">Finish</span></div></div>' +
+      (empty ? '<p class="rc-empty" role="status">Nobody has closed a project in this race yet. Close one and your unit will take its first steps.</p>' : '') + '</section>';
+  }
+  // The podium: blocks rise, 3rd / 2nd / 1st hop on, the gold badge flips onto the winner. Ties share a block; missing places stay empty.
+  var CONF = ['#fbbf24', '#f43f5e', '#22d3ee', '#a3e635', '#8b5cf6', '#fb7a5c', '#ffffff'];
+  function confetti(seed) {
+    var out = '';
+    for (var i = 0; i < 16; i++) {
+      var an = -Math.PI * (0.08 + 0.84 * i / 15), sp = 50 + ((i * 37 + seed * 11) % 50), dx = Math.round(Math.cos(an) * sp * 1.4), dy = Math.round(Math.sin(an) * sp);
+      out += '<i class="pd-conf" style="background:' + CONF[(i + seed) % CONF.length] + ';--dx:' + dx + 'px;--dy:' + dy + 'px;--fy:' + (dy + 90) + 'px;animation-delay:' + (3.1 + (i % 4) * 0.04).toFixed(2) + 's"></i>';
+    }
+    return out;
+  }
+  function racePodium(d, list, compact) {
+    var T = { 1: { rise: 0.3, hop: 2.0, fx: 0, badge: 2.7 }, 2: { rise: 0.15, hop: 1.5, fx: -40, badge: 3.4 }, 3: { rise: 0, hop: 1.0, fx: 40, badge: 3.55 } };
+    var cols = [2, 1, 3].map(function (place) {
+      var t = T[place], us = list.filter(function (u) { return u.place === place; });
+      var units = us.map(function (u, k) {
+        var win = place === 1, bs = win ? (compact ? 36 : 40) : 32;
+        return '<div class="pd-hop" style="--fx:' + t.fx + 'px;animation-delay:' + t.hop.toFixed(2) + 's"><div class="pd-sp' + (win ? ' pd-bounce' : '') + '" style="animation-delay:3.1s" aria-hidden="true"><i class="pd-sh"></i>' + Crew.unitSvg(u.char, 64, false) + '</div>' +
+          '<div class="pd-bdg p' + place + '" style="animation-delay:' + t.badge.toFixed(2) + 's">' + Crew.badgeSvg(place, d.race.year, bs) + '</div>' +
+          (win ? '<div class="pd-cfx" aria-hidden="true">' + confetti(k) + '</div>' : '') + '</div>';
+      }).join('');
+      return '<div class="pd-col"><div class="pd-units">' + units + '</div><div class="pd-block p' + place + (us.length ? '' : ' empty') + '" style="animation-delay:' + t.rise.toFixed(2) + 's"><span class="pd-ord">' + ORD[place - 1] + '</span>' +
+        us.map(function (u) { return '<div style="max-width:100%"><div class="pd-bn">' + esc(u.name) + '</div><div class="pd-bp">' + raceNum(u.points) + (u.points === 1 ? ' point' : ' points') + '</div></div>'; }).join('') + '</div></div>';
+    });
+    return '<section class="rc-panel" aria-label="Podium"><div class="pd-scene"><div class="pd-cols">' + cols.join('') + '</div><div class="pd-ground" aria-hidden="true"><i></i><i></i></div></div>' +
+      '<div class="pd-replay"><button type="button" data-race="replay">Replay ceremony</button></div></section>';
+  }
+  var raceAsk = '', raceBusy = false, raceSig = '', raceReplays = 0;
+  // The Admin button (and its confirm card) at the top right.
+  function raceActHTML(d) {
+    if (!d || !d.admin) return '';
+    var st = d.state, name = d.race ? d.race.name : '';
+    if (raceAsk && st !== 'none') {
+      var end = st === 'running';
+      return '<div class="rc-confirm" role="alertdialog" aria-label="' + (end ? 'Confirm ending the race' : 'Confirm starting a new race') + '"><p>' +
+        (end ? '<strong>End ' + esc(name) + ' now?</strong> Badges go to the top 3.' : '<strong>Start a new race?</strong> The podium will be cleared from this page.') +
+        '</p><div><button type="button" class="btn sm" data-race="cancel"' + (raceBusy ? ' disabled' : '') + '>Cancel</button><button type="button" class="btn primary sm" data-race="' + (end ? 'end' : 'start') + '"' + (raceBusy ? ' disabled' : '') + '>' + (end ? 'End race' : 'Start race') + '</button></div></div>';
+    }
+    return st === 'running' ? '<button type="button" class="btn sm" data-race="ask" title="Ends the race and opens the podium">End race</button>'
+      : '<button type="button" class="btn primary sm" data-race="' + (st === 'none' ? 'start' : 'ask') + '"' + (raceBusy ? ' disabled' : '') + '>' + (st === 'none' ? 'Start race' : 'Start new race') + '</button>';
+  }
+  function raceSeenKey(d) { return 'triage.race.seen.' + d.race.id; }
+  function renderRace() {
+    var d = raceData, body = document.getElementById('raceBody'), st = d ? d.state : '';
+    document.getElementById('raceNote').hidden = !d || st !== 'running' || !!d.mine;
+    document.getElementById('raceUpd').textContent = d ? raceAgo(d.updatedAt) : '';
+    document.getElementById('raceTitle').textContent = d && d.race ? d.race.name : 'Race';
+    document.getElementById('raceAct').innerHTML = raceActHTML(d);
+    var sub = 'Units race on closed projects. Every 100 hours logged on a closed project is 1 point.';
+    if (!d) { body.innerHTML = '<p class="empty">' + esc(raceErr || 'Loading…') + '</p>'; raceSig = ''; document.getElementById('raceSub').textContent = sub; return; }
+    var sig = JSON.stringify(d.units) + st + (d.race ? d.race.id : '') + raceReplays;
+    if (st === 'ended') {
+      var win = d.units.filter(function (u) { return u.place === 1; }).map(function (u) { return u.name; });
+      sub = win.length ? 'The race is over. Congratulations, ' + (win.length > 1 ? win.slice(0, -1).join(', ') + ' and ' + win[win.length - 1] : win[0]) + '!' : 'The race is over. Nobody scored.';
+    }
+    document.getElementById('raceSub').textContent = sub;
+    if (sig === raceSig) return; // nothing new: don't restart the animations
+    raceSig = sig;
+    if (st === 'none') { body.innerHTML = '<p class="empty">The race hasn’t started yet.</p>'; return; }
+    var list = d.units.slice().sort(function (a, b) { return b.points - a.points || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0); });
+    if (st === 'running') { body.innerHTML = raceTrack(d, list) + raceStandings(d, list, 'Standings'); return; }
+    var seen = false;
+    try { seen = !!localStorage.getItem(raceSeenKey(d)); localStorage.setItem(raceSeenKey(d), '1'); } catch (_) {}
+    body.innerHTML = '<div class="pd' + (seen && !raceReplays ? ' pd-still' : '') + '">' + racePodium(d, list, document.getElementById('raceView').clientWidth < 700) + '</div>' + raceStandings(d, list, 'Final standings');
+  }
+  function raceDo(what) {
+    raceBusy = true; renderRace();
+    api('POST', '/api/race/' + what).then(function () { raceAsk = ''; raceReplays = 0; }, function (e) { toast(e.offline ? 'Can’t reach the server.' : e.message); }).then(function () {
+      raceBusy = false; raceAt = 0; loadRace();
+    });
+  }
+  document.getElementById('raceView').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-race]');
+    if (!b || raceBusy) return;
+    var k = b.getAttribute('data-race');
+    if (k === 'ask') { raceAsk = '1'; renderRace(); }
+    else if (k === 'cancel') { raceAsk = ''; renderRace(); }
+    else if (k === 'replay') { raceReplays++; renderRace(); }
+    else raceDo(k);
+  });
 
   /* ==========================================================
    * Pages, session and sign-in gate

@@ -1632,3 +1632,69 @@ svg.solid { fill: currentColor; stroke: none; }
   .rc-th, .rc-w { display: none; }
   .rc-sub { display: block; }
 }
+
+/* race: Admin actions, badges, podium and ceremony */
+:root { --bd-s: #f59e0b; --bd-s2: #fcd34d; }
+:root[data-theme="dark"] { --bd-s: #ffffff; --bd-s2: #fff6c9; }
+.race-side { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.race-side .race-upd { padding-top: 0; }
+.rc-confirm { width: 250px; max-width: 100%; padding: 12px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line-2); }
+.rc-confirm p { margin: 0; font-size: 13px; line-height: 18px; }
+.rc-confirm div { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+.rc-medals { display: flex; align-items: center; gap: 4px; flex: none; }
+.rc-rank.r2 { color: #94a3b8; } .rc-rank.r3 { color: #e08a4a; }
+.pd-sub { margin: 3px 0 0; font-size: 13px; line-height: 18px; color: var(--text-2); }
+.pd-scene { position: relative; overflow: hidden; border-radius: 12px; background: var(--panel-3); padding: 84px 24px 0; }
+.pd-cols { display: flex; align-items: flex-end; max-width: 760px; margin: 0 auto; }
+.pd-col { flex: 1 1 0; min-width: 0; margin: 0 1px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
+.pd-units { display: flex; align-items: flex-end; justify-content: center; gap: 4px; }
+.pd-hop { position: relative; width: 64px; height: 64px; animation: pd-hop .65s ease-in-out both; }
+.pd-sp { position: absolute; left: 0; top: 0; width: 64px; height: 64px; }
+.pd-sp svg { width: 64px; height: 64px; display: block; }
+.pd-sh { position: absolute; left: 6px; right: 6px; bottom: -3px; height: 4px; border-radius: 2px; background: rgba(0, 0, 0, .28); }
+.pd-bounce { animation: pd-bounce .7s ease-in-out both; }
+.pd-bdg { position: absolute; z-index: 2; right: -24px; top: 8px; animation: pd-pop .35s ease-out both; }
+.pd-bdg.p1 { right: -30px; top: 14px; animation: pd-badge1 .7s ease-out both; }
+.pd-conf { position: absolute; left: -3px; top: -3px; width: 6px; height: 6px; opacity: 0; animation: pd-conf .9s ease-out both; }
+.pd-cfx { position: absolute; left: 50%; top: 50%; width: 0; height: 0; z-index: 3; }
+.pd-block { position: relative; width: 100%; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 4px 8px; text-align: center; border-radius: 3px 3px 0 0; animation: pd-rise .7s steps(8, end) both; }
+.pd-block.p1 { min-height: 140px; background: linear-gradient(180deg, #fde68a 0 4px, #fbbf24 4px); box-shadow: inset -4px 0 0 #b97a06; color: #3a2600; }
+.pd-block.p2 { min-height: 106px; background: linear-gradient(180deg, #f1f5f9 0 4px, #cbd5e1 4px); box-shadow: inset -4px 0 0 #64748b; color: #1e293b; }
+.pd-block.p3 { min-height: 80px; background: linear-gradient(180deg, #f5b987 0 4px, #e08a4a 4px); box-shadow: inset -4px 0 0 #8f451c; color: #3a1a06; }
+.pd-block.empty { opacity: .35; }
+.pd-ord { font-size: 22px; line-height: 1; font-weight: 800; opacity: .6; }
+.pd-bn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; line-height: 18px; font-weight: 800; }
+.pd-bp { font-size: 12px; line-height: 16px; font-weight: 700; opacity: .8; }
+.pd-ground { margin: 0 -24px; }
+.pd-ground i { display: block; }
+.pd-ground i:first-child { height: 4px; background: repeating-linear-gradient(90deg, #5cc45e 0 6px, #3f9142 6px 12px); }
+.pd-ground i:last-child { height: 14px; background: #3f9142; }
+.pd-replay { margin-top: 8px; text-align: center; }
+.pd-replay button { padding: 4px 8px; border: 0; background: none; color: var(--purple-2); font-size: 12px; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.pd-replay button:focus-visible { outline: 2px solid var(--purple-2); outline-offset: 2px; }
+@keyframes pd-rise { 0% { clip-path: inset(100% 0 0 0); } 100% { clip-path: inset(0 0 0 0); } }
+@keyframes pd-hop { 0% { opacity: 0; transform: translate(var(--fx), -44px); } 1% { opacity: 1; } 45% { transform: translate(0, 0); } 62% { transform: translate(0, -14px); } 78% { transform: translate(0, 0); } 90% { transform: translate(0, -4px); } 100% { opacity: 1; transform: translate(0, 0); } }
+@keyframes pd-bounce { 0%, 100% { transform: translateY(0); } 20% { transform: translateY(-18px); } 40% { transform: translateY(0); } 60% { transform: translateY(-10px); } 80% { transform: translateY(0); } }
+@keyframes pd-badge1 { 0% { opacity: 0; transform: translateY(-70px) perspective(240px) rotateY(0deg) scale(1.3); } 1% { opacity: 1; } 60% { transform: translateY(0) perspective(240px) rotateY(720deg) scale(1.3); } 80% { transform: translateY(0) perspective(240px) rotateY(720deg) scale(1.15); } 100% { opacity: 1; transform: translateY(0) perspective(240px) rotateY(720deg) scale(1); } }
+@keyframes pd-pop { 0% { opacity: 0; transform: scale(0); } 60% { opacity: 1; transform: scale(1.3); } 100% { opacity: 1; transform: scale(1); } }
+@keyframes pd-conf { 0% { opacity: 0; transform: translate(0, 0); } 8% { opacity: 1; } 45% { opacity: 1; transform: translate(var(--dx), var(--dy)); } 100% { opacity: 0; transform: translate(calc(var(--dx) * 1.2), var(--fy)); } }
+.pd-still .pd-hop, .pd-still .pd-sp, .pd-still .pd-bdg, .pd-still .pd-block { animation: none; }
+.pd-still .pd-conf { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .pd-hop, .pd-bounce, .pd-bdg, .pd-block { animation: none; }
+  .pd-conf { display: none; }
+}
+.acct-ach { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.acct-ach h4 { margin: 0 0 8px; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--text-3); }
+.acct-badges { display: flex; flex-wrap: wrap; gap: 10px; }
+.acct-badge { width: 60px; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; font-weight: 700; color: var(--text-2); }
+@container race (max-width: 700px) {
+  .pd-scene { padding: 64px 8px 0; }
+  .pd-ground { margin: 0 -8px; }
+  .pd-hop, .pd-sp, .pd-sp svg { width: 48px; height: 48px; }
+  .pd-units { gap: 0; }
+  .pd-bdg { right: -22px; top: 6px; }
+  .pd-bdg.p1 { right: -26px; top: 10px; }
+  .pd-block.p1 { min-height: 112px; } .pd-block.p2 { min-height: 88px; } .pd-block.p3 { min-height: 70px; }
+  .pd-ord { font-size: 18px; } .pd-bn { font-size: 12px; }
+}

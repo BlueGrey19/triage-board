@@ -216,9 +216,11 @@ An SE has to be in a unit, so the setup card keeps asking until they create or j
 
 ## Race
 
-When units are set up, the **Race** page (below Timesheet) shows your unit racing the other units through the calendar year.
+When units are set up, the **Race** page (below Timesheet) shows your unit racing the other units. Races are started and ended by an Admin, they aren't calendar years.
 
-- **Points:** every 100 hours logged on a project that was **closed this year** is 1 point, so 50 hours is 0.5. In-house never counts.
+- **Points:** every 100 hours logged on a project that was **closed during the race** is 1 point, so 50 hours is 0.5. In-house never counts. A race counts projects closed from the moment the previous race ended (for the very first race: from its start) until it ends, so projects closed between one race's end and the next start count for the next race. The race is named after the year it started ("Race 2026", or "Race 2026 #2" if an earlier race had that year).
+- **Starting and ending (Admin only):** with no race yet, an Admin sees **Start race**. **End race** (with a confirm) freezes the final standings and the Race page shows the podium with a short ceremony, played the first time you open the page after it ended (**Replay ceremony** plays it again), plus the final standings. It stays until an Admin chooses **Start new race**. While a race is ended, nothing new is counted.
+- **Badges:** when a race ends, the top 3 units get a gold, silver or bronze badge showing the race year. Units tied on points share a place (1st, 1st, 3rd), and a unit with 0 points gets none. Badges show beside the unit name on the Race page, and under **Achievements** on your unit card in your account panel.
 - **Whose hours:** a project belongs to the SE or Admin who owns it, and to that person's unit. Everyone's logged time on it counts for that unit, so an Agent's hours on a shared project go to the owner's unit, not their own. Agents' private projects don't count; SE and Admin private projects do. The page shows unit totals only.
 - **Hours before Triage Board:** open a project's **Settings** (SEs and Admins) and fill in the hours you spent on it before you started using Triage Board, with an optional note. They count once, in the race, when the project closes, and show as "carried in" on the Race page.
 - **Fixed at close:** the unit a project counts for is set when its project is closed and doesn't change if the owner moves unit later. If the owner has no unit yet, it counts once they have one. Reopening a project takes it out of the race again.
