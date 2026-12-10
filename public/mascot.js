@@ -262,6 +262,9 @@
     if (!Crew.enabled()) return '';
     var s = '<rect x="0" y="50" width="200" height="3" style="fill:#3fd176"/><rect x="0" y="53" width="200" height="3" style="fill:#14532d"/>';
     [[30, 9, '#fde68a', 0], [87, 18, '#cbd5ff', 0.5], [141, 8, '#cbd5ff', 1.1], [176, 21, '#fde68a', 0.8]].forEach(function (t) { s += sq(t[0], t[1], t[2], 'star', t[3]); });
+    // daytime sky bits (light theme only, see .patch-scene .day): a sun and two clouds
+    s += '<g class="day">' + [[8, 0], [11, 0], [5, 3], [8, 3], [11, 3], [14, 3], [5, 6], [8, 6], [11, 6], [14, 6], [8, 9], [11, 9]].map(function (p) { return sq(160 + p[0], 4 + p[1], '#fbbf24'); }).join('') +
+      [[40, 10], [104, 16]].map(function (c) { var x = c[0], y = c[1]; return sq(x + 3, y, '#fff') + sq(x + 6, y, '#fff') + sq(x, y + 3, '#fff') + sq(x + 3, y + 3, '#fff') + sq(x + 6, y + 3, '#fff') + sq(x + 9, y + 3, '#fff') + sq(x + 12, y + 3, '#fff'); }).join('') + '</g>';
     [24, 102, 171].forEach(function (gx) { s += sq(gx, 47, '#3fd176') + sq(gx + 3, 44, '#22c55e') + sq(gx + 6, 47, '#3fd176') + sq(gx + 3, 47, '#22c55e'); });
     s += sq(66, 47, '#22c55e') + sq(66, 44, '#f472b6'); // the one flower
     return '<svg class="patch-scene" aria-hidden="true" width="200" height="56" viewBox="0 0 200 56" shape-rendering="crispEdges">' + s + '</svg>' +
