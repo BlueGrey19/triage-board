@@ -190,6 +190,16 @@ a { color: var(--acc); }
 .nav { gap: 4px; }
 #navPrios, #navProjects, #navGroups { display: flex; flex-direction: column; gap: 3px; }
 #navGroups[hidden] { display: none; }
+/* "new changes" dot: next to a project or the Race entry in the menu, and by the title of a changed item */
+.chg { flex: none; display: inline-flex; align-items: center; }
+.chg[hidden] { display: none; }
+.chg .dot { display: block; width: 8px; height: 8px; border-radius: 50%; background: var(--acc); }
+.chg .dot.pulse { animation: chg-ring 1.8s ease-out 3; }
+@keyframes chg-ring { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--acc) 55%, transparent); } 100% { box-shadow: 0 0 0 9px transparent; } }
+.nav-item .chg { margin-left: auto; }
+.nav-item .nav-count + .chg { margin-left: 8px; }
+.tdot { display: inline-block; width: 7px; height: 7px; margin: 0 6px 2px 0; border-radius: 50%; background: var(--acc); vertical-align: middle; }
+@media (prefers-reduced-motion: reduce) { .chg .dot.pulse { animation: none; } }
 .nav-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--c, var(--text-3)); }
 .nav-empty { font-size: 12.5px; color: var(--text-3); padding: 4px 10px; margin: 0; }
 

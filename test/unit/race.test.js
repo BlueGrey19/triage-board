@@ -201,7 +201,7 @@ test('GET /api/race: unit totals only, no people; every unit is listed; units of
   await api('POST', '/api/projects/Mine/close');
   await report('me');
   const r = await race();
-  assert.deepEqual(Object.keys(r).sort(), ['admin', 'enabled', 'mine', 'race', 'state', 'units', 'updatedAt']);
+  assert.deepEqual(Object.keys(r).sort(), ['admin', 'enabled', 'eventAt', 'mine', 'race', 'state', 'units', 'updatedAt']);
   assert.deepEqual(r.units.map(u => Object.keys(u).sort()), Array(2).fill(['badges', 'carried', 'char', 'hours', 'id', 'name', 'points', 'projects']));
   assert.equal(r.mine, units.data()[0].id);
   assert.ok(!/"(me|ipl|bob|cat)"/.test(JSON.stringify(r)));

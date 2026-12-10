@@ -292,6 +292,11 @@
         if (b.mins) cod[b.project] = b.mins; else delete cod[b.project];
         if (Object.keys(cod).length) board.coTicks[op.k] = cod; else delete board.coTicks[op.k];
         break;
+      case 'seen.set': // I opened a shared project or the Race page (only ever moves forward, like the server)
+        [board, ownBoard].forEach(function (x) { // ownBoard too, so the mark survives a rebuild of board
+          if (x && b.at > ((x.seen || {})[op.k] || '')) { x.seen = Object.assign({}, x.seen); x.seen[op.k] = b.at; }
+        });
+        break;
       case 'proj.add':
         if (!board.projects.some(function (p) { return p.toLowerCase() === b.name.toLowerCase(); })) {
           board.projects.push(b.name);
@@ -436,7 +441,7 @@
   // Time, timer, snippet-link and company-log ops are private and always stay on my own board.
   function opRepo(op) {
     var b = op.b || {}, it;
-    if (/^(time|timer|snip|co|link)\./.test(op.t) || op.t === 'proj.add') return '';
+    if (/^(time|timer|snip|co|link|seen)\./.test(op.t) || op.t === 'proj.add') return '';
     if (op.t === 'item.add') return projRepo(b.project);
     if (op.t.indexOf('proj.') === 0) return projRepo(op.k);
     it = itemById(op.k);
@@ -669,6 +674,72 @@
     var o = sharedOthers(s);
     return !o ? 'Shared' : o.length ? 'Shared with ' + o.map(function (x) { return '@' + x; }).join(', ') : 'Not shared with anyone';
   }
+  /* ---------- change dots ----------
+   * Shared boards carry who changed what (item.ch = { at, by }, board.log = [{ at, by }], stamped by the server).
+   * A project shows a dot when someone else changed it after I last opened it (board.seen[repo], kept on my own board);
+   * opening it marks it seen, and for that visit the items changed since the visit before get a small dot (chgPrev). */
+  var chgPrev = {};             // repo -> what "seen" was when I opened the project (this visit)
+  function seenOf(key) { return (board.seen && board.seen[key]) || ''; }
+  // The menu dot pulses 3 times when a NEW change arrives (key = project repo or 'race', at = the change's time),
+  // not on every re-render: a re-rendered dot carries on from where the pulse was (negative animation-delay).
+  var pulses = {};
+  var PULSE_MS = 5400;
+  function pulseOf(key, at) {
+    var p = pulses[key];
+    if (!p || p.at !== at) p = pulses[key] = { at: at, t: Date.now() };
+    var el = Date.now() - p.t;
+    return el < PULSE_MS ? { cls: ' pulse', style: 'animation-delay:-' + (el / 1000).toFixed(2) + 's' } : { cls: '', style: '' };
+  }
+  function chgDot(label, key, at) {
+    var p = pulseOf(key, at);
+    return '<span class="chg" role="img" aria-label="' + esc(label) + '"><span class="dot' + p.cls + '"' + (p.style ? ' style="' + p.style + '"' : '') + ' aria-hidden="true"></span>' +
+      '<span class="sr-only">' + esc(label) + '</span></span>';
+  }
+  function chgByOther(by) { return String(by).toLowerCase() !== myLogin; }
+  // The newest change time on a shared board (anyone's), and whether someone else made a change after `since`.
+  function repoChanges(repo, since) {
+    var sb = shared[repo] && shared[repo].board, newest = '', othersAt = '';
+    if (!sb) return { newest: '', othersAt: '' };
+    (sb.items || []).map(function (i) { return i.ch; }).concat(sb.log || []).forEach(function (c) {
+      if (!c || !c.at) return;
+      if (c.at > newest) newest = c.at;
+      if (c.at > since && c.at > othersAt && chgByOther(c.by)) othersAt = c.at;
+    });
+    return { newest: newest, othersAt: othersAt };
+  }
+  function projectDot(name) {
+    var s = sharedOf(name);
+    if (!s || (page === 'board' && filters.project === name)) return '';
+    var at = repoChanges(s.repo, seenOf(s.repo)).othersAt;
+    return at ? chgDot('New changes', s.repo, at) : '';
+  }
+  function markSeen(key, at) {
+    if (at && at > seenOf(key)) change({ t: 'seen.set', m: 'POST', u: '/api/seen', b: { key: key, at: at }, k: key });
+  }
+  // Opening a project (not when it's already the one on screen).
+  function visitProject(name) {
+    var s = sharedOf(name);
+    if (!s || (page === 'board' && filters.project === name)) return;
+    chgPrev[s.repo] = seenOf(s.repo);
+    markSeen(s.repo, repoChanges(s.repo, '').newest);
+  }
+  // A small dot by the title of an item someone else changed since my previous visit to its project.
+  function itemDot(it) {
+    var c = it._src && it.ch, prev = chgPrev[it._src];
+    if (!c || prev === undefined || page !== 'board' || filters.project !== it.project || !chgByOther(c.by) || !(c.at > prev)) return '';
+    var label = 'Changed by @' + c.by;
+    return '<span class="tdot" title="' + esc(label) + '" aria-hidden="true"></span><span class="sr-only">' + esc(label) + '</span>';
+  }
+  // Race: the newest race event (start, end, new leader) vs. when I last opened the Race page.
+  var raceEventAt = '';
+  function raceDotOn() { return !!raceEventAt && raceEventAt > seenOf('race') && page !== 'race'; }
+  function checkRaceDot() {
+    if (!unitsOn || !ownBoard || document.visibilityState === 'hidden') return;
+    api('GET', '/api/race').then(function (r) { raceEventAt = (r && r.eventAt) || ''; if (page === 'race') markSeen('race', raceEventAt); renderNav(); }, function () {});
+  }
+  setInterval(checkRaceDot, 60000);
+  document.addEventListener('visibilitychange', checkRaceDot);
+
   function sharedBadge(name) {
     var s = sharedOf(name); if (!s) return '';
     return '<span class="sbadge" title="' + esc(sharedTip(s)) + '">Shared</span>';
@@ -723,7 +794,10 @@
   }
   function onSharedBoard() {
     if (!ownBoard) return; // signed out while the fetch was in flight
-    mergeShared(); render();
+    mergeShared();
+    var vs = page === 'board' && sharedOf(filters.project);
+    if (vs) markSeen(vs.repo, repoChanges(vs.repo, '').newest); // changes that arrive while I'm looking at it aren't "new"
+    render();
     if (psBg.classList.contains('open')) renderSettings();
   }
   function onSharedArchive() {
@@ -938,7 +1012,7 @@
     var ih = it.project === IN_HOUSE; // ongoing all year: no done tick or status
     h += ih ? '<span class="check ongoing" aria-hidden="true">' + ICON.clock + '</span>'
       : '<button class="check" data-act="done" aria-label="' + (st === 'done' ? 'Mark not done' : 'Mark done') + '">' + ICON.check + '</button>';
-    h += '<h3 class="ct">' + titleWithNote(it) + '</h3>';
+    h += '<h3 class="ct">' + itemDot(it) + titleWithNote(it) + '</h3>';
     h += '<button class="more" data-act="more" aria-label="More actions" aria-haspopup="menu" aria-expanded="false">' + ICON.more + '</button>';
     h += '<div class="meta">';
     h += ih ? '<span class="pill ongoing" title="In-house items stay open all year">Ongoing</span>'
@@ -1294,7 +1368,7 @@
         (page === 'board' && filters.project === p ? ' aria-current="page"' : '') + '>' +
         '<span class="nav-dot" style="--c:' + pcVar(projColor(p)) + '"></span><span class="nav-name">' + esc(p) + sharedBadge(p) +
         (staged(p) && board.projects.indexOf(p) >= 0 ? '<span class="nav-stage"> · ' + stageName(projStage(p)) + '</span>' : '') +
-        '</span><span class="nav-count">' + (n || '') + '</span></button>';
+        '</span><span class="nav-count">' + (n || '') + '</span>' + projectDot(p) + '</button>';
     }).join('') : '<p class="nav-empty">No projects yet</p>';
 
     var groups = allGroups();
@@ -1313,6 +1387,9 @@
     setCurrent(document.getElementById('navTimesheet'), page === 'timesheet');
     document.getElementById('navRace').hidden = !unitsOn;
     setCurrent(document.getElementById('navRace'), page === 'race');
+    var rd = document.getElementById('navRaceDot'), on = raceDotOn(), rp = pulseOf('race', raceEventAt), rdot = rd.firstElementChild;
+    rd.hidden = !on;
+    rdot.className = 'dot' + rp.cls; rdot.style.cssText = rp.style;
   }
   function setCurrent(el, on) { if (on) el.setAttribute('aria-current', 'page'); else el.removeAttribute('aria-current'); }
 
@@ -1322,6 +1399,7 @@
     if (k === 'invites') { closeMenu(); return openInv(); }
     if (k === 'snippets' || k === 'archive' || k === 'timesheet' || k === 'race') { showPage(k); }
     else {
+      if (k === 'project') visitProject(b.dataset.v);
       filters.prio = k === 'prio' ? b.dataset.v : 'all';
       filters.project = k === 'project' ? b.dataset.v : 'all';
       filters.group = k === 'group' ? b.dataset.v : 'all';
@@ -3994,6 +4072,7 @@
     } else if (act === 'type') {
       snipFilter.type = btn.dataset.type; renderSnippets();
     } else if (act === 'goproj') {
+      visitProject(btn.dataset.p);
       filters.prio = 'all'; filters.project = btn.dataset.p; filters.group = 'all';
       showPage('board'); render();
     } else if (act === 'openitem') {
@@ -4740,7 +4819,7 @@
     raceReport(raceStale).then(function () {
       raceStale = false;
       return api('GET', '/api/race');
-    }).then(function (r) { raceData = r; raceErr = ''; renderRace(); }, function (e) {
+    }).then(function (r) { raceData = r; raceErr = ''; raceEventAt = r.eventAt || ''; if (page === 'race') markSeen('race', raceEventAt); renderRace(); }, function (e) {
       raceErr = e.offline ? 'Can’t reach the server.' : e.message; renderRace();
     });
   }
@@ -4889,7 +4968,7 @@
     if (page === 'snippets' && !snipsLoaded) loadSnippets();
     if (page === 'archive') { if (!archLoaded) loadArchive(); else renderArchive(); }
     if (page === 'timesheet') { if (!archLoaded) loadArchive(); renderTimesheet(); } // archived items' time counts too
-    if (page === 'race') { renderRace(); loadRace(); }
+    if (page === 'race') { renderRace(); loadRace(); markSeen('race', raceEventAt); }
     closePop(); closePicker();
     renderNav();
   }
@@ -4985,7 +5064,7 @@
     loadBoard();
     fetchInvites(); // the session's count shows until this answers
     showUnitCard(); syncUnit();
-    raceReport();
+    raceReport().then(checkRaceDot);
     if (!snipsLoaded) loadSnippets(); // for the sidebar count
     flush(); // send anything left over from last time (or from before signing in again)
   }

@@ -24,7 +24,7 @@ if (process.env.TRIAGE_NO_DOTENV !== '1') require('./lib/env').loadEnv(path.join
 
 const {
   HttpError, SNIPPET_ID_RE, ITEM_ID_RE, SUBTASK_ID_RE, MAX_SUBTASKS, MAX_SNIPPET_LINKS, sanitizeSubtask,
-  IN_HOUSE, lastCat, TIME_ID_RE, MAX_TIME_ENTRIES, MAX_ENTRY_MINS, validDay, cleanIso, sanitizeTimeEntry, normalizeBoard, cleanPast, SHARED_REPO_RE, LOGIN_RE, isSharedMember, cleanProjectColor, STAGES, STAGE_KEYS, projectStage, effectiveStage, oneLine, sanitizeItem, sanitizeSnippet
+  IN_HOUSE, lastCat, TIME_ID_RE, MAX_TIME_ENTRIES, MAX_ENTRY_MINS, validDay, cleanIso, sanitizeTimeEntry, normalizeBoard, cleanPast, SHARED_REPO_RE, LOGIN_RE, isSharedMember, MAX_LOG, cleanProjectColor, STAGES, STAGE_KEYS, projectStage, effectiveStage, oneLine, sanitizeItem, sanitizeSnippet
 } = require('./lib/model');
 const { fmtMins } = require('./public/timeutil');
 const { GitHubError, request, authorizeUrl, exchangeCode, refreshToken } = require('./lib/github');
@@ -287,15 +287,42 @@ const withStore = h(async (req, res, next) => {
     throw new HttpError(404, "That shared project isn't on your board.", 'shared');
   }
   req.ownStore = req.store;
-  req.store = await sharedStore(req, res, req.sharedRepo);
+  req.store = stampChanges(await sharedStore(req, res, req.sharedRepo), (await sharing(req, res)).me);
   next();
 });
+
+// A shared board's writes leave a trace for the "new changes" dots: item.ch = { at, by } on an item that was
+// added or changed, and one board.log entry ({ at, by }) when an item left the board or a project's stage or
+// existence changed. Stamped here (never taken from a request), by the signed-in user. Time and stage-only
+// differences on items don't count (stage moves are logged on the project).
+function stampChanges(store, by) {
+  const sig = ({ ch, time, stage, ...rest }) => JSON.stringify(rest); // eslint-disable-line no-unused-vars
+  return { ...store, mutateBoard: (fn, message) => store.mutateBoard(b => {
+    const was = new Map(b.items.map(i => [i.id, sig(i)])), stages = JSON.stringify(b.projectStages), projs = b.projects.join('\n');
+    const result = fn(b), at = new Date().toISOString();
+    b.items.forEach(i => { if (was.get(i.id) !== sig(i)) i.ch = { at, by }; });
+    const left = [...was.keys()].some(id => !b.items.some(i => i.id === id));
+    if (left || JSON.stringify(b.projectStages) !== stages || b.projects.join('\n') !== projs) b.log = (b.log || []).concat({ at, by }).slice(-MAX_LOG);
+    return result;
+  }, message) };
+}
 app.use('/api', withStore);
 
 /* ---------- board API ---------- */
 
 app.get('/api/board', h(async (req, res) => {
   res.json(await req.store.getBoard());
+}));
+
+// I opened a shared project (key = its repo) or the Race page (key = 'race') at `at`. Only ever moves forward.
+app.post('/api/seen', h(async (req, res) => {
+  const key = req.body && req.body.key, at = cleanIso(req.body && req.body.at);
+  if (!(key === 'race' || SHARED_REPO_RE.test(key)) || !at || Date.parse(at) > Date.now() + 3600000) throw new HttpError(400, 'Bad seen mark.');
+  await req.store.mutateBoard(b => {
+    const s = b.seen || (b.seen = {});
+    if (!s[key] || at > s[key]) s[key] = at;
+  }, 'Mark seen');
+  res.json({ ok: true });
 }));
 
 app.post('/api/projects', h(async (req, res) => {
@@ -1477,6 +1504,12 @@ app.post('/api/units/sync', h(async (req, res) => {
 const curRace = d => d.race && d.race.list.find(r => r.id === d.race.current) || null;
 const needAdmin = (me, what) => { if (!isAdmin(me)) throw new HttpError(403, 'Only Admins can ' + what + '.', 'role'); };
 const h1 = m => Math.round(m / 6) / 10;
+const raceEvent = (race, kind, unit) => { race.events = (race.events || []).concat({ at: new Date().toISOString(), kind, ...(unit ? { unit } : {}) }).slice(-units.MAX_EVENTS); };
+// The unit(s) with the most points (above 0) in a race, as a comparable string ('' = nobody yet).
+const leaders = (d, r) => {
+  const t = raceTotals(d, r).filter(u => u.points > 0), top = Math.max(0, ...t.map(u => u.points));
+  return t.filter(u => u.points === top).map(u => u.id).sort().join(',');
+};
 // Unit totals of a race's records (never per person).
 function raceTotals(d, race) {
   const recs = Object.values(race.records);
@@ -1499,6 +1532,7 @@ app.post('/api/race/start', h(async (req, res) => {
     const race = d.race || (d.race = { current: null, updatedAt: null, list: [] });
     const r = { id: units.newRaceId(), name: 'Race ' + year + (same ? ' #' + (same + 1) : ''), year, startedAt: now, from: prev ? prev.endedAt : now, endedAt: null, records: {}, final: null };
     race.list.push(r); race.current = r.id; race.updatedAt = now;
+    raceEvent(race, 'start');
   }, 'Start race'));
   res.json({ ok: true });
 }));
@@ -1521,6 +1555,7 @@ app.post('/api/race/end', h(async (req, res) => {
       }
     });
     r.final = list; r.endedAt = now; d.race.updatedAt = now;
+    raceEvent(d.race, 'end');
   }, 'End race'));
   res.json({ ok: true });
 }));
@@ -1557,7 +1592,7 @@ app.post('/api/race/report', h(async (req, res) => {
   await unitsDo(() => store.mutate(d => {
     const r = curRace(d);
     if (!r || r.id !== cur.id || r.endedAt) return; // it ended meanwhile
-    const yr = r.records, before = JSON.stringify(yr);
+    const yr = r.records, before = JSON.stringify(yr), leadBefore = leaders(d, r);
     Object.keys(found).forEach(key => {
       const f = found[key];
       const rec = yr[key] || (yr[key] = { name: f.name, owner: f.owner, unit: null, closedAt: f.closedAt, past: 0, hours: {} });
@@ -1570,6 +1605,8 @@ app.post('/api/race/report', h(async (req, res) => {
       if (!(key in found) && (shared ? read.includes(key) : key.startsWith(me + '/'))) delete yr[key];
     });
     if (JSON.stringify(yr) !== before) d.race.updatedAt = new Date().toISOString();
+    const lead = leaders(d, r);
+    if (lead && lead !== leadBefore) raceEvent(d.race, 'lead', lead.split(',')[0]);
   }, 'Race report (' + me + ')'));
   res.json({ ok: true });
 }));
@@ -1584,7 +1621,7 @@ app.get('/api/race', h(async (req, res) => {
   res.json({
     enabled: true, state: !r ? 'none' : r.endedAt ? 'ended' : 'running',
     race: r ? { id: r.id, name: r.name, year: r.year, startedAt: r.startedAt, endedAt: r.endedAt } : null,
-    updatedAt: d.race ? d.race.updatedAt : null, mine: (d.units.find(u => inUnit(u, me)) || {}).id || null, admin: isAdmin(me),
+    updatedAt: d.race ? d.race.updatedAt : null, eventAt: d.race && d.race.events ? d.race.events[d.race.events.length - 1].at : null, mine: (d.units.find(u => inUnit(u, me)) || {}).id || null, admin: isAdmin(me),
     units: list.map(u => ({ ...u, badges: (d.units.find(x => x.id === u.id) || {}).badges || [] }))
   });
 }));

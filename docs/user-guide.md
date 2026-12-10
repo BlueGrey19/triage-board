@@ -198,6 +198,7 @@ Work on one project together with another person. Sharing needs GitHub sign-in.
   project. Inviting someone new afterwards isn't possible yet.
 - **Not yet possible:** moving an item between a private and a shared project, turning
   a shared project back into a private one, and more than two people.
+- **Change dots:** a small dot in the side menu appears on a shared project when someone else changed it since you last opened it: an item added, edited, moved, finished, archived, restored or deleted, or the project's stage, closing or reopening. Your own changes never light it, and neither does time (that stays private). Opening the project clears the dot, and for that visit the items changed since your last visit have a small dot by the title (hover it to see who). There are no notifications, and private projects have no dots. Which projects you have seen is saved with your own board, so it follows you between devices.
 
 ## Roles
 
@@ -224,6 +225,7 @@ When units are set up, the **Race** page (below Timesheet) shows your unit racin
 - **Whose hours:** a project belongs to the SE or Admin who owns it, and to that person's unit. Everyone's logged time on it counts for that unit, so an Agent's hours on a shared project go to the owner's unit, not their own. Agents' private projects don't count; SE and Admin private projects do. The page shows unit totals only.
 - **Hours before Triage Board:** open a project's **Settings** (SEs and Admins) and fill in the hours you spent on it before you started using Triage Board, with an optional note. They count once, in the race, when the project closes, and show as "carried in" on the Race page.
 - **Fixed at close:** the unit a project counts for is set when its project is closed and doesn't change if the owner moves unit later. If the owner has no unit yet, it counts once they have one. Reopening a project takes it out of the race again.
+- **Race dot:** the Race entry in the side menu gets a small dot when a race starts, when it ends, or when a different unit takes the lead. Opening the Race page clears it.
 - **Refresh:** totals update when people open Triage Board (at most every 10 minutes each) and right after you close a project, so "Updated … ago" can lag a little. Time you logged on a shared project you later left isn't included.
 
 ## Snippets
