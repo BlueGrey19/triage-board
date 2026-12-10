@@ -4543,6 +4543,23 @@
 
   function tsCell(v) { return v ? TU.fmtMins(v) : '<span class="ts-nil" aria-label="nothing">–</span>'; }
 
+  /* Hoot's patch fills the gap between the title and the bars when the header is wide (Crew.patchWide), else sits under the title at 200px.
+     The first paint is 200px; the width the browser then gives it is measured and the patch redrawn once at that width. */
+  var hootMood = 'idle', hootW = 0;
+  function renderHoot() {
+    var hootEl = document.getElementById('tsHoot'), hero = hootEl.parentNode;
+    hootEl.classList.toggle('wide', Crew.patchWide(hero.clientWidth));
+    hootEl.innerHTML = Crew.patchHTML(hootMood, hootW || 200);
+    var w = Crew.layout(hootEl.clientWidth).w;
+    if (hootEl.clientWidth && w !== (hootW || 200)) { hootEl.innerHTML = Crew.patchHTML(hootMood, w); }
+    hootW = hootEl.clientWidth ? w : hootW;
+    Crew.walk(hootEl);
+  }
+  if (window.ResizeObserver) new ResizeObserver(function () {
+    var hootEl = document.getElementById('tsHoot');
+    if (hootEl.parentNode.clientWidth && hootEl.innerHTML && (Crew.patchWide(hootEl.parentNode.clientWidth) !== hootEl.classList.contains('wide') || Crew.layout(hootEl.clientWidth).w !== hootW)) renderHoot();
+  }).observe(document.getElementById('tsHoot').parentNode);
+
   function renderTimesheet() {
     var d = tsData(), today = todayStr();
     // project filter
@@ -4559,9 +4576,8 @@
     var longRun = !!board.timer && timerMins(board.timer, Date.now()) > LONG_TIMER_MINS;
     var hl = TU.weekHealth(today, tsBoardMins(), coMins());
     document.getElementById('tsHealth').innerHTML = Crew.enabled() ? tsHealthHTML(hl) : '';
-    var hootEl = document.getElementById('tsHoot');
-    hootEl.innerHTML = Crew.patchHTML(Crew.timesheetMood(hl, longRun));
-    Crew.walk(hootEl);
+    hootMood = Crew.timesheetMood(hl, longRun);
+    renderHoot();
 
     if (!d.entries.length) {
       tsBodyEl.innerHTML = Crew.bubble('hoot', 'sleep', 52, 'Nothing logged this week.<br>Start a timer on a card, or add time from an item’s popup.');

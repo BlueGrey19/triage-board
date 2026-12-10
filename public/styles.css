@@ -1156,18 +1156,46 @@ svg.sp { display: block; overflow: visible; fill: none; stroke: none; shape-rend
 /* Hoot's patch (Timesheet header): a night sky in dark theme, a day sky in light; he walks across it now and then */
 .hoot-patch { position: relative; flex: none; width: 200px; height: 56px; overflow: hidden; border-radius: 12px; background: #070a1f; box-shadow: inset 0 0 0 1px rgba(148, 160, 255, .17); }
 .hoot-patch:empty { display: none; }
-.patch-scene { position: absolute; left: 0; top: 0; width: 200px; height: 56px; stroke: none; } /* undo the global 16px svg rule */
+.hoot-patch.wide { flex: 1 1 0; width: auto; min-width: 200px; max-width: 640px; } /* fills the gap between title and bars; Crew.patchWide */
+.patch-scene { position: absolute; left: 0; top: 0; width: 200px; height: 56px; stroke: none; } /* undo the global 16px svg rule; the real width is inline */
+.patch-fx { pointer-events: none; } /* rain and critters, in front of Hoot */
 .patch-scene .star { animation: star 1.6s ease-in-out infinite; }
-.patch-scene .day { display: none; }
-/* light theme: daytime sky with sun and clouds instead of the stars */
+.patch-scene .dy { display: none; }
+.patch-scene .glow { animation: glow 2.4s ease-in-out infinite; }
+.patch-scene .cl { animation: cloudDrift 86s steps(66, end) infinite; }
+.patch-scene .lt { animation: flash 11s linear infinite; }
+.patch-scene .rain { fill: var(--rain); opacity: .6; animation: rain 1s linear infinite; }
+.patch-scene .ff { fill: #fde68a; opacity: .75; filter: drop-shadow(0 0 3px rgba(253, 224, 71, .6)); animation: firefly 4.5s ease-in-out infinite; }
+.patch-scene .bf { animation: hpbf 18s ease-in-out infinite; }
+.patch-scene .bf rect { fill: #fb923c; transform-box: fill-box; }
+.patch-scene .bf .wl { transform-origin: 100% 50%; animation: flap .36s steps(1) infinite; }
+.patch-scene .bf .wr { transform-origin: 0 50%; animation: flap .36s steps(1) infinite; }
+.patch-scene .peek { opacity: 0; }
+.patch-scene .lid { opacity: 0; }
+.patch-scene .peek.blink .lid { opacity: 1; }
+/* sky and scenery colours: night by default, day in the light theme; the weather darkens and greys both */
+.hoot-patch { --t-m: #1d5a63; --t-h: #2a7a80; --t-s: #143f4f; --b-m: #5a4a60; --b-d: #3d3045; --b-h: #76627c; --hol: #140b16; --mb1: #3a5a9a; --mb2: #2b4378; --flag: #a63a3a; --rain: #7fa8e8; --pud1: #3b6fb0; --pud2: #5b8fd0; }
+.patch-scene[data-wx="dull"] { --cc1: #363f70; --cc2: #283060; background: #0a0e25; }
+.patch-scene[data-wx="over"] { --cc1: #434b7e; --cc2: #323a6c; background: #0e1226; }
+.patch-scene[data-wx="storm"] { --cc1: #2d3458; --cc2: #1e2446; background: #0a0c18; }
+:root[data-theme="light"] .hoot-patch { --t-m: #22c55e; --t-h: #4ade80; --t-s: #15803d; --b-m: #8b5a2b; --b-d: #6b4423; --b-h: #a2703c; --hol: #2b1a0e; --mb1: #60a5fa; --mb2: #3b82f6; --flag: #ef4444; --rain: #d9e8ff; --pud1: #7dd3fc; --pud2: #bae6fd; }
+:root[data-theme="light"] .patch-scene[data-wx="clear"][data-mood="happy"] { background: linear-gradient(#69c4ff, #d6f1ff); }
+:root[data-theme="light"] .patch-scene[data-wx="dull"] { --cc1: #f4f7fa; --cc2: #d3dde6; background: linear-gradient(#a3bccd, #d2dde6); }
+:root[data-theme="light"] .patch-scene[data-wx="over"] { --cc1: #c3c8d1; --cc2: #a3a9b5; background: linear-gradient(#939aa6, #c0c5cd); }
+:root[data-theme="light"] .patch-scene[data-wx="storm"] { --cc1: #7a8190; --cc2: #5b6270; background: linear-gradient(#59616f, #8a92a0); }
 :root[data-theme="light"] .hoot-patch { background: linear-gradient(#8fd3ff, #cdeeff); box-shadow: inset 0 0 0 1px rgba(28, 34, 84, .12); }
-:root[data-theme="light"] .patch-scene .star { display: none; }
-:root[data-theme="light"] .patch-scene .day { display: inline; }
+:root[data-theme="light"] .patch-scene .nt { display: none; }
+:root[data-theme="light"] .patch-scene .dy { display: inline; }
 .hoot-walker { position: absolute; left: 0; top: 2px; width: 48px; height: 48px; }
 .hoot-face { display: block; width: 48px; height: 48px; }
 .hoot-face.left { transform: scaleX(-1); }
 .hoot-face.left .hflip { transform-box: fill-box; transform-origin: center; transform: scaleX(-1); }
 .hoot-walker.hop { animation: hootHop .36s ease-out; }
+.hoot-walker.leapup { animation: leapUp .5s linear both; }
+.hoot-walker.leapdown { animation: leapDown .6s linear both; }
+.hoot-walker.sit .hoot-face { transform: translateY(3px); }
+.hoot-walker.sit .hoot-face.left { transform: translateY(3px) scaleX(-1); }
+.hoot-walker.sit .ftl, .hoot-walker.sit .ftr { opacity: 0; }
 .sp .hbob { animation: hbob 1.5s steps(1) infinite; }
 .sp .beat { animation: beat 1.2s ease-in-out infinite; }
 /* walk cycle: feet lift in turn, body bobs a pixel; a hurt Hoot dips and leans on alternate steps */
@@ -1185,6 +1213,14 @@ svg.sp { display: block; overflow: visible; fill: none; stroke: none; shape-rend
 @keyframes liftl { 0% { transform: translateY(-1px); } 50% { transform: none; } }
 @keyframes liftr { 0% { transform: none; } 50% { transform: translateY(-1px); } }
 @keyframes hootHop { 50% { top: -4px; } }
+@keyframes leapUp { 0% { top: 2px; } 50% { top: -12px; } 100% { top: -10px; } }
+@keyframes leapDown { 0%, 17% { top: -10px; } 58% { top: -2px; } 100% { top: 2px; } }
+@keyframes glow { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+@keyframes cloudDrift { to { transform: translateX(-198px); } }
+@keyframes flash { 0%, 89%, 100% { opacity: 0; } 90% { opacity: .16; } 92% { opacity: .03; } 93.5% { opacity: .11; } 96% { opacity: 0; } }
+@keyframes rain { to { transform: translateY(var(--f)); } }
+@keyframes firefly { 0%, 100% { opacity: .1; transform: translate(0, 0); } 50% { opacity: 1; transform: translate(var(--dx), var(--dy)); } }
+@keyframes flap { 50% { transform: scaleX(.34); } }
 
 /* in the board band header, the card hint and the headers */
 .band-head .crew-slot { margin: -4px 0 -4px -2px; }

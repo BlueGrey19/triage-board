@@ -47,6 +47,14 @@ test.describe('health', () => {
     ok(await page.locator('#tsHealth .ts-bar-num').count() === 0 && !/\d+h of \d+h|Week starts/.test(await page.textContent('#tsHealth')), 'bars have no numbers');
     ok(await mood() === 'idle', 'mid-week shortfall is not fatal: ' + await mood());
     ok((await page.locator('#tsHealth .ts-bar-ico.shake').count()) === 0, 'no bar is near empty, nothing shakes');
+    await page.setViewportSize({ width: 1700, height: 900 });
+    // Hoot's home: wide header = a flexible patch with the tree, narrow = today's 200px scene without it
+    const patchW = () => page.$eval('#tsHoot', el => el.getBoundingClientRect().width);
+    ok(await page.locator('#tsHoot .peek').count() === 1 && await patchW() > 320 && await page.getAttribute('#tsHoot .patch-scene', 'data-wx') === 'clear', 'wide: tree scene, clear sky: ' + await patchW());
+    await page.setViewportSize({ width: 700, height: 900 });
+    for (let i = 0; i < 30 && await patchW() !== 200; i++) await new Promise(r => setTimeout(r, 100)); // the ResizeObserver redraws it
+    ok(await page.locator('#tsHoot .peek').count() === 0 && await patchW() === 200, 'narrow: no tree, 200px: ' + await patchW());
+    await page.setViewportSize({ width: 1300, height: 900 });
     ok((await page.locator('#tsHealth svg[shape-rendering="crispEdges"]').count()) === 2, 'two pixel bars');
     ok(await page.evaluate(() => { const h = document.querySelector('#timesheetView .hero'); return h.querySelector('h1').getBoundingClientRect().right < h.querySelector('#tsHealth').getBoundingClientRect().left; }), 'wide: bars sit right of the title');
     ok(await page.evaluate(() => { const k = document.querySelector('#timesheetView .kicker').getBoundingClientRect(), t = document.querySelector('#timesheetView h1').getBoundingClientRect(); return t.top - k.bottom < 16; }), 'title sits right under the kicker');

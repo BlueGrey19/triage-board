@@ -230,15 +230,32 @@
     return '<div class="bubble-row">' + Crew.slotHTML('bubble-' + who, who, mood, size) + '<p class="bubble empty">' + html + '</p></div>';
   };
 
-  /* ---------- Hoot's patch: a strip of night-time grass he walks across now and then ---------- */
+  /* ---------- Hoot's patch: a strip of grass he walks across now and then ---------- */
   var SPRITE = 48; // Hoot's svg box in px: 3px per art pixel, 16 art pixels
+  var HERO_WIDE = 900; // below this hero width the patch drops under the title at 200px
 
-  /* The next walk for a mood, or null when he just lies there. x, width and spriteW are px. */
-  Crew.walkPlan = function (mood, x, width, spriteW, rand) {
+  Crew.patchWide = function (heroW) { return heroW >= HERO_WIDE; };
+
+  /* Scene geometry for a patch width: wide (>= 320px) adds the tree, mailbox and bench. All px. */
+  Crew.layout = function (width) {
+    var w = Math.max(200, Math.min(640, Math.round(width) || 200)), tx = 3 * Math.round((w - 69) / 3), bx = 3 * Math.round(w * 0.3 / 3);
+    return { w: w, wide: w >= 320, tx: tx, bx: bx, bl: bx - 4, l1: Math.min(w - SPRITE, tx - 30), l2: tx - 2 }; // bl: on the bench, l1: at the trunk, l2: under the hollow
+  };
+
+  /* Sky for a mood: clear, dull (worried/thirsty), over (hurt) or storm (fainted). */
+  Crew.weather = function (mood) {
+    return mood === 'fainted' ? 'storm' : mood === 'hurt' ? 'over' : mood === 'worried' || mood === 'thirsty' ? 'dull' : 'clear';
+  };
+
+  /* The next walk for a mood, or null when he just lies there. x, width and spriteW are px.
+     stop ({kind: 'bench' | 'tree', to}) sends him there instead of anywhere, unless the mood rules it out
+     (worried keeps running, hurt can't hop up into the hollow). */
+  Crew.walkPlan = function (mood, x, width, spriteW, rand, stop) {
     if (mood === 'fainted') return null;
     rand = rand || Math.random;
-    var max = width - spriteW, to;
-    if (mood === 'worried') to = x < max / 2 ? max * 0.7 + rand() * max * 0.3 : rand() * max * 0.3; // runs to the far side
+    var max = width - spriteW, to, kind = null;
+    if (stop && mood !== 'worried' && !(stop.kind === 'tree' && mood === 'hurt')) { to = stop.to; kind = stop.kind; }
+    else if (mood === 'worried') to = x < max / 2 ? max * 0.7 + rand() * max * 0.3 : rand() * max * 0.3; // runs to the far side
     else {
       to = rand() * max;
       if (Math.abs(to - x) < 20) to = x < max / 2 ? Math.min(max, x + 20 + rand() * 40) : Math.max(0, x - 20 - rand() * 40);
@@ -246,34 +263,140 @@
     to = Math.round(to);
     var speed = { thirsty: 18, hurt: 15, worried: 60 }[mood] || 30;
     return {
-      to: to, ms: Math.round(Math.abs(to - x) / speed * 1000),
+      to: to, ms: Math.round(Math.abs(to - x) / speed * 1000), stop: kind,
       rest: mood === 'hurt' ? 800 : 0,
-      hop: mood === 'happy' && rand() < 0.5,
+      hop: !kind && mood === 'happy' && rand() < 0.5,
       next: Math.round(mood === 'worried' ? 3000 + rand() * 2000 : 20000 + rand() * 20000)
     };
   };
 
-  function sq(x, y, f, cls, delay) {
-    return '<rect' + (cls ? ' class="' + cls + '"' : '') + ' x="' + x + '" y="' + y + '" width="3" height="3" style="fill:' + f + (delay ? ';animation-delay:' + delay + 's' : '') + '"/>';
+  function sq(x, y, f, cls, delay, o) {
+    return '<rect' + (cls ? ' class="' + cls + '"' : '') + ' x="' + x + '" y="' + y + '" width="3" height="3" style="fill:' + f + (o != null ? ';opacity:' + o : '') + (delay ? ';animation-delay:' + delay + 's' : '') + '"/>';
+  }
+  function cells(rows, x, y, f, cls) { // a 3px-cell sprite from 'X' rows
+    var s = '';
+    rows.forEach(function (r, ry) { r.split('').forEach(function (ch, rx) { if (ch === 'X') s += sq(x + rx * 3, y + ry * 3, f, cls); }); });
+    return s;
   }
 
-  /* Scenery plus the walker holding Hoot's live slot. '' when the crew is off. */
-  Crew.patchHTML = function (mood) {
+  /* Scenery plus the walker holding Hoot's live slot. '' when the crew is off.
+     Light/dark and the weather colours come from CSS (.nt = night only, .dy = day only, --var fills). */
+  Crew.patchHTML = function (mood, width) {
     if (!Crew.enabled()) return '';
-    var s = '<rect x="0" y="50" width="200" height="3" style="fill:#3fd176"/><rect x="0" y="53" width="200" height="3" style="fill:#14532d"/>';
-    [[30, 9, '#fde68a', 0], [87, 18, '#cbd5ff', 0.5], [141, 8, '#cbd5ff', 1.1], [176, 21, '#fde68a', 0.8]].forEach(function (t) { s += sq(t[0], t[1], t[2], 'star', t[3]); });
-    // daytime sky bits (light theme only, see .patch-scene .day): a sun and two clouds
-    s += '<g class="day">' + [[8, 0], [11, 0], [5, 3], [8, 3], [11, 3], [14, 3], [5, 6], [8, 6], [11, 6], [14, 6], [8, 9], [11, 9]].map(function (p) { return sq(160 + p[0], 4 + p[1], '#fbbf24'); }).join('') +
-      [[40, 10], [104, 16]].map(function (c) { var x = c[0], y = c[1]; return sq(x + 3, y, '#fff') + sq(x + 6, y, '#fff') + sq(x, y + 3, '#fff') + sq(x + 3, y + 3, '#fff') + sq(x + 6, y + 3, '#fff') + sq(x + 9, y + 3, '#fff') + sq(x + 12, y + 3, '#fff'); }).join('') + '</g>';
-    [24, 102, 171].forEach(function (gx) { s += sq(gx, 47, '#3fd176') + sq(gx + 3, 44, '#22c55e') + sq(gx + 6, 47, '#3fd176') + sq(gx + 3, 47, '#22c55e'); });
-    s += sq(66, 47, '#22c55e') + sq(66, 44, '#f472b6'); // the one flower
-    return '<svg class="patch-scene" aria-hidden="true" width="200" height="56" viewBox="0 0 200 56" shape-rendering="crispEdges">' + s + '</svg>' +
-      '<span class="hoot-walker"><span class="hoot-face">' + Crew.slotHTML('hoot', 'hoot', mood, SPRITE, true) + '</span></span>';
+    var L = Crew.layout(width), w = L.w, wide = L.wide, tx = L.tx, bx = L.bx, wx = Crew.weather(mood), i;
+    var happy = mood === 'happy', calm = happy || mood === 'idle', wilt = mood === 'fainted', droop = wx === 'dull' || mood === 'hurt';
+    var tiles = Math.ceil(w / 198), nr, s1 = '', cl = '', s2 = '', fx = '';
+    var sx = wide ? 3 * Math.round(w * 0.5 / 3) : 160; // sun / moon x
+    function free(x) { return x <= w - 12 && !(wide && (x > tx - 6 || (x >= bx - 6 && x <= bx + 42))); }
+    // stars (night)
+    var stars = { clear: [[30, 9, '#fde68a', 0], [87, 18, '#cbd5ff', 0.5], [141, 8, '#cbd5ff', 1.1], [176, 21, '#fde68a', 0.8]], dull: [[30, 9, '#fde68a', 0], [141, 8, '#cbd5ff', 1.1]], over: [[87, 18, '#cbd5ff', 0.5]], storm: [] }[wx];
+    if (happy) stars = stars.concat([[9, 24, '#cbd5ff', 0.3], [58, 6, '#fde68a', 0.9], [114, 12, '#fde68a', 0.2], [160, 33, '#cbd5ff', 1.4], [193, 6, '#cbd5ff', 0.6], [66, 30, '#fde68a', 1]]);
+    for (i = 0; i < tiles; i++) stars.forEach(function (s) {
+      var x = s[0] + i * 198, y = s[1] + (i % 2) * (s[1] > 14 ? -3 : 6);
+      if (x < w - 3 && !(wide && x > tx - 3 && y < 24)) s1 += sq(x, y, s[2], 'nt star', s[3] + i * 0.3, wx === 'over' ? 0.5 : 1);
+    });
+    if (wide && (wx === 'clear' || wx === 'dull')) s1 += cells(['.XXX.', 'XXX..', 'XX...', 'XXX..', '.XXX.'], sx, 6, '#fef3c7', 'nt'); // crescent moon
+    if (wx === 'clear' || wx === 'dull') { // sun (day); happy: bigger, with a glow and four rays
+      var sun = happy ? '#fcd34d' : '#fbbf24';
+      if (happy) {
+        s1 += '<circle class="dy" cx="' + (sx + 15) + '" cy="17" r="21" style="fill:url(#hpGlow)"/>';
+        [[10, -5], [10, 17], [-1, 6], [21, 6]].forEach(function (p) { s1 += sq(sx + p[0] + 2, 6 + p[1], sun, 'dy'); });
+        [[5, 0], [14, 0], [5, 9], [14, 9]].forEach(function (p) { s1 += sq(sx + p[0], 4 + p[1], sun, 'dy'); });
+      }
+      [[8, 0], [11, 0], [5, 3], [8, 3], [11, 3], [14, 3], [5, 6], [8, 6], [11, 6], [14, 6], [8, 9], [11, 9]].forEach(function (p) { s1 += sq(sx + p[0], 4 + p[1], sun, 'dy'); });
+    }
+    // clouds: 3px-cell, small 15x6 or big 24x9; the lower row is a shade darker unless the sky is clear
+    function cloud(x, y, big, cls) {
+      var rows = big ? [[6, 9, 12], [3, 6, 9, 12, 15, 18], [0, 3, 6, 9, 12, 15, 18, 21]] : [[3, 6], [0, 3, 6, 9, 12]], s = '';
+      rows.forEach(function (r, k) { r.forEach(function (cx) { s += sq(x + cx, y + k * 3, wx === 'clear' ? '#fff' : k === rows.length - 1 ? 'var(--cc2)' : 'var(--cc1)', cls); }); });
+      return s;
+    }
+    if (wx === 'dull') { s1 += cloud(sx + 2, 11, false, 'dy'); if (wide) s1 += cloud(sx - 3, 12, false, 'nt'); } // half covers the sun / moon
+    var layout = { clear: [[40, 10, 0], [104, 16, 0]], dull: [[30, 8, 1], [100, 16, 0], [135, 3, 1]], over: [[0, 0, 1], [46, 5, 0], [80, 1, 1], [132, 6, 0], [160, 0, 1], [12, 13, 0], [104, 14, 0], [50, 10, 1], [136, 13, 1]], storm: [] }[wx];
+    if (wx === 'storm') for (i = 0; i < 11; i++) layout.push([i * 18, (i % 2) * 3, 1]);
+    if (happy) layout = layout.slice(0, 1);
+    for (i = 0; i <= Math.ceil((w + 198) / 198); i++) layout.forEach(function (c) {
+      var x = c[0] + i * 198, y = c[1] + (wx === 'clear' ? (i % 2) * (c[1] > 12 ? -6 : 3) : 0);
+      if (x < w + 3) cl += cloud(x, y, !!c[2], wx === 'clear' ? 'dy' : '');
+    });
+    // lightning flicker (night, storm)
+    if (wx === 'storm') s1 += '<rect class="nt lt" x="0" y="0" width="' + w + '" height="56" style="fill:#e6efff;opacity:0"/>';
+    // puddles
+    if (wx === 'storm') for (i = 0; i < tiles * 2; i++) {
+      var pu = 40 + i * 97;
+      if (pu < w - 20 && !(wide && pu > bx - 12 && pu < bx + 42) && !(wide && pu > tx - 6)) s2 += sq(pu, 50, 'var(--pud1)') + sq(pu + 3, 50, 'var(--pud2)');
+    }
+    if (wide) { // the tree: round canopy, a trunk with a hollow Hoot hops up into, a mailbox beside it and a bench
+      [7, 11, 13, 15, 15, 13, 11].forEach(function (n, r) {
+        var c0 = (15 - n) / 2;
+        for (var c = 0; c < n; c++) {
+          var col = r >= 5 ? 's' : (r <= 2 && c < 3 && c0 + c < 7) ? 'h' : (r + c) % 5 === 0 && r > 2 ? 's' : (r + c) % 7 === 3 && r < 4 ? 'h' : 'm';
+          s2 += sq(tx + (c0 + c) * 3, 1 + r * 3, 'var(--t-' + col + ')');
+        }
+      });
+      for (var r2 = 0; r2 < 10; r2++) { // trunk 7 cells wide from y 22, flared roots on the last two rows
+        var flare = r2 >= 8;
+        for (var c2 = flare ? -1 : 0; c2 < (flare ? 8 : 7); c2++) s2 += sq(tx + 12 + c2 * 3, 22 + r2 * 3, c2 <= 0 && !flare ? 'var(--b-h)' : c2 >= 6 ? 'var(--b-d)' : 'var(--b-m)');
+      }
+      s2 += cells(['.XXX.', 'XXXXX', 'XXXXX', 'XXXXX', '.XXX.'], tx + 15, 25, 'var(--hol)'); // the hollow
+      s2 += sq(tx + 21, 34, '#b45309', 'nt glow', 0, 0.8) + sq(tx + 24, 34, '#f59e0b', 'nt glow', 0.6, 0.8) + sq(tx + 21, 37, '#f59e0b', 'nt glow', 1.2, 0.8);
+      var mb = tx + 51;
+      for (i = 0; i < 3; i++) s2 += sq(mb + 3, 42 + i * 3, 'var(--b-d)');
+      for (i = 0; i < 4; i++) s2 += sq(mb + i * 3, 36, 'var(--mb1)') + sq(mb + i * 3, 39, 'var(--mb2)');
+      s2 += sq(mb + 9, 33, 'var(--flag)');
+      for (i = 0; i < 13; i++) s2 += sq(bx + i * 3, 44, i === 0 ? 'var(--b-h)' : 'var(--b-m)'); // bench
+      s2 += sq(bx, 47, 'var(--b-d)') + sq(bx + 36, 47, 'var(--b-d)');
+    }
+    s2 += '<rect x="0" y="50" width="' + w + '" height="3" style="fill:#3fd176"/><rect x="0" y="53" width="' + w + '" height="3" style="fill:#14532d"/>';
+    var T1 = wilt ? '#a3a35a' : droop ? '#6fbf8a' : '#3fd176', T2 = wilt ? '#7f7f3f' : droop ? '#4aa56d' : '#22c55e';
+    for (i = 0; i < tiles; i++) [24, 102, 171].forEach(function (gx) {
+      var x = gx + i * 200;
+      if (free(x + 3)) s2 += sq(x, 47, T1) + sq(x + 3, 44, T2) + sq(x + 6, 47, T1) + sq(x + 3, 47, T2);
+    });
+    // flowers: normal, extra in bloom when happy, drooping when dull or hurt, flat and wilted when fainted
+    var COL = ['#f472b6', '#fde047', '#c4b5fd'], flowers = [[66, COL[0]]], ci = 1;
+    if (w >= 440) flowers.push([3 * Math.round(w * 0.62 / 3), COL[0]]);
+    if (happy) for (i = 0; i < tiles; i++) [45, 84, 138, 156].forEach(function (x) { flowers.push([x + i * 200, COL[1 + (ci++ % 2)]]); });
+    flowers.forEach(function (f) {
+      var x = f[0];
+      if (!free(x)) return;
+      if (wilt) s2 += sq(x, 47, '#a3a35a') + sq(x + 3, 47, '#8b7a85');
+      else if (droop) s2 += sq(x, 47, '#6fbf8a') + sq(x, 44, '#6fbf8a') + sq(x + 3, 44, '#cdb4c4');
+      else s2 += sq(x, 47, '#22c55e') + sq(x, 44, f[1]);
+    });
+    // Hoot's head in the hollow (shown by Crew.walk while he is "inside"), with a lid layer for the blink
+    var peek = '';
+    if (wide) {
+      var face = { b: '#b07d56', w: '#fff7ed', k: '#2b1a0e', y: '#f59e0b', c: '#f5d0a9' }, pk = '';
+      ['b...b', 'bbbbb', 'wkbkw', 'bbybb', '.ccc.'].forEach(function (r, ry) {
+        r.split('').forEach(function (ch, rx) { if (ch !== '.') pk += sq(rx * 3, ry * 3, face[ch]); if (ry === 2 && ch !== 'b' && ch !== 'y') pk += sq(rx * 3, 6, '#b07d56', 'lid'); });
+      });
+      peek = '<g class="peek" transform="translate(' + (tx + 15) + ' 25)">' + pk + '</g>';
+    }
+    // in front of Hoot: rain across the whole patch, and critters (idle / happy, wide only)
+    if (wx === 'storm') for (i = 0, nr = Math.round(w / 12); i < nr; i++) {
+      var ry0 = (i * 17) % 36 + 6;
+      fx += '<rect class="rain" x="' + Math.round(i * w / nr + (i * 7) % 6) + '" y="' + ry0 + '" width="2" height="6" style="--f:' + (52 - ry0) + 'px;animation-delay:' + (-((i * 13) % 10) / 10) + 's;animation-duration:' + (0.75 + (i % 3) * 0.15) + 's"/>';
+    }
+    if (wide && calm) {
+      [[-34, 24, 0], [-16, 10, 1.3], [10, 30, 2.6], [40, 14, 0.7]].forEach(function (f, k) {
+        fx += '<rect class="nt ff" x="' + Math.min(w - 6, tx + f[0]) + '" y="' + f[1] + '" width="2" height="2" rx="1" style="--dx:' + (k % 2 ? -7 : 6) + 'px;--dy:' + (k % 3 ? 5 : -6) + 'px;animation-delay:' + f[2] + 's"/>';
+      });
+      var bxc = Math.round(w * 0.42), pts = [[-30, 10], [-12, -4], [8, 6], [28, -8], [44, 8], [24, 18], [-4, 14], [-24, 0]].map(function (p) { return [bxc + p[0], 24 + p[1]]; });
+      fx += '<style>@keyframes hpbf{' + pts.concat([pts[0]]).map(function (p, k) { return (k / pts.length * 100).toFixed(2) + '%{transform:translate(' + p[0] + 'px,' + p[1] + 'px)}'; }).join('') + '}</style>' +
+        '<g class="dy bf"><rect class="wl" x="0" y="0" width="3" height="3"/><rect x="3" y="0" width="2" height="3" style="fill:#4a2c14"/><rect class="wr" x="5" y="0" width="3" height="3"/></g>';
+    }
+    return '<svg class="patch-scene" aria-hidden="true" width="' + w + '" height="56" viewBox="0 0 ' + w + ' 56" style="width:' + w + 'px" data-wx="' + wx + '" data-mood="' + mood + '" shape-rendering="crispEdges">' +
+      '<defs><radialGradient id="hpGlow"><stop offset="0" stop-color="rgba(253,224,71,.5)"/><stop offset=".68" stop-color="rgba(253,224,71,0)"/></radialGradient></defs>' +
+      s1 + '<g class="cl">' + cl + '</g>' + s2 + peek + '</svg>' +
+      '<span class="hoot-walker"><span class="hoot-face">' + Crew.slotHTML('hoot', 'hoot', mood, SPRITE, true) + '</span></span>' +
+      (fx ? '<svg class="patch-scene patch-fx" aria-hidden="true" width="' + w + '" height="56" viewBox="0 0 ' + w + ' 56" style="width:' + w + 'px" shape-rendering="crispEdges">' + fx + '</svg>' : '');
   };
 
-  /* The walker. Position, facing and any walk in progress live here, not in the DOM:
+  /* The walker. Position, facing and any walk or stop in progress live here, not in the DOM:
      the Timesheet re-renders the patch often, and each render calls Crew.walk() to pick up where he was. */
-  var W = { x: 0, face: 1, nextAt: 0, mv: null }, wtimer = null, whost = null, wlisten = false;
+  var W = { x: 0, face: 1, nextAt: 0, mv: null, act: null, ri: 0, lay: null, lw: 0 }, wtimer = null, whost = null, wlisten = false;
+  var ROUTE = ['bench', 0, 'tree', 0, 0]; // wide patch: the bench, anywhere, the hollow, anywhere, anywhere, round again
 
   function paint(w, x) { W.x = x; w.style.transition = 'none'; w.style.transform = 'translateX(' + x + 'px)'; }
   function go(w, to, ms, limp) {
@@ -284,6 +407,46 @@
   function halt(w) { w.classList.remove('walking', 'limp'); }
   function moodOf(w) { var s = w.querySelector('svg.sp'); return s && s.getAttribute('data-mood'); }
 
+  // A stop at the bench (sits 5s) or the tree (hops into the hollow, head out ~4s, hops down), as a function of time since arrival.
+  // Returns ms until the next change, or 0 when finished.
+  var STOP_MS = { bench: 5600, tree: 6200 };
+  function clearAct(w) {
+    w.classList.remove('sit', 'leapup', 'leapdown'); w.style.visibility = ''; w.style.animationDelay = '';
+    var pk = w.parentNode.querySelector('.peek'); if (pk) { pk.style.opacity = 0; pk.classList.remove('blink'); }
+  }
+  function actAt(w, kind, e) {
+    var l1 = W.lay.l1, l2 = W.lay.l2, pk = w.parentNode.querySelector('.peek'), left;
+    clearAct(w);
+    if (e >= STOP_MS[kind]) return 0;
+    if (kind === 'bench') {
+      halt(w);
+      if (e < 200) left = 200 - e;
+      else if (e < 5200) { w.classList.add('sit'); left = 5200 - e; }
+      else left = 5600 - e;
+      return left;
+    }
+    function arc(cls, from, to, t0, ms) { paint(w, from + (to - from) * (e - t0) / ms); go(w, to, t0 + ms - e, false); halt(w); w.classList.add(cls); w.style.animationDelay = -(e - t0) + 'ms'; }
+    if (e < 600) { paint(w, l1); halt(w); left = 600 - e; }
+    else if (e < 1100) { arc('leapup', l1, l2, 600, 500); left = 1100 - e; }
+    else if (e < 5500) {
+      W.face = -1; w.firstChild.classList.add('left'); paint(w, l2); halt(w); w.style.visibility = 'hidden';
+      if (e >= 1300 && e < 5300) { pk.style.opacity = 1; pk.classList.toggle('blink', e >= 3200 && e < 3350); }
+      left = [1300, 3200, 3350, 5300, 5500].filter(function (t) { return t > e; })[0] - e;
+    }
+    else if (e < 6100) { arc('leapdown', l2, l1, 5500, 600); left = 6100 - e; }
+    else { paint(w, l1); halt(w); left = 6200 - e; }
+    return left;
+  }
+
+  function driveAct(w) {
+    wtimer = null;
+    if (!document.contains(w)) return;
+    var a = W.act, left = actAt(w, a.kind, Date.now() - a.t0);
+    if (left > 0) { wtimer = setTimeout(function () { driveAct(w); }, left); return; }
+    W.act = null; W.nextAt = Date.now() + a.next;
+    later(w);
+  }
+
   // Runs the current walk from wherever the clock says he is: leg, rest (hurt), leg, arrival.
   function drive(w) {
     wtimer = null;
@@ -293,7 +456,9 @@
     else if (e < half + m.rest) { paint(w, mid); halt(w); left = half + m.rest - e; }
     else if (e < m.ms + m.rest) { paint(w, mid + (m.to - mid) * (e - half - m.rest) / (m.ms - half)); left = m.ms + m.rest - e; go(w, m.to, left, true); }
     else {
-      paint(w, m.to); halt(w); W.mv = null; W.nextAt = Date.now() + m.next;
+      paint(w, m.to); halt(w); W.mv = null;
+      if (m.stop) { W.act = { kind: m.stop, t0: Date.now(), next: m.next }; return driveAct(w); }
+      W.nextAt = Date.now() + m.next;
       if (m.hop) { w.classList.add('hop'); w.addEventListener('animationend', function () { w.classList.remove('hop'); }, { once: true }); }
       return later(w);
     }
@@ -303,10 +468,12 @@
   function start(w) {
     wtimer = null;
     if (!document.contains(w)) return;
-    var p = Crew.walkPlan(moodOf(w), W.x, whost.clientWidth || 200, SPRITE);
+    var r = W.lay.wide ? ROUTE[W.ri++ % ROUTE.length] : 0, stop = r === 'bench' ? { kind: r, to: W.lay.bl } : r === 'tree' ? { kind: r, to: W.lay.l1 } : null;
+    var p = Crew.walkPlan(moodOf(w), W.x, whost.clientWidth || 200, SPRITE, null, stop);
     if (!p) return;
-    W.face = p.to > W.x ? 1 : -1; w.firstChild.classList.toggle('left', W.face < 0);
-    W.mv = { from: W.x, to: p.to, ms: p.ms, rest: p.rest, hop: p.hop, next: p.next, t0: Date.now() };
+    if (p.to !== W.x) W.face = p.to > W.x ? 1 : -1;
+    w.firstChild.classList.toggle('left', W.face < 0);
+    W.mv = { from: W.x, to: p.to, ms: p.ms, rest: p.rest, hop: p.hop, stop: p.stop, next: p.next, t0: Date.now() };
     drive(w);
   }
 
@@ -322,11 +489,15 @@
       wlisten = true;
       document.addEventListener('visibilitychange', function () { if (whost) Crew.walk(whost); });
     }
-    var still = moodOf(w) === 'fainted' || document.hidden || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+    var hw = host.clientWidth || 200, still = moodOf(w) === 'fainted' || document.hidden || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (W.lw !== hw) { W.lw = hw; W.mv = W.act = null; W.x = Math.min(W.x, hw - SPRITE); } // resized: stops and targets moved
+    W.lay = Crew.layout(hw);
     if (still && W.mv) { W.x = W.mv.to; W.mv = null; } // a walk cut short (tab hidden, he fainted) ends where it was heading
+    if (still && W.act) { if (W.act.kind === 'tree') W.x = W.lay.l1; W.act = null; }
     paint(w, W.x);
     w.firstChild.classList.toggle('left', W.face < 0 && moodOf(w) !== 'fainted');
     if (still) return;
+    if (W.act) return driveAct(w);
     if (W.mv) return drive(w);
     if (!W.nextAt) W.nextAt = Date.now() + 1500 + Math.random() * 1500;
     later(w);
