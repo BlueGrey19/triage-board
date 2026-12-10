@@ -1,4 +1,4 @@
-/* Triage Board — frontend.
+/* Flightdeck — frontend.
  * Talks to the server's /api endpoints. The server owns the data (local
  * files, or the signed-in user's private GitHub repo); this file just renders
  * it and sends changes back.
@@ -3075,7 +3075,7 @@
     npErr.textContent = ''; setNpBusy(true);
     api('POST', '/api/shared', { project: name, invite: invite }).then(function (r) {
       setNpBusy(false); closeNewProject();
-      toast('Shared ' + r.shared.name + ' with ' + invite.map(function (l) { return '@' + l; }).join(', ') + '. They’ll see an invitation in Triage Board.');
+      toast('Shared ' + r.shared.name + ' with ' + invite.map(function (l) { return '@' + l; }).join(', ') + '. They’ll see an invitation in Flightdeck.');
       return reloadSharing().then(function () { if (color) setProjectColor(r.shared.name, color); });
     }, function (e) { setNpBusy(false); npErr.textContent = sharingErr(e); npName.focus(); });
   }
@@ -3113,7 +3113,7 @@
     h += '</div>';
     if (unitsOn && canShare() && name !== IN_HOUSE) {
       var pp = pastOf(name);
-      h += '<div class="acct-unit"><h3>Hours before Triage Board</h3><p class="psub">Time spent on this project before you started using Triage Board. Counts in the race when the project closes.</p>' +
+      h += '<div class="acct-unit"><h3>Hours before Flightdeck</h3><p class="psub">Time spent on this project before you started using Flightdeck. Counts in the race when the project closes.</p>' +
         '<div class="fld"><label for="psPastH">Hours</label><input id="psPastH" type="number" min="0" max="100000" step="any" inputmode="decimal" value="' + (pp ? Math.round(pp.mins / 60 * 100) / 100 : '') + '"></div>' +
         '<div class="fld"><label for="psPastNote">Note <span class="opt">(optional)</span></label><input id="psPastNote" maxlength="200" value="' + esc(pp ? pp.note : '') + '"></div>' +
         '<div class="acct-btns" style="margin-top:0"><button class="btn sm" id="psPastSave">Save</button></div><p class="merr" id="psPastErr" role="alert"></p></div>';
@@ -3124,7 +3124,7 @@
     if (end) h += '<div class="acct-unit"><h3>Finish</h3><div class="acct-btns" style="margin-top:0">' + end + '</div></div>';
     psBody.innerHTML = h;
   }
-  // Hours before Triage Board, from the board that holds the project (mine, or the shared repo's).
+  // Hours before Flightdeck, from the board that holds the project (mine, or the shared repo's).
   function pastOf(name) {
     var s = sharedOf(name), b = s ? (shared[s.repo] || {}).board : ownBoard;
     return (b && b.projectPast && b.projectPast[name]) || null;
@@ -3135,7 +3135,7 @@
     if (!(v >= 0 && v <= 100000)) { err.textContent = 'Hours must be a number from 0 to 100000.'; inp.focus(); return; }
     err.textContent = '';
     api('POST', (s ? '/api/s/' + s.repo : '/api') + '/projects/' + encodeURIComponent(psName) + '/past', { hours: v, note: document.getElementById('psPastNote').value }).then(function () {
-      toast(v ? 'Saved ' + v + ' hours before Triage Board.' : 'Removed the hours before Triage Board.', true);
+      toast(v ? 'Saved ' + v + ' hours before Flightdeck.' : 'Removed the hours before Flightdeck.', true);
       return reloadSharing();
     }, function (e) { err.textContent = sharingErr(e); });
   }
@@ -3470,7 +3470,7 @@
     shErr.textContent = ''; setShareBusy(true);
     api('POST', '/api/shared', { project: project, invite: invite }).then(function (r) {
       setShareBusy(false); closeShare();
-      toast('Shared ' + r.shared.name + ' with ' + [].concat(invite).map(function (l) { return '@' + l; }).join(', ') + '. They’ll see an invitation in Triage Board.'); // long: stays the default 3s
+      toast('Shared ' + r.shared.name + ' with ' + [].concat(invite).map(function (l) { return '@' + l; }).join(', ') + '. They’ll see an invitation in Flightdeck.'); // long: stays the default 3s
       reloadSharing();
     }, function (e) {
       setShareBusy(false); shErr.textContent = sharingErr(e);

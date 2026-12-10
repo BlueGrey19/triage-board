@@ -1,7 +1,7 @@
 {
-  "name": "triage-board",
+  "name": "hoot-flightdeck",
   "version": "1.0.0",
-  "description": "A neon to-do triage board and code snippet library. Runs locally on disk, or signs in with GitHub and keeps your data in your own private repo.",
+  "description": "A to-do board, time tracker and code snippet library. Runs locally on disk, or signs in with GitHub and keeps your data in your own private repo.",
   "type": "commonjs",
   "main": "server.js",
   "scripts": {

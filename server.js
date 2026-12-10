@@ -1,5 +1,5 @@
 /**
- * Triage Board — server.
+ * Flightdeck — server.
  *
  * Serves the UI and a small REST API for the triage board and the snippet
  * library. Storage depends on configuration:
@@ -379,7 +379,7 @@ app.delete('/api/projects/:name', h(async (req, res) => {
   res.json(board);
 }));
 
-// Take a project's hours-before-Triage-Board off a board (and the empty map).
+// Take a project's hours-before-Flightdeck off a board (and the empty map).
 function dropPast(b, name) {
   if (!b.projectPast) return;
   delete b.projectPast[name];
@@ -392,11 +392,11 @@ function dropDocs(b, name) {
   if (!Object.keys(b.projectDocs).length) delete b.projectDocs;
 }
 
-// Hours spent before Triage Board: { hours, note }. 0 hours removes it. SE and Admin only, on any project.
+// Hours spent before Flightdeck: { hours, note }. 0 hours removes it. SE and Admin only, on any project.
 app.post('/api/projects/:name/past', h(async (req, res) => {
   const name = req.params.name, body = req.body || {};
   notInHouse(name);
-  await seCheck(req, res, 'record hours before Triage Board');
+  await seCheck(req, res, 'record hours before Flightdeck');
   const hours = body.hours;
   if (typeof hours !== 'number' || !(hours >= 0 && hours <= 100000)) throw new HttpError(400, 'Hours must be a number from 0 to 100000.');
   const mins = Math.round(hours * 60);
@@ -405,7 +405,7 @@ app.post('/api/projects/:name/past', h(async (req, res) => {
     if (mins) (b.projectPast || (b.projectPast = {}))[name] = cleanPast({ mins, note: body.note });
     else dropPast(b, name);
     return b;
-  }, 'Hours before Triage Board: ' + name);
+  }, 'Hours before Flightdeck: ' + name);
   res.json(board);
 }));
 
@@ -1825,7 +1825,7 @@ app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
 if (require.main === module) {
   app.listen(PORT, () => {
     console.log('');
-    console.log('  Triage Board is running.');
+    console.log('  Flightdeck is running.');
     console.log('  Open     ->  ' + BASE_URL);
     if (MODE === 'local') {
       console.log('  Storage  ->  local files in ' + DATA_DIR);

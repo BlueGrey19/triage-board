@@ -1,4 +1,4 @@
-// Race (#55): the Race page (track, standings, carried-in hours, phone layout) and "Hours before Triage Board" in Settings.
+// Race (#55): the Race page (track, standings, carried-in hours, phone layout) and "Hours before Flightdeck" in Settings.
 // Local mode: I am 'me' (the Admin unless the server runs with ADMIN_USERS=).
 const fs = require('fs');
 const path = require('path');
@@ -35,7 +35,7 @@ test.use({ seed: { projects: ['Plan'], projectColors: {}, items: [item('i-rc-p1'
 test.describe('race', () => {
   test('standings: order, You badge, gold rank, carried-in line, phone layout', async ({ browser, app }, testInfo) => {
     const { ok, done } = checks(testInfo);
-    // Alpha (me): a closed project with 30 h logged + 10 h before Triage Board = 40 h. Beta (ipl) already has 50 h.
+    // Alpha (me): a closed project with 30 h logged + 10 h before Flightdeck = 40 h. Beta (ipl) already has 50 h.
     fs.writeFileSync(path.join(app.dataDir, 'archive.json'), JSON.stringify({
       items: [item('i-rc-a1', 'Done thing', 'Shipped', [{ id: 't-rc-1', day: '2026-01-06', mins: 1080 }, { id: 't-rc-2', day: '2026-01-07', mins: 720 }])],
       projects: [{ name: 'Shipped', color: '', closedAt: NOW, past: { mins: 600, note: 'old tool' } }]
@@ -83,12 +83,12 @@ test.describe('race', () => {
     done();
   });
 
-  test('hours before Triage Board: SE and Admin set them, and they carry into the race when the project closes', async ({ browser, app }, testInfo) => {
+  test('hours before Flightdeck: SE and Admin set them, and they carry into the race when the project closes', async ({ browser, app }, testInfo) => {
     const { ok, done } = checks(testInfo);
     fs.writeFileSync(path.join(app.dataDir, 'units.json'), JSON.stringify({ units: [unit('u-e2e00001', 'Alpha', ['me'], 1)], people: {}, race: raceOf() }));
     const page = await open(browser, app, ok, '.card[data-id="i-rc-p1"]');
     await settings(page, 'Plan');
-    ok(await page.locator('#psPastH').isVisible() && /before you started using Triage Board/.test(await page.textContent('#psBody')), 'field and hint for the Admin');
+    ok(await page.locator('#psPastH').isVisible() && /before you started using Flightdeck/.test(await page.textContent('#psBody')), 'field and hint for the Admin');
     await page.fill('#psPastH', '10');
     await page.fill('#psPastNote', 'old tool');
     await page.click('#psPastSave');

@@ -1,4 +1,4 @@
-# Triage Board
+# Hoot's Flightdeck
 
 A **to-do triage board** with a built-in **code snippet library**, in light and dark mode.
 

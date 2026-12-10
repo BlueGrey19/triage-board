@@ -1,6 +1,6 @@
 # User guide
 
-How to use Triage Board day to day. For setup, see the [README](../README.md); for
+How to use Flightdeck day to day. For setup, see the [README](../README.md); for
 signing in with GitHub, see [GitHub setup](github-setup.md).
 
 - [The board](#the-board)
@@ -162,7 +162,7 @@ Every project moves through the same delivery stages:
 Every project except In-house can hold documents, usually the SOW. Click **Documents** in the project's header (next to Snippets and Settings) to see them, add more, preview or download them.
 
 - **Add:** anyone on the project can add a file or a link. A file can be any type up to 25 MB. For anything bigger, add a link to it instead (for example a WorkDrive link); a link must start with http:// or https://.
-- **Preview:** PDFs and images (png, jpeg, gif, webp) open in a viewer inside Triage Board. Other files can be downloaded. If your browser can't show a PDF in the viewer (some phones), use **Open in new tab** or **Download**.
+- **Preview:** PDFs and images (png, jpeg, gif, webp) open in a viewer inside Flightdeck. Other files can be downloaded. If your browser can't show a PDF in the viewer (some phones), use **Open in new tab** or **Download**.
 - **Remove:** SEs and Admins can remove documents on any project. An Agent can remove them on their own private projects, but not on a shared one.
 - **Who sees them:** on a shared project everyone on it sees the documents, and the change dot lights up for the others when you add or remove one. On a private project only you do.
 - **Where files are kept:** in your private data repo (`docs/`), or for a shared project in that project's shared repo. When you share a project, its files are copied to the shared repo. Closing a project keeps its documents for when you reopen it.
@@ -233,10 +233,10 @@ When units are set up, the **Race** page (below Timesheet) shows your unit racin
 - **Starting and ending (Admin only):** with no race yet, an Admin sees **Start race**. **End race** (with a confirm) freezes the final standings and the Race page shows the podium with a short ceremony, played the first time you open the page after it ended (**Replay ceremony** plays it again), plus the final standings. It stays until an Admin chooses **Start new race**. While a race is ended, nothing new is counted.
 - **Badges:** when a race ends, the top 3 units get a gold, silver or bronze badge showing the race year. Units tied on points share a place (1st, 1st, 3rd), and a unit with 0 points gets none. Badges show beside the unit name on the Race page, and under **Achievements** on your unit card in your account panel.
 - **Whose hours:** a project belongs to the SE or Admin who owns it, and to that person's unit. Everyone's logged time on it counts for that unit, so an Agent's hours on a shared project go to the owner's unit, not their own. Agents' private projects don't count; SE and Admin private projects do. The page shows unit totals only.
-- **Hours before Triage Board:** open a project's **Settings** (SEs and Admins) and fill in the hours you spent on it before you started using Triage Board, with an optional note. They count once, in the race, when the project closes, and show as "carried in" on the Race page.
+- **Hours before Flightdeck:** open a project's **Settings** (SEs and Admins) and fill in the hours you spent on it before you started using Flightdeck, with an optional note. They count once, in the race, when the project closes, and show as "carried in" on the Race page.
 - **Fixed at close:** the unit a project counts for is set when its project is closed and doesn't change if the owner moves unit later. If the owner has no unit yet, it counts once they have one. Reopening a project takes it out of the race again.
 - **Race dot:** the Race entry in the side menu gets a small dot when a race starts, when it ends, or when a different unit takes the lead. Opening the Race page clears it.
-- **Refresh:** totals update when people open Triage Board (at most every 10 minutes each) and right after you close a project, so "Updated … ago" can lag a little. Time you logged on a shared project you later left isn't included.
+- **Refresh:** totals update when people open Flightdeck (at most every 10 minutes each) and right after you close a project, so "Updated … ago" can lag a little. Time you logged on a shared project you later left isn't included.
 
 ## Snippets
 

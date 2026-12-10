@@ -129,11 +129,10 @@ npm run test:all     # both
 - `/sw.js` and the HTML are sent with `Cache-Control: no-cache` so deploys are noticed.
 - Adding a file the app needs offline? Add it to `SHELL_FILES` in `public/sw.js`
   (a unit test checks they all exist).
-- The logo is two SVGs in `public/icons/logo/`: `logo-stack.svg` (the priority
-  stack: menu mark and favicon) and `logo-blip.svg` (flat Blip: app icon and
-  GitHub App logo). The menu mark is the stack SVG inlined in `index.html`.
-  `npm run icons` (`scripts/make-icons.js`) renders every PNG in `public/icons/`
-  from those two files with Playwright, so edit the SVGs and re-run it.
+- The logo is one SVG, `public/icons/logo/logo-radar.svg` (the radar badge: favicon,
+  app icons, GitHub App logo). The menu mark is the pilot Hoot SVG inlined in
+  `index.html`. `npm run icons` (`scripts/make-icons.js`) renders every PNG in
+  `public/icons/` from the radar SVG with Playwright, so edit it and re-run.
 - `render.yaml` is the Render Blueprint (see `docs/github-setup.md`).
 
 ## Adding a feature

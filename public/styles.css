@@ -1,5 +1,5 @@
 /* ==========================================================
- * Triage Board — styles
+ * Hoot's Flightdeck — styles
  * Theme tokens live at the top. data-theme="light|dark" is set on <html>
  * (see the inline script in index.html). Each page sets its own accent:
  * purple for the Board, orange for Snippets.
@@ -138,10 +138,13 @@ a { color: var(--acc); }
   overflow-y: auto;
   z-index: 60;
 }
-.brand { display: flex; align-items: center; gap: 10px; padding: 2px 8px 6px; }
-.brand-mark { width: 32px; height: 32px; border-radius: 9px; overflow: hidden; flex: none; box-shadow: 0 0 0 1px var(--line-2); }
-.brand-mark svg { display: block; width: 100%; height: 100%; stroke: none; }
-.brand-name { font-weight: 800; font-size: 15.5px; letter-spacing: -.01em; }
+.brand { display: grid; grid-template-columns: 36px 1fr; align-items: center; column-gap: 9px; row-gap: 5px; padding: 2px 8px 6px; }
+.brand-owl { width: 36px; height: 36px; display: block; stroke: none; image-rendering: pixelated; }
+.brand-text { display: flex; flex-direction: column; line-height: 1; min-width: 0; }
+.brand-hoot { font-size: 11px; font-weight: 700; color: #5b48d6; }
+:root[data-theme="dark"] .brand-hoot { color: #a99cf8; }
+.brand-name { font-weight: 800; font-size: 19px; letter-spacing: -.01em; margin-top: 2px; }
+.brand-slogan { grid-column: 1 / -1; font-size: 11px; font-weight: 500; color: var(--text-2); }
 
 .nav { display: flex; flex-direction: column; gap: 6px; flex: 1; }
 .nav-row { display: flex; align-items: center; gap: 2px; }
