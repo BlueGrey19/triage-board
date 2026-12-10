@@ -291,3 +291,8 @@ test('parseSnippet: plain text without front matter or fence', () => {
   assert.equal(p.code, 'just some text');
   assert.equal(p.description, '');
 });
+
+test('a new user starts with only the In-house project', () => {
+  const seed = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '../../data/seed.json'), 'utf8'));
+  assert.deepEqual(normalizeBoard(seed).projects, ['In-house']);
+});
