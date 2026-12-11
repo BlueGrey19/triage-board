@@ -1757,7 +1757,8 @@ body.timing:has(.update-bar:not([hidden])) .toast { bottom: calc(134px + env(saf
 .acct-unit-top b { display: block; font-size: 15px; overflow-wrap: anywhere; }
 .acct-members { font-size: 12.5px; color: var(--text-2); overflow-wrap: anywhere; }
 .acct-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-.acct-result { margin: 0 0 12px; font-size: 12.5px; color: var(--text-2); }.uj-list li { align-items: center; flex-wrap: wrap; }
+.acct-result { margin: 0 0 12px; font-size: 12.5px; color: var(--text-2); }
+.uj-list li { align-items: center; flex-wrap: wrap; }
 .uj-list .uj-txt { flex: 1; min-width: 120px; display: flex; flex-direction: column; overflow-wrap: anywhere; }
 .uj-list .uj-txt small { font-size: 12px; color: var(--text-3); }
 .shu { display: flex; align-items: center; gap: 8px; padding: 6px 2px; font-size: 13.5px; cursor: pointer; }

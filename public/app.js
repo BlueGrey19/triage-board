@@ -4073,7 +4073,8 @@
     else if (b.id === 'acChange') openBuilder('change');
     else if (b.id === 'acJoin') openJoin();
     else if (b.id === 'acRename') openRename();
-    else if (b.id === 'acLeave') leaveUnit();  });
+    else if (b.id === 'acLeave') leaveUnit();
+  });
   document.getElementById('ucSe').addEventListener('click', function () { chooseRole('se'); });
   document.getElementById('ucAgent').addEventListener('click', function () { chooseRole('agent'); });
   document.getElementById('ucCreate').addEventListener('click', function () { openBuilder('create'); });
