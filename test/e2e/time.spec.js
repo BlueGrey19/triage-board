@@ -248,6 +248,24 @@ test.describe('stop window, long timers', () => {
     const archived = arch.items.find(i => i.id === 'i-tt-aaa1');
     ok(archived && archived.time.some(e => e.mins === 7) && archived.time.length === 3, 'the archived item kept its entries, incl. the 7m just logged');
 
+    // deleting the item that is being timed asks too: Keep running backs out, Discard deletes
+    const delBeta = async () => {
+      await card('Beta task').locator('[data-act="more"]').click();
+      await page.click('#pop [data-a="del"]');
+      await page.click('#cOk');
+    };
+    await card('Beta task').locator('[data-act="timer-start"]').click();
+    await saved();
+    await page.clock.runFor(5 * MIN);
+    await delBeta();
+    ok(await dlg.isVisible(), 'delete opens the Stop window');
+    await page.click('#stKeep');
+    ok(await bar.isVisible() && await card('Beta task').count() === 1, 'Keep running: item and timer stay');
+    await delBeta();
+    await page.click('#stDiscard');
+    await saved();
+    ok(disk().timer === undefined && !disk().items.some(i => i.id === 'i-tt-bbb2') && await bar.isHidden(), 'Discard: timer gone, item deleted');
+
     ok(errors.length === 0, 'no page errors ' + errors.join(' | '));
     await ctx.close();
     done();

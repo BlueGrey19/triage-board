@@ -1548,15 +1548,13 @@
     return t + 'updated';
   }
   function deleteItem(id) {
-    var it = itemById(id), t = board.timer;
-    // Deleting an item drops its running timer. A shared repo can't touch my timer, so discard it here.
-    if (it && it._src && t && t.item === id) change({ t: 'timer.cancel', m: 'POST', u: '/api/timer/cancel', b: { id: t.id }, k: id, label: it.title });
+    var it = itemById(id); // a running timer on it was already settled in the Stop window
     change({ t: 'item.del', m: 'DELETE', u: '/api/items/' + encodeURIComponent(id), k: id, label: it ? it.title : '' });
   }
   function confirmDelete(id) {
     var it = itemById(id); if (!it) return;
     confirmDialog({ title: 'Delete this item?', message: '“' + it.title + '” will be removed from the board.' })
-      .then(function (ok) { if (ok) { closeDetail(); deleteItem(id); } });
+      .then(function (ok) { if (ok) withTimerStopped([id], function () { closeDetail(); deleteItem(id); }); });
   }
 
 
