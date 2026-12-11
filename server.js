@@ -687,7 +687,7 @@ function addTimeEntry(it, entry) {
 // Turn the running timer into an entry on its item and clear it. mins/day are what
 // the browser measured; without them they are measured here, up to `until`.
 // `start` (optional) is a corrected start from the Stop window; it is ignored unless it is a real time that isn't in the future.
-function logTimer(b, mins, day, note, until, title, start) {
+function logTimer(b, mins, day, note, until, title, start, cat) {
   const t = b.timer;
   delete b.timer;
   const it = t.shared ? timeItem(b, t.item, t.shared, title) : b.items.find(i => i.id === t.item);
@@ -698,7 +698,7 @@ function logTimer(b, mins, day, note, until, title, start) {
     day = t.start.slice(0, 10);
   }
   const fixed = cleanIso(start);
-  const entry = sanitizeTimeEntry({ id: t.id, day, mins, note, start: fixed && Date.parse(fixed) <= Date.now() + 60000 ? fixed : t.start }, null);
+  const entry = sanitizeTimeEntry({ id: t.id, day, mins, note, cat, start: fixed && Date.parse(fixed) <= Date.now() + 60000 ? fixed : t.start }, null);
   if (!entry) throw new HttpError(400, BAD_TIME);
   addTimeEntry(it, entry);
   putTime(b, it, t.shared);
@@ -719,7 +719,7 @@ app.post('/api/timer/start', h(async (req, res) => {
     // Already running, or already stopped and logged (a retry): nothing to do.
     if ((b.timer && b.timer.id === id) || hasEntry(b, id)) return { title: it.title, stopped: null };
     const stopped = b.timer
-      ? logTimer(b, Number.isInteger(stop.mins) ? stop.mins : 0, typeof stop.day === 'string' ? stop.day : '', '', start, stop.title, stop.start)
+      ? logTimer(b, Number.isInteger(stop.mins) ? stop.mins : 0, typeof stop.day === 'string' ? stop.day : '', stop.note, start, stop.title, stop.start, stop.cat)
       : null;
     b.timer = { item: it.id, start, id };
     if (repo) b.timer.shared = repo;
@@ -732,10 +732,10 @@ app.post('/api/timer/start', h(async (req, res) => {
 app.post('/api/timer/stop', h(async (req, res) => {
   const body = req.body || {};
   const id = timeEntryId(body.id);
-  const check = sanitizeTimeEntry({ id, day: body.day, mins: body.mins, note: body.note }, null);
+  const check = sanitizeTimeEntry({ id, day: body.day, mins: body.mins, note: body.note, cat: body.cat }, null);
   if (!check) throw new HttpError(400, BAD_TIME);
   await req.store.mutateBoard(b => {
-    if (b.timer && b.timer.id === id) return logTimer(b, check.mins, check.day, check.note, '', body.title, body.start);
+    if (b.timer && b.timer.id === id) return logTimer(b, check.mins, check.day, check.note, '', body.title, body.start, check.cat);
     if (hasEntry(b, id)) return null;
     throw new HttpError(404, 'That timer is no longer running.');
   }, r => r ? 'Log ' + fmtMins(r.mins) + ': ' + r.title : 'Stop timer');

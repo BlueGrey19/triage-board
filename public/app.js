@@ -266,13 +266,13 @@
         // Same as the server: already running (or already logged) means nothing to do.
         // (a shared item may not have loaded yet when this is re-applied: the timer still shows)
         if ((!itemById(b.item) && !b.shared) || (board.timer && board.timer.id === b.id) || timeEntryExists(b.id)) break;
-        if (board.timer && b.stop) addTimeLocal(itemById(board.timer.item), { id: board.timer.id, day: b.stop.day, mins: b.stop.mins, start: b.stop.start || board.timer.start });
+        if (board.timer && b.stop) addTimeLocal(itemById(board.timer.item), { id: board.timer.id, day: b.stop.day, mins: b.stop.mins, cat: b.stop.cat, note: b.stop.note, start: b.stop.start || board.timer.start });
         board.timer = { item: b.item, start: b.start, id: b.id };
         if (b.shared) board.timer.shared = b.shared;
         break;
       case 'timer.stop':
         if (board.timer && board.timer.id === b.id) {
-          addTimeLocal(itemById(board.timer.item), { id: b.id, day: b.day, mins: b.mins, start: b.start || board.timer.start, note: b.note });
+          addTimeLocal(itemById(board.timer.item), { id: b.id, day: b.day, mins: b.mins, cat: b.cat, start: b.start || board.timer.start, note: b.note });
           delete board.timer;
         }
         break;
@@ -1673,7 +1673,7 @@
         msg = 'Discarded “' + pname + '” · started “' + shortTitle(it.title) + '”';
       } else {
         // The running timer is logged in the same change.
-        b.stop = { mins: r.mins, day: r.day };
+        b.stop = { mins: r.mins, day: r.day, cat: r.cat, note: r.note };
         if (r.start) b.stop.start = r.start;
         msg = 'Stopped “' + pname + '” (' + TU.fmtMins(r.mins) + ') · started “' + shortTitle(it.title) + '”';
       }
@@ -1694,7 +1694,7 @@
         change({ t: 'timer.cancel', m: 'POST', u: '/api/timer/cancel', b: { id: t.id }, k: t.item, label: it ? it.title : '' });
         toast('Timer discarded', true);
       } else {
-        var b = { id: t.id, mins: r.mins, day: r.day };
+        var b = { id: t.id, mins: r.mins, day: r.day, cat: r.cat, note: r.note };
         if (r.start) b.start = r.start;
         change({ t: 'timer.stop', m: 'POST', u: '/api/timer/stop', b: b, k: t.item, label: it ? it.title : '' });
         toast('Logged ' + TU.fmtMins(r.mins) + (it ? ' on “' + shortTitle(it.title) + '”' : ''), true);
@@ -1716,6 +1716,7 @@
   var stopIn = [document.getElementById('stIn0'), document.getElementById('stIn1')];
   var stopDay = [document.getElementById('stDay0'), document.getElementById('stDay1')];
   var stopLogBtn = document.getElementById('stLog');
+  var stopCat = document.getElementById('stCat'), stopDesc = document.getElementById('stDesc');
   var stopSt = null; // { t, s, e, s0, day0, active, resolve, back } while open
   var MIN_MS = 60000;
   function p2(n) { return (n < 10 ? '0' : '') + n; }
@@ -1753,9 +1754,14 @@
     document.getElementById('stopSub').textContent = (it ? it.title : 'Shared item') + ' · ' + TU.dayLabel(stopSt.day0);
     stopErr((stopSt.e - s) / MIN_MS > TU.MAX_MINS ? stopCheck(s, stopSt.e) : '');
     stopPaint();
+    stopCat.value = stopSt.cat0 = TU.lastCat(it); syncSelect(stopCat); stopCatHint();
+    stopDesc.value = '';
     stopBg.classList.add('open');
     stopIn[1].focus(); stopIn[1].select();
     return new Promise(function (resolve) { stopSt.resolve = resolve; });
+  }
+  function stopCatHint() {
+    document.getElementById('stCatHint').textContent = stopCat.value === stopSt.cat0 ? 'Same as last time on this item' : 'Changed from ' + stopSt.cat0;
   }
   function closeStop(result) {
     if (!stopSt) return false;
@@ -1788,7 +1794,7 @@
     if (active === stopIn[0] || active === stopIn[1]) { if (!commitTyped(active === stopIn[1] ? 1 : 0)) return; st = stopSt; }
     var msg = stopCheck(st.s, st.e, true);
     if (msg) { stopErr(msg); return; }
-    closeStop({ mins: Math.max(1, Math.ceil((st.e - st.s) / MIN_MS)), day: TU.localDay(new Date(st.s)), start: st.s !== st.s0 ? new Date(st.s).toISOString() : '' });
+    closeStop({ mins: Math.max(1, Math.ceil((st.e - st.s) / MIN_MS)), day: TU.localDay(new Date(st.s)), start: st.s !== st.s0 ? new Date(st.s).toISOString() : '', cat: stopCat.value, note: stopDesc.value.trim() });
   }
   stopBg.addEventListener('focusin', function (e) {
     var box = e.target.closest && e.target.closest('.st-box');
@@ -1796,6 +1802,7 @@
   });
   stopBg.addEventListener('change', function (e) {
     var i = stopIn.indexOf(e.target); if (i >= 0 && stopSt) commitTyped(i);
+    if (e.target === stopCat && stopSt) stopCatHint();
   });
   stopBg.addEventListener('input', function () { stopErr(''); });
   stopBg.addEventListener('click', function (e) {
@@ -2002,7 +2009,8 @@
   ['mCat', 'qaCat'].forEach(function (id) {
     document.getElementById(id).innerHTML = CATS.map(function (c) { return '<option value="' + c.k + '">' + c.name + '</option>'; }).join('');
   });
-  var SELECT_IDS = ['mProj', 'mStage', 'mPrio', 'mCat', 'qaProj', 'qaPrio', 'qaCat', 'sLang', 'archProj', 'archStage', 'archGrp', 'snipType', 'snipProj', 'tsProj'];
+  stopCat.innerHTML = TU.CATS.map(function (c) { return '<option>' + esc(c) + '</option>'; }).join('');
+  var SELECT_IDS = ['stCat', 'mProj', 'mStage', 'mPrio', 'mCat', 'qaProj', 'qaPrio', 'qaCat', 'sLang', 'archProj', 'archStage', 'archGrp', 'snipType', 'snipProj', 'tsProj'];
   SELECT_IDS.forEach(function (id) { enhanceSelect(document.getElementById(id)); });
   function syncSelects() { SELECT_IDS.forEach(function (id) { syncSelect(document.getElementById(id)); }); }
 

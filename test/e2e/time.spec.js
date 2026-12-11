@@ -376,6 +376,64 @@ test.describe('stop window', () => {
   });
 });
 
+test.describe('stop window category and description', () => {
+  test.use({ seed: { projects: ['Alpha'], projectColors: {}, items: [
+    item('i-tt-aaa1', 'Alpha task', 'Alpha', { time: [{ id: 't-old-0001', day: '2026-11-20', mins: 10, cat: 'Build' }] }),
+    item('i-tt-bbb2', 'Beta task', 'Alpha')] } });
+
+  test('saved on the entry, Enter logs, switching saves them on the old timer', async ({ browser, app }, testInfo) => {
+    const { ok, done } = checks(testInfo);
+    const ctx = await browser.newContext(CTX);
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    const { saved, card, entries, bar, open } = helpers(page, app);
+    await open();
+    const pick = name => page.locator('.pop button', { hasText: name }).click();
+
+    await card('Alpha task').locator('[data-act="timer-start"]').click();
+    await saved();
+    await page.clock.runFor(30 * MIN);
+    await bar.locator('.tb-stop').click();
+    ok((await page.textContent('#stCatBtn')).trim() === 'Build' && (await page.textContent('#stCatHint')) === 'Same as last time on this item', 'starts on the last category: ' + await page.textContent('#stCatBtn'));
+    ok(await page.inputValue('#stDesc') === '' && await page.getAttribute('#stDesc', 'maxlength') === '200', 'empty description, 200 max');
+    await page.click('#stCatBtn');
+    await pick('Research');
+    ok((await page.textContent('#stCatHint')) === 'Changed from Build' && await page.locator('#stopBg.open').count() === 1, 'hint changes, window stays open');
+    await page.fill('#stDesc', 'Read the spec');
+    await page.keyboard.press('Enter'); // Enter in Description logs
+    await page.waitForSelector('#stopBg:not(.open)', { state: 'attached' });
+    await saved();
+    const e1 = entries('i-tt-aaa1')[1];
+    ok(e1 && e1.cat === 'Research' && e1.note === 'Read the spec', 'entry has both: ' + JSON.stringify(e1));
+
+    // opens fresh next time, back on the item's last category
+    await card('Alpha task').locator('[data-act="timer-start"]').click();
+    await saved();
+    await page.clock.runFor(5 * MIN);
+    await bar.locator('.tb-stop').click();
+    ok((await page.textContent('#stCatBtn')).trim() === 'Research' && await page.inputValue('#stDesc') === '', 'reset on open, default is now Research');
+    await page.click('#stCatBtn');
+    await page.keyboard.press('Escape'); // closes the list first
+    ok(await page.locator('#stopBg.open').count() === 1 && await page.getAttribute('#stCatBtn', 'aria-expanded') === 'false', 'Escape closes the open list, not the window');
+    await page.click('#stKeep');
+
+    // switching: the old timer's entry gets the chosen category and description
+    await card('Beta task').locator('[data-act="timer-start"]').click();
+    await page.click('#stCatBtn');
+    await pick('Brainstorms');
+    await page.fill('#stDesc', 'Ideas');
+    await page.click('#stLog');
+    await saved();
+    const e2 = entries('i-tt-aaa1')[2];
+    ok(e2 && e2.cat === 'Brainstorms' && e2.note === 'Ideas', 'switch saved cat and note: ' + JSON.stringify(e2));
+
+    ok(errors.length === 0, 'no page errors ' + errors.join(' | '));
+    await ctx.close();
+    done();
+  });
+});
+
 /* ---------------------------------------------------------------- welcome back */
 
 test.describe('welcome back', () => {

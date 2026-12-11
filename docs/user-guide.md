@@ -106,7 +106,9 @@ Track how long each item takes, then use the **Timesheet** page to report it.
   **Stopped** and the **Time to log**. Forgot to stop for lunch? Click a box (it gets a
   purple outline), then use **−15, −5, +5, +15** to move just that time, or type it as
   `HH:MM`. Stopped can't be later than now or before Started. If the timer ran past
-  midnight the day shows next to the time. **Log 3h 20m** (or `Enter`) saves it: the entry
+  midnight the day shows next to the time. Below that, pick the Timesheet **Category**
+  (it starts on the item's last one, so most stops need no click) and optionally add a
+  **Description**; both are saved on the entry. **Log 3h 20m** (or `Enter`) saves it: the entry
   starts at the Started time you chose, on that day. **Discard** throws the timer away.
   **Keep running** (or `Esc`) closes the window and the timer carries on. When you switch
   items, the old one is confirmed first, then the new one starts.

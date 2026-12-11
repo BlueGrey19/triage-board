@@ -149,6 +149,25 @@ test('stop and switch: a corrected start is used for the entry; a future or bad 
   assert.equal(item(B2).time[1].start, '2026-11-24T11:00:00.000Z');
 });
 
+test('stop and switch: the chosen category and description are saved; a bad category falls back to the last one', async () => {
+  await setup(b => { b.items[0].time = [{ id: 't-old-0001', day: '2026-11-20', mins: 10, cat: 'Build' }]; });
+  await api('POST', '/api/timer/start', { item: A1, start: '2026-11-24T09:00:00.000Z', id: 't-aaa-0001' });
+  const stop = { id: 't-aaa-0001', mins: 30, day: '2026-11-24', cat: 'Research', note: 'Read the spec' };
+  assert.equal((await api('POST', '/api/timer/stop', stop)).status, 200);
+  assert.deepEqual(item(A1).time[1], { id: 't-aaa-0001', day: '2026-11-24', mins: 30, cat: 'Research', note: 'Read the spec', start: '2026-11-24T09:00:00.000Z' });
+  await api('POST', '/api/timer/stop', { ...stop, cat: 'Scoping' }); // retry: no second entry, the first is kept
+  assert.equal(item(A1).time.length, 2);
+  // an unknown category: the item's last one (now Research)
+  await api('POST', '/api/timer/start', { item: A1, start: '2026-11-24T10:00:00.000Z', id: 't-aaa-0002' });
+  await api('POST', '/api/timer/stop', { id: 't-aaa-0002', mins: 5, day: '2026-11-24', cat: 'Nope' });
+  assert.equal(item(A1).time[2].cat, 'Research');
+  // switching: the stop part carries cat and note
+  await api('POST', '/api/timer/start', { item: B2, start: '2026-11-24T11:00:00.000Z', id: 't-bbb-0003' });
+  await api('POST', '/api/timer/start', { item: A1, start: '2026-11-24T11:20:00.000Z', id: 't-aaa-0004',
+    stop: { mins: 20, day: '2026-11-24', cat: 'Brainstorms', note: 'Ideas' } });
+  assert.deepEqual([item(B2).time[0].cat, item(B2).time[0].note], ['Brainstorms', 'Ideas']);
+});
+
 test('cancel: clears without logging; idempotent', async () => {
   let n = await setup();
   await api('POST', '/api/timer/start', { item: A1, start: '2026-11-24T09:00:00.000Z', id: 't-aaa-0001' });
