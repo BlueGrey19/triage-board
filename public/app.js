@@ -214,7 +214,7 @@
           var bi = Object.assign({ status: 'open', createdAt: new Date().toISOString() }, n);
           if (staged(bi.project)) bi.stage = projStage(bi.project); else delete bi.stage;
           if (projRepo(bi.project)) bi._src = projRepo(bi.project);
-          if (bi._src && myRole === 'agent') bi.ag = myLogin;
+          if (bi._src && (myRole === 'agent' || b.forAgents)) bi.ag = myLogin;
           board.items.push(bi);
         });
         break;
@@ -1202,9 +1202,9 @@
   });
 
   // Mine / Agents / Both at the end of the title row: SE and Admin only, and only when shared items are in view.
-  function renderAgentSwitch() {
-    var sw = document.getElementById('agSw');
-    var pool = !unitsOn || myRole === 'agent' || !myRole ? [] : board.items.filter(function (i) { return i._src && (filters.project === 'all' || i.project === filters.project); });
+  function renderAgentSwitch(sw, items, project) {
+    sw = sw || document.getElementById('agSw'); items = items || board.items; project = project || filters.project;
+    var pool = !unitsOn || myRole === 'agent' || !myRole ? [] : items.filter(function (i) { return i._src && (project === 'all' || i.project === project); });
     sw.hidden = !pool.length;
     if (sw.hidden) return;
     var n = { mine: 0, agents: 0 };
@@ -1215,9 +1215,11 @@
       if (k !== 'both') b.querySelector('i').textContent = n[k];
     });
   }
-  document.getElementById('agSw').addEventListener('click', function (e) {
-    var b = e.target.closest('[data-ag]'); if (!b) return;
-    agView = b.dataset.ag; setPref('tb-agents', agView); render();
+  ['agSw', 'archAgSw'].forEach(function (id) {
+    document.getElementById(id).addEventListener('click', function (e) {
+      var b = e.target.closest('[data-ag]'); if (!b) return;
+      agView = b.dataset.ag; setPref('tb-agents', agView); render(); if (archive) renderArchive();
+    });
   });
 
   function render() {
@@ -3268,7 +3270,13 @@
     qaList.forEach(function (n) { if (!n.own) n.cat = c; });
     qaRender();
   });
-  document.getElementById('qaProj').addEventListener('change', function () { qaSetIH(); qaRender(); });
+  // "Add for agents": SE and Admin, shared projects only (same rule as the Add item window).
+  function qaSetAg() {
+    var on = unitsOn && (myRole === 'se' || myRole === 'admin') && !!projRepo(document.getElementById('qaProj').value);
+    document.getElementById('qaAgFld').hidden = !on;
+    if (!on) document.getElementById('qaAg').checked = false;
+  }
+  document.getElementById('qaProj').addEventListener('change', function () { qaSetIH(); qaSetAg(); qaRender(); });
 
   function openQuickAdd() {
     var sel = document.getElementById('qaProj');
@@ -3277,6 +3285,7 @@
     document.getElementById('qaPrio').value = filters.prio !== 'all' ? filters.prio : 'medium';
     document.getElementById('qaCat').value = 'admin';
     qaSetIH();
+    qaSetAg();
     document.getElementById('qaGroup').value = filters.group !== 'all' ? filters.group : '';
     document.getElementById('qaNote').value = '';
     qaText.value = '';
@@ -3322,8 +3331,11 @@
     if (filters.q && hides(matchesSearch)) { filters.q = ''; boardSearch.value = ''; }
     qaShut();
     Crew.react('blip', 'happy');
-    change({ t: 'item.batch', m: 'POST', u: '/api/items/batch', b: { items: items }, k: items[0].id, label: items.length + ' items' });
-    toast(items.length + (items.length === 1 ? ' item added' : ' items added'), true);
+    var forAgents = !document.getElementById('qaAgFld').hidden && document.getElementById('qaAg').checked;
+    var body = { items: items };
+    if (forAgents) body.forAgents = true;
+    change({ t: 'item.batch', m: 'POST', u: '/api/items/batch', b: body, k: items[0].id, label: items.length + ' items' });
+    toast(items.length + (items.length === 1 ? ' item added' : ' items added') + (forAgents ? ' for agents. Find them under Agents or Both.' : ''), true);
   }
   document.getElementById('qaBtn').addEventListener('click', openQuickAdd);
   document.getElementById('qaCancel').addEventListener('click', qaClose);
@@ -4968,7 +4980,8 @@
 
   function renderArchive() {
     if (!archive) { archListEl.innerHTML = '<p class="empty">Loading…</p>'; return; }
-    var items = archive.items;
+    var items = archive.items.filter(function (it) { return !agentHides(it); });
+    renderAgentSwitch(document.getElementById('archAgSw'), archive.items, archFilter.project);
 
     var names = [];
     items.forEach(function (it) { var n = archProjName(it); if (names.indexOf(n) < 0) names.push(n); });
@@ -5017,6 +5030,7 @@
     h += '<button type="button" class="arch-title" data-act="open">' + esc(it.title) + '</button>';
     h += '<div class="meta"><span class="pill static ' + st + '">' + SLAB[st] + '</span>';
     if (it.project) h += archProjChip(it.project);
+    h += agentChip(it);
     if (archStage(it)) h += stageChip(archStage(it), 'Stage');
     groupsOf(it).forEach(function (g) { h += '<span class="chip">' + esc(g) + '</span>'; });
     var steps = it.subtasks || [];
