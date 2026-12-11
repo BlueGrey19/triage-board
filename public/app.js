@@ -3969,21 +3969,19 @@
   }
   function setUnit(u) { var was = JSON.stringify(myUnit && myUnit.char); myUnit = u || null; showUnitCard(); applyRoam(); if (page === 'timesheet' && was !== JSON.stringify(myUnit && myUnit.char)) renderHoot(); }
   /* Roam: my unit's character leaves its spot by Hoot and wanders the app (roam.js). Each person turns it on
-     for themselves, per browser like Show crew; it needs a unit and the crew showing. */
+     for themselves in Your profile > Preferences, per browser like Show crew; it needs a unit and the crew showing. */
+  var roamSw = document.getElementById('roamSw');
   function roamKey() { return 'tb-roam:' + who; }
   function roamOn() { return pref(roamKey(), 'off') === 'on'; }
   function roaming() { return unitsOn && !!myUnit && Crew.enabled() && roamOn(); }
   function applyRoam() {
+    roamSw.hidden = !(unitsOn && myUnit);
+    roamSw.setAttribute('aria-pressed', String(roamOn()));
     var was = Roam.on();
     Roam.set(roaming() ? myUnit.char : null);
     if (was !== Roam.on() && page === 'timesheet') renderHoot(); // it leaves, or comes back to, the bench by Hoot
   }
-  function roamHTML() {
-    return '<div class="acct-roam"><button type="button" class="ts-toggle" id="acRoam" role="switch" aria-checked="' + roamOn() + '" aria-describedby="acRoamNote">' +
-      '<span class="ts-toggle-lab">Roam</span><i class="crew-sw-knob" aria-hidden="true"></i></button>' +
-      '<span class="psub" id="acRoamNote">' + (Crew.enabled() ? 'Your character wanders around the app and plays hide and seek. Only you see it.'
-        : 'Your character wanders around the app. Turn on Show crew to see it.') + '</span></div>';
-  }
+  roamSw.addEventListener('click', function () { setPref(roamKey(), roamOn() ? 'off' : 'on'); applyRoam(); });
   function unitsErr(e) { return e.code === 'units-off' ? 'Units aren’t set up on this server yet.' : sharingErr(e); }
   // Re-read the unit list; true when my unit changed.
   function refreshMyUnit() {
@@ -4024,7 +4022,7 @@
       h += '<div class="acct-unit"><h3>Your unit</h3><div class="acct-unit-top">' + charHTML(myUnit.char, 64) +
         '<div><b>' + esc(myUnit.name) + '</b><span class="acct-members">' + myUnit.members.length + (myUnit.members.length === 1 ? ' member: ' : ' members: ') +
         esc(myUnit.members.map(function (m) { return '@' + m; }).join(', ')) + '</span></div></div>' +
-        roamHTML() + achievementsHTML(myUnit) +
+        achievementsHTML(myUnit) +
         '<div class="acct-btns">' + (se ? '<button class="btn sm" id="acRename">Rename</button><button class="btn sm" id="acChange">Change character</button>' : '') +
         '<button class="btn sm danger" id="acLeave">Leave unit</button></div></div>';
     } else if (unitsOn && myRole) {
@@ -4075,9 +4073,7 @@
     else if (b.id === 'acChange') openBuilder('change');
     else if (b.id === 'acJoin') openJoin();
     else if (b.id === 'acRename') openRename();
-    else if (b.id === 'acLeave') leaveUnit();
-    else if (b.id === 'acRoam') { setPref(roamKey(), roamOn() ? 'off' : 'on'); b.setAttribute('aria-checked', String(roamOn())); applyRoam(); }
-  });
+    else if (b.id === 'acLeave') leaveUnit();  });
   document.getElementById('ucSe').addEventListener('click', function () { chooseRole('se'); });
   document.getElementById('ucAgent').addEventListener('click', function () { chooseRole('agent'); });
   document.getElementById('ucCreate').addEventListener('click', function () { openBuilder('create'); });

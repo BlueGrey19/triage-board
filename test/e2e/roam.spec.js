@@ -43,10 +43,11 @@ test.describe('roam', () => {
     ok(true, 'at home on the Timesheet patch');
 
     await page.click('#who');
-    const sw = page.locator('#acRoam');
-    ok(await sw.getAttribute('aria-checked') === 'false', 'switch off');
+    const sw = page.locator('#roamSw');
+    ok(await page.locator('#acPrefs .crew-sw').evaluateAll(els => els.map(e => e.id).join()) === 'crewSw,roamSw', 'in Preferences, under Show crew');
+    ok(await sw.isVisible() && await sw.getAttribute('aria-pressed') === 'false', 'switch off');
     await sw.click();
-    ok(await sw.getAttribute('aria-checked') === 'true', 'switch on');
+    ok(await sw.getAttribute('aria-pressed') === 'true', 'switch on');
     ok(await page.evaluate(() => localStorage.getItem('tb-roam:local')) === 'on', 'saved for me in this browser');
     await page.locator('.roamer svg.uchar').waitFor();
     await page.waitForFunction(() => !document.querySelector('#tsHoot .buddy-walker'));
@@ -62,7 +63,9 @@ test.describe('roam', () => {
     await page.locator('.roamer svg.uchar').waitFor();
     ok(await page.locator('#tsHoot .buddy-walker').count() === 0, 'still roaming after a reload');
 
-    await page.click('#who'); await page.click('#acRoam');
+    await page.click('#who');
+    ok(await page.locator('#roamSw').getAttribute('aria-pressed') === 'true', 'the switch shows it on after the reload');
+    await page.click('#roamSw');
     await page.waitForFunction(() => !document.querySelector('.roamer'));
     await page.locator('#tsHoot .buddy-walker svg.uchar').waitFor();
     ok(true, 'off: back by Hoot');
@@ -115,7 +118,7 @@ test.describe('roam', () => {
     const page = await open(browser, app, ok, { roam: true });
     await page.click('#who');
     await page.locator('#acUnit .acct-unit').first().waitFor();
-    ok(await page.locator('#acRoam').count() === 0, 'no switch without a unit');
+    ok(await page.locator('#crewSw').isVisible() && await page.locator('#roamSw').evaluate(e => e.hidden), 'Show crew, but no Roam switch without a unit');
     ok(await page.locator('.roamer').count() === 0, 'nobody roams');
     await page.click('#acClose');
     await page.context().close();
@@ -123,17 +126,17 @@ test.describe('roam', () => {
     inUnit(app);
     const p2 = await open(browser, app, ok, { roam: true });
     await p2.locator('.roamer svg.uchar').waitFor();
+    await p2.click('#who');
     await p2.click('#crewSw');
     await p2.waitForFunction(() => !document.querySelector('.roamer'));
-    await p2.click('#who');
-    ok(/Turn on Show crew/.test(await p2.locator('#acRoamNote').textContent()), 'the switch says the crew is off');
-    await p2.click('#acClose');
+    ok(await p2.locator('#roamSw').getAttribute('aria-pressed') === 'true', 'crew off: nobody roams, Roam keeps its setting');
     await p2.click('#crewSw');
     await p2.locator('.roamer svg.uchar').waitFor();
     ok(true, 'crew back on: out again');
-    await p2.click('#who'); await p2.click('#acLeave'); await p2.click('#cOk');
+    await p2.click('#acLeave'); await p2.click('#cOk');
     await p2.waitForFunction(() => !document.querySelector('.roamer'));
-    ok(true, 'leaving the unit takes it home');
+    await p2.waitForFunction(() => document.getElementById('roamSw').hidden);
+    ok(true, 'leaving the unit takes it home and hides the switch');
     done();
   });
 
