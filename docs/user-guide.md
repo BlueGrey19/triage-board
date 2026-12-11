@@ -29,14 +29,21 @@ signing in with GitHub, see [GitHub setup](github-setup.md).
   card to change it. Done items fold away under "✓ N done" in each column, and the item
   remembers the date it was marked done.
 - **Cards or Compact view.** Compact shows one line per item. Your choice is remembered.
-- **Sidebar filters** for priority, project and group, plus a **group filter** and
-  **search** on the board itself. They combine (e.g. Project: Milltrans + Group: Books),
+- **Side menu:** **Board** shows every item; **Projects** and **Priority** each fold open
+  and shut (remembered on this device) and filter the board when you click an entry.
+  The board itself has a **group filter** and **search**. They combine (e.g. Project: Milltrans + Group: Books),
   and every active filter shows as a removable chip under the title.
 - **Status pills** in the header show counts and work as filters too, next to a
   progress bar with the done percentage.
 - **Groups:** give an item several, separated by commas (`Books, Reporting tags`). Each
   shows as its own chip; click one to filter by it.
-- **Projects:** click **+** next to Projects in the sidebar to add one (a name and a
+- **Search everything:** the box at the top of the side menu (`Ctrl+K`, or `Cmd+K` on a
+  Mac) searches items, projects, groups, snippets and the archive at once. Results open
+  beside the menu, grouped under Items, Projects, Groups, Snippets and Archived. Use
+  `↑` `↓` and `Enter`, or click one: an item opens its popup, a project or group filters
+  the board, a snippet opens in Snippets, and an archived item opens on the Archive page.
+  `Esc` closes the results. On a phone it sits in the slide-out menu.
+- **Projects:** click **+** on the Projects row in the sidebar in the sidebar to add one (a name and a
   colour). On a project's page, **Settings** (next to Snippets) holds its **accent
   colour**, sharing, **Close project** and **Remove project**. The project's view takes
   on its colour, and its chip shows in that colour on every card. In-house has no
@@ -92,14 +99,23 @@ Track how long each item takes, then use the **Timesheet** page to report it.
   starts or stops it.
 - **One timer runs at a time.** Starting another stops the first and logs it, and the
   message says so, e.g. *Stopped “A” (25m) · started “B”*.
-- A running timer shows as `● 0:42` on its card and in a bar at the top of **every
-  page**, with a **Stop** button. Click the item's name in the bar to open it.
-- Stopping logs the time since you started, rounded up to the next whole minute, on the
-  day you started. The timer keeps running if you close the browser, because it is saved
-  with your board.
-- **Over 10 hours?** You are asked first, in case you forgot to stop it: save the time as
-  measured, type a corrected time, or discard it. *Keep running* (or `Esc`) leaves it
-  running.
+- A running timer shows as `● 0:42` on its card and in a pill floating at the bottom
+  of **every page**, with a **Stop** button. Click the item's name in the pill to open it.
+- **Every stop opens the Stop window** (the Stop buttons, switching to another item, and
+  archiving, closing or deleting an item that is being timed). It shows **Started** and
+  **Stopped** and the **Time to log**. Forgot to stop for lunch? Click a box (it gets a
+  purple outline), then use **−15, −5, +5, +15** to move just that time, or type it as
+  `HH:MM`. Stopped can't be later than now or before Started. If the timer ran past
+  midnight the day shows next to the time. Below that, pick the Timesheet **Category**
+  (it starts on the item's last one, so most stops need no click) and optionally add a
+  **Description**; both are saved on the entry. **Log 3h 20m** (or `Enter`) saves it: the entry
+  starts at the Started time you chose, on that day. **Discard** throws the timer away.
+  **Keep running** (or `Esc`) closes the window and the timer carries on. When you switch
+  items, the old one is confirmed first, then the new one starts.
+- The timer keeps running if you close the browser, because it is saved with your board.
+- **Welcome back.** If you come back after 30 minutes or more away with a timer running,
+  a small window asks *Still working on it?* **Yes, keep going** carries on. **I stopped**
+  opens the Stop window, so you can nudge Stopped back to when you really finished.
 - Archiving an item, closing a project or moving a project to a new stage logs a timer
   running on an affected item first, so its time goes along. Deleting an item deletes its
   time with it.
@@ -110,8 +126,8 @@ Track how long each item takes, then use the **Timesheet** page to report it.
   **Add time** row. Type how long, optionally pick another day and add a note, then press
   **Enter**. These all work: `90`, `45m`, `2h`, `1h30`, `1h 30m`, `1.5h`, `1:30`.
   An entry is between 1 minute and 24 hours.
-- Click an entry to **edit** its time, day or note (Enter saves, Esc cancels). **×**
-  removes it, with Undo. An item holds up to 500 entries.
+- Click an entry, or its **pencil**, to **edit** its time, day or note (Enter saves, Esc
+  cancels). **×** removes it, with Undo. Long notes are cut short in the list; hover to see them in full. An item holds up to 500 entries.
 - Cards show the total next to a clock icon, e.g. 2h 15m.
 
 **Timesheet page** (in the sidebar, below Archive)
@@ -128,7 +144,12 @@ Track how long each item takes, then use the **Timesheet** page to report it.
   spreadsheet: date, project, item, hours (like `1.75`) and note. **Download CSV** saves
   the same with a header row and a minutes column, as `timesheet-<Monday's date>.csv`.
   Both follow the Exact times switch.
-- On a phone the table scrolls sideways inside its own box.
+- The header (Hoot and the two bars) stays at the top while you scroll the rows.
+- **On a phone** the table becomes a list. Pick a day from the strip (**Mon** to **Sun**,
+  each with its total, and **Week**; it opens on today) and the items below show that
+  day's time, grouped by project, with the full title. Tap an item to see its entries,
+  and **Open item** to open it. Copy and Download CSV are the icon buttons beside the project
+  filter, and **Exact times** is in the **···** menu. Copy and CSV still cover the whole week.
 
 ## Undo
 
@@ -139,10 +160,11 @@ Hovering over it keeps it open. `Ctrl+Z` does the same while the message is show
 
 ## Project stages
 
-Every project moves through the same delivery stages:
+Every project moves through the same delivery stages. New projects start in Discovery; projects that already existed stay where they were (Implementation unless you moved them):
 
 | Stage | Suggested groups |
 |---|---|
+| Discovery | Scoping, Scoping Meeting, Solution Presentation |
 | Implementation | Development, Configuration |
 | Go Live | Training, Customer Testing, Defect Resolution |
 | Acceptance | Final Review, Project Closure |
@@ -334,7 +356,8 @@ a new version has been deployed, a **New version available** bar appears; tap
 
 | Key | Does |
 |---|---|
-| `/` | Jump to search (board or snippets) |
+| `/` | Jump to search (board, archive or snippets) |
+| `Ctrl+K` | Jump to the side menu's Search everything (`Cmd+K` on a Mac) |
 | `N` | Add a new board item |
 | `T` | Start or stop the timer on the item open in its popup |
 | `Q` | Quick add: paste a list of items |

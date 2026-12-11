@@ -202,8 +202,8 @@ test('normalizeArchive: items deduped, projects cleaned, junk ignored', () => {
 /* ---------- stages ---------- */
 
 test('STAGES / projectStage / effectiveStage', () => {
-  assert.deepEqual(STAGE_KEYS, ['implementation', 'golive', 'acceptance', 'hypercare']);
-  assert.equal(STAGES.length, 4);
+  assert.deepEqual(STAGE_KEYS, ['discovery', 'implementation', 'golive', 'acceptance', 'hypercare']);
+  assert.equal(STAGES.length, 5);
   assert.ok(STAGES.every(s => s.name && s.acts.length));
   const board = { projectStages: { P: 'golive', Bad: 'nope' } };
   assert.equal(projectStage(board, 'P'), 'golive');

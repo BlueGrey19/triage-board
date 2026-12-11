@@ -33,11 +33,13 @@
   ];
   // Same stages, in order, as the server. Activities are the suggested groups.
   var STAGES = [
+    { k: 'discovery', name: 'Discovery', acts: ['Scoping', 'Scoping Meeting', 'Solution Presentation'] },
     { k: 'implementation', name: 'Implementation', acts: ['Development', 'Configuration'] },
     { k: 'golive', name: 'Go Live', acts: ['Training', 'Customer Testing', 'Defect Resolution'] },
     { k: 'acceptance', name: 'Acceptance', acts: ['Final Review', 'Project Closure'] },
     { k: 'hypercare', name: 'Hypercare', acts: ['User Onboarding', 'Support Takeover'] }
   ];
+  var DEFAULT_STAGE = 'implementation'; // no stage entry = this one (new projects start in Discovery)
   var STATUSES = ['open', 'doing', 'testing', 'blocked', 'done'];
   var SLAB = { open: 'Open', doing: 'Doing', testing: 'Testing', blocked: 'Blocked', done: 'Done' };
   var SCOLOR = { open: 'var(--st-open)', doing: 'var(--st-doing)', testing: 'var(--st-testing)', blocked: 'var(--st-blocked)', done: 'var(--st-done)' };
@@ -57,10 +59,13 @@
     wrench: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>',
     code:  '<svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>',
     clock: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>',
+    pencil: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>',
+    cal:   '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>',
     play:  '<svg class="solid" viewBox="0 0 24 24" aria-hidden="true"><polygon points="8 5 19 12 8 19 8 5"/></svg>',
     stop:  '<svg class="solid" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>',
     chevl: '<svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>',
     chevr: '<svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>',
+    dots:  '<svg viewBox="0 0 24 24" aria-hidden="true" style="fill:currentColor;stroke:none"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>',
     down:  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>',
     active:  '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg>',
     doing:   '<svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="7 4 19 12 7 20 7 4"/></svg>',
@@ -262,13 +267,13 @@
         // Same as the server: already running (or already logged) means nothing to do.
         // (a shared item may not have loaded yet when this is re-applied: the timer still shows)
         if ((!itemById(b.item) && !b.shared) || (board.timer && board.timer.id === b.id) || timeEntryExists(b.id)) break;
-        if (board.timer && b.stop) addTimeLocal(itemById(board.timer.item), { id: board.timer.id, day: b.stop.day, mins: b.stop.mins, start: board.timer.start });
+        if (board.timer && b.stop) addTimeLocal(itemById(board.timer.item), { id: board.timer.id, day: b.stop.day, mins: b.stop.mins, cat: b.stop.cat, note: b.stop.note, start: b.stop.start || board.timer.start });
         board.timer = { item: b.item, start: b.start, id: b.id };
         if (b.shared) board.timer.shared = b.shared;
         break;
       case 'timer.stop':
         if (board.timer && board.timer.id === b.id) {
-          addTimeLocal(itemById(board.timer.item), { id: b.id, day: b.day, mins: b.mins, start: board.timer.start, note: b.note });
+          addTimeLocal(itemById(board.timer.item), { id: b.id, day: b.day, mins: b.mins, cat: b.cat, start: b.start || board.timer.start, note: b.note });
           delete board.timer;
         }
         break;
@@ -308,6 +313,8 @@
       case 'proj.add':
         if (!board.projects.some(function (p) { return p.toLowerCase() === b.name.toLowerCase(); })) {
           board.projects.push(b.name);
+          board.projectStages = Object.assign({}, board.projectStages);
+          board.projectStages[b.name] = 'discovery';
           board.projectColors = Object.assign({}, board.projectColors);
           if (b.color) board.projectColors[b.name] = b.color;
         }
@@ -417,7 +424,7 @@
         var c = snap.colors && snap.colors[name];
         if (c) { board.projectColors = Object.assign({}, board.projectColors); board.projectColors[name] = c; }
         var sg = snap.stages && snap.stages[name];
-        if (sg && sg !== STAGES[0].k) { board.projectStages = Object.assign({}, board.projectStages); board.projectStages[name] = sg; }
+        if (sg && sg !== DEFAULT_STAGE) { board.projectStages = Object.assign({}, board.projectStages); board.projectStages[name] = sg; }
       });
     }
     if (archive && scope !== 'board') {
@@ -434,7 +441,7 @@
     if (scope !== 'archive' && board.projects.indexOf(name) >= 0) {
       board.items.forEach(function (it) { if (it.project === name && !it.stage) it.stage = snap.from; });
       board.projectStages = Object.assign({}, board.projectStages);
-      if (op.b.stage === STAGES[0].k) delete board.projectStages[name]; else board.projectStages[name] = op.b.stage;
+      if (op.b.stage === DEFAULT_STAGE) delete board.projectStages[name]; else board.projectStages[name] = op.b.stage;
     }
     moveToArchive(snap, null, null, scope);
   }
@@ -853,6 +860,7 @@
       if (filters.project !== 'all' && projectOrder().indexOf(filters.project) < 0 && !sharedOf(filters.project)) filters.project = 'all';
       if (filters.group !== 'all' && !allGroups().some(function (g) { return sameText(g, filters.group); })) filters.group = 'all';
       render();
+      touchAway();
     }).catch(function (e) {
       // Already showing the board: keep it rather than blanking the screen.
       if (boardLoaded) { if (e.offline) goOffline(); return; }
@@ -910,7 +918,7 @@
   // A project's current stage; no entry means Implementation.
   function projStage(name) {
     var k = board.projectStages && board.projectStages[name];
-    return stageIdx(k) >= 0 ? k : STAGES[0].k;
+    return stageIdx(k) >= 0 ? k : DEFAULT_STAGE;
   }
   // An item's stage: its own, or else its project's current one ('' without a project).
   function itemStage(it) {
@@ -1249,7 +1257,9 @@
       // No stages: offer the starter items while the project is empty.
       var hi = board.items.some(function (i) { return i.project === IN_HOUSE; }) ? '' :
         '<p class="stage-hint">Your home for work that isn’t a client project.</p>' +
-        '<button type="button" class="btn primary sm" data-starter="1">Add ' + STARTERS.join(', ') + '</button>';
+        (pref('tb-no-starters', '') ? '' : '<span class="starter"><button type="button" class="btn primary sm" data-starter="1">Add ' + STARTERS.join(', ') + '</button>' +
+          '<button type="button" class="starter-x" data-starter-hide="1" aria-label="Hide this suggestion" title="Hide this suggestion">' +
+          '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg></button></span>');
       var yr = new Date().getFullYear();
       if (board.items.some(function (i) { return i.project === IN_HOUSE && (i.time || []).some(function (e) { return e.day < yr + '-01-01'; }); })) {
         hi += '<button type="button" class="btn sm" data-newyear="1" title="Move last year’s In-house time to the Archive and start ' + yr + ' fresh">Start ' + yr + '</button>';
@@ -1318,6 +1328,7 @@
     if (e.target.closest('[data-docs]')) { openDocs(name); return; }
     if (e.target.closest('[data-settings]')) { openSettings(name); return; }
     if (e.target.closest('[data-newyear]')) { startNewYear(); return; }
+    if (e.target.closest('[data-starter-hide]')) { setPref('tb-no-starters', '1'); renderStageBar(); return; }
     if (e.target.closest('[data-starter]')) {
       var items = STARTERS.map(function (t) { return { id: 'i-' + rid(), title: t, project: IN_HOUSE, prio: 'low', cat: t === 'Admin' ? 'admin' : 'training', group: '', status: 'open' }; });
       change({ t: 'item.batch', m: 'POST', u: '/api/items/batch', b: { items: items }, k: items[0].id, label: items.length + ' items' });
@@ -1381,15 +1392,6 @@
         '</span><span class="nav-count">' + (n || '') + '</span>' + projectDot(p) + '</button>';
     }).join('') : '<p class="nav-empty">No projects yet</p>';
 
-    var groups = allGroups();
-    document.getElementById('navGroupsLabel').hidden = !groups.length;
-    document.getElementById('navGroups').innerHTML = groups.map(function (g) {
-      var n = rest.filter(function (i) { return groupsOf(i).some(function (x) { return sameText(x, g); }); }).length;
-      var cur = page === 'board' && filters.group !== 'all' && sameText(filters.group, g);
-      return '<button class="nav-item" data-nav="group" data-v="' + esc(g) + '"' + (cur ? ' aria-current="page"' : '') + '>' +
-        '<span class="nav-hash" aria-hidden="true">#</span><span>' + esc(g) + '</span><span class="nav-count">' + (n || '') + '</span></button>';
-    }).join('');
-
     var allBoard = page === 'board' && filters.prio === 'all' && filters.project === 'all' && filters.group === 'all';
     setCurrent(document.getElementById('navBoard'), allBoard);
     setCurrent(document.getElementById('navSnips'), page === 'snippets');
@@ -1412,31 +1414,21 @@
       if (k === 'project') visitProject(b.dataset.v);
       filters.prio = k === 'prio' ? b.dataset.v : 'all';
       filters.project = k === 'project' ? b.dataset.v : 'all';
-      filters.group = k === 'group' ? b.dataset.v : 'all';
+      filters.group = 'all';
       showPage('board');
       render();
     }
     closeMenu();
   });
 
-  var navCaret = document.getElementById('navCaret');
-  function setNavOpen(on) {
-    navCaret.setAttribute('aria-expanded', String(on));
-    document.getElementById('navSub').classList.toggle('closed', !on);
-    setPref('tb-nav', on ? 'open' : 'closed');
+  // Projects and Priority fold open and shut, and remember it on this device.
+  function navFold(head, list, key) {
+    function set(on) { head.setAttribute('aria-expanded', String(on)); list.hidden = !on; setPref(key, on ? 'open' : 'closed'); }
+    set(pref(key, 'open') === 'open');
+    head.addEventListener('click', function () { set(head.getAttribute('aria-expanded') !== 'true'); });
   }
-  setNavOpen(pref('tb-nav', 'open') === 'open');
-  navCaret.addEventListener('click', function () { setNavOpen(navCaret.getAttribute('aria-expanded') !== 'true'); });
-
-  // Groups list in the sidebar: collapsed by default, remembers its state.
-  var navGroupsToggle = document.getElementById('navGroupsToggle');
-  function setGroupsOpen(on) {
-    navGroupsToggle.setAttribute('aria-expanded', String(on));
-    document.getElementById('navGroups').hidden = !on;
-    setPref('tb-nav-groups', on ? 'open' : 'closed');
-  }
-  setGroupsOpen(pref('tb-nav-groups', 'closed') === 'open');
-  navGroupsToggle.addEventListener('click', function () { setGroupsOpen(navGroupsToggle.getAttribute('aria-expanded') !== 'true'); });
+  navFold(document.getElementById('navProjHead'), document.getElementById('navProjects'), 'tb-nav-projects');
+  navFold(document.getElementById('navPrioHead'), document.getElementById('navPrios'), 'tb-nav-prios');
 
   // mobile drawer
   var menuBtn = document.getElementById('menuBtn');
@@ -1446,6 +1438,96 @@
     appEl.classList.toggle('menu-open', on); menuBtn.setAttribute('aria-expanded', String(on));
   });
   document.getElementById('scrim').addEventListener('click', closeMenu);
+
+  /* ---------- sidebar search ---------- */
+  var sq = document.getElementById('sq'), sqPop = document.getElementById('sqPop'), sqList = document.getElementById('sqList');
+  var sqRows = [], sqAt = 0, SQ_MAX = 6;
+  if (/Mac/.test(navigator.platform)) document.getElementById('sqKbd').textContent = '\u2318 K';
+  function sqHas(q, a) { return a.some(function (x) { return String(x || '').toLowerCase().indexOf(q) >= 0; }); }
+  function sqToBoard(prio, project, group) {
+    filters.prio = prio; filters.project = project; filters.group = group;
+    showPage('board'); render();
+  }
+  function sqSections(q) {
+    var secs = [];
+    function add(label, rows) { if (rows.length) secs.push({ label: label, rows: rows.slice(0, SQ_MAX) }); }
+    add('Items', board.items.filter(function (i) { return sqHas(q, [i.title, i.note, i.group]); }).map(function (i) {
+      return { c: pcVar(projColor(i.project)), t: i.title, m: (i.project || 'No project') + ' \u00b7 ' + SLAB[i.status || 'open'],
+        go: function () { showPage('board'); openDetail(i.id); } };
+    }));
+    add('Projects', projectOrder().filter(function (p) { return sqHas(q, [p]); }).map(function (p) {
+      return { c: pcVar(projColor(p)), t: p, m: staged(p) && board.projects.indexOf(p) >= 0 ? stageName(projStage(p)) : '',
+        go: function () { if (p !== '(no project)') visitProject(p); sqToBoard('all', p, 'all'); } };
+    }));
+    add('Groups', allGroups().filter(function (g) { return sqHas(q, [g]); }).map(function (g) {
+      var n = board.items.filter(function (i) { return i.project !== IN_HOUSE && groupsOf(i).some(function (x) { return sameText(x, g); }); }).length;
+      return { ring: 1, t: g, m: plural(n, 'item', 'items'), go: function () { sqToBoard('all', 'all', g); } };
+    }));
+    add('Snippets', (snippets || []).filter(function (x) { return sqHas(q, [x.title].concat(x.tags || [])); }).map(function (x) {
+      return { c: 'var(--orange)', t: x.title, m: LANG_LABEL[x.language] || x.language, go: function () { openSnippetPage(x.id); } };
+    }));
+    // the archive loads on demand: nothing shows here until it has arrived
+    add('Archived', (archive ? archive.items : []).filter(function (i) { return sqHas(q, [i.title, i.note]); }).map(function (i) {
+      return { c: 'var(--text-3)', t: i.title, m: archProjName(i) + (fmtDate(i.archivedAt) ? ' \u00b7 Archived ' + fmtDate(i.archivedAt) : ''),
+        go: function () { showPage('archive'); openArchiveDetail(i.id); } };
+    }));
+    return secs;
+  }
+  function sqOpen() { return !sqPop.hidden; }
+  function sqClose() { sqPop.hidden = true; sq.setAttribute('aria-expanded', 'false'); sq.removeAttribute('aria-activedescendant'); }
+  function sqShow() {
+    var raw = sq.value.trim(), secs = raw ? sqSections(raw.toLowerCase()) : [], h = '';
+    sqRows = []; sqAt = 0;
+    secs.forEach(function (sec) {
+      h += '<div role="group" aria-label="' + sec.label + '"><span class="sq-lab" aria-hidden="true">' + sec.label + '</span>';
+      sec.rows.forEach(function (r) {
+        h += '<div class="sq-row" role="option" id="sqo' + sqRows.length + '" data-i="' + sqRows.length + '"><span class="nav-dot' + (r.ring ? ' ring' : '') + '"' +
+          (r.c ? ' style="--c:' + r.c + '"' : '') + '></span><span class="sq-t">' + esc(r.t) + '</span><span class="sq-m">' + esc(r.m) + '</span></div>';
+        sqRows.push(r);
+      });
+      h += '</div>';
+    });
+    if (!sqRows.length) h = '<p class="sq-msg">' + (raw ? 'Nothing matches \u201c' + esc(raw) + '\u201d.' : 'Search items, projects, groups, snippets and the archive.') + '</p>';
+    sqList.innerHTML = h;
+    var r = sq.getBoundingClientRect(), phone = window.innerWidth <= 900;
+    sqPop.style.top = (phone ? r.bottom + 6 : r.top) + 'px';
+    sqPop.style.maxHeight = Math.min(640, window.innerHeight - (phone ? r.bottom + 6 : r.top) - 16) + 'px';
+    sqPop.hidden = false; sq.setAttribute('aria-expanded', 'true');
+    sqMark(sqRows.length ? 0 : -1);
+  }
+  function sqMark(i) {
+    sqAt = i;
+    Array.prototype.forEach.call(sqList.querySelectorAll('.sq-row'), function (el, j) { el.classList.toggle('on', j === i); el.setAttribute('aria-selected', String(j === i)); });
+    if (i < 0) return sq.removeAttribute('aria-activedescendant');
+    sq.setAttribute('aria-activedescendant', 'sqo' + i);
+    document.getElementById('sqo' + i).scrollIntoView({ block: 'nearest' });
+  }
+  function sqPick(i) {
+    var r = sqRows[i]; if (!r) return;
+    sqClose(); sq.value = ''; sq.blur(); closeMenu();
+    r.go();
+  }
+  function sqType() {
+    if (!archLoaded) loadArchive().then(function () { if (sqOpen()) sqShow(); });
+    sqShow();
+  }
+  sq.addEventListener('input', sqType);
+  sq.addEventListener('focus', sqType);
+  sq.addEventListener('blur', sqClose);
+  window.addEventListener('resize', function () { if (sqOpen()) sqShow(); });
+  sq.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (sqOpen()) sqClose(); else sq.blur(); return; }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (!sqOpen()) return sqShow();
+      if (sqRows.length) sqMark(Math.max(0, Math.min(sqRows.length - 1, sqAt + (e.key === 'ArrowDown' ? 1 : -1))));
+    } else if (e.key === 'Enter' && sqOpen()) { e.preventDefault(); sqPick(sqAt); }
+  });
+  // mousedown (not click) so the box keeps focus and doesn't blur first
+  sqPop.addEventListener('mousedown', function (e) {
+    e.preventDefault();
+    var el = e.target.closest('.sq-row'); if (el) sqPick(+el.dataset.i);
+  });
 
   /* ---------- theme ---------- */
   var themePref = pref('tb-theme', 'system');
@@ -1545,21 +1627,19 @@
     return t + 'updated';
   }
   function deleteItem(id) {
-    var it = itemById(id), t = board.timer;
-    // Deleting an item drops its running timer. A shared repo can't touch my timer, so discard it here.
-    if (it && it._src && t && t.item === id) change({ t: 'timer.cancel', m: 'POST', u: '/api/timer/cancel', b: { id: t.id }, k: id, label: it.title });
+    var it = itemById(id); // a running timer on it was already settled in the Stop window
     change({ t: 'item.del', m: 'DELETE', u: '/api/items/' + encodeURIComponent(id), k: id, label: it ? it.title : '' });
   }
   function confirmDelete(id) {
     var it = itemById(id); if (!it) return;
     confirmDialog({ title: 'Delete this item?', message: '“' + it.title + '” will be removed from the board.' })
-      .then(function (ok) { if (ok) { closeDetail(); deleteItem(id); } });
+      .then(function (ok) { if (ok) withTimerStopped([id], function () { closeDetail(); deleteItem(id); }); });
   }
 
 
   /* ---------- time tracking: timer ---------- */
   // One timer runs at a time (board.timer). Stopping logs it as an entry on the item.
-  var LONG_TIMER_MINS = 600;   // a timer running longer than 10 hours is checked before it's saved
+  var LONG_RUN_MINS = 600;     // Hoot worries on the Timesheet when a timer has run this long
   var MAX_TIME = 500;          // entries per item (same as the server)
   function timeTotal(it) {
     var n = 0;
@@ -1573,44 +1653,55 @@
 
   function startTimer(id) {
     var it = itemById(id); if (!it || timerOn(id)) return;
-    var prev = board.timer, now = Date.now();
-    if (prev && timerMins(prev, now) > LONG_TIMER_MINS) {
-      // The old timer ran very long: check it first, then start this one.
-      stopTimer().then(function (done) { if (done) startTimer(id); });
-      return;
-    }
-    var b = { item: id, start: new Date(now).toISOString(), id: 't-' + rid() };
+    var prev = board.timer;
+    if (!prev) return beginTimer(it, null, null);
+    // Switching: check the running timer in the Stop window first, then start this one.
+    askStop(prev).then(function (r) {
+      if (!r) return;
+      if (!board.timer || board.timer.id !== prev.id) return startTimer(id); // changed while the window was open
+      beginTimer(it, prev, r);
+    });
+  }
+  function beginTimer(it, prev, r) {
+    if (!itemById(it.id)) return;
+    var b = { item: it.id, start: new Date().toISOString(), id: 't-' + rid() };
     var msg = 'Timer started on “' + shortTitle(it.title) + '”';
     if (prev) {
-      // Switching: the running timer is logged in the same change.
-      var pit = itemById(prev.item), mins = timerMins(prev, now);
-      b.stop = { mins: mins, day: TU.localDay(new Date(prev.start)) };
-      msg = 'Stopped “' + shortTitle(pit ? pit.title : 'another item') + '” (' + TU.fmtMins(mins) + ') · started “' + shortTitle(it.title) + '”';
+      var pit = itemById(prev.item), pname = shortTitle(pit ? pit.title : 'another item');
+      if (r.discard) {
+        // Discarded and replaced: two changes, the cancel first.
+        change({ t: 'timer.cancel', m: 'POST', u: '/api/timer/cancel', b: { id: prev.id }, k: prev.item, label: pit ? pit.title : '' });
+        msg = 'Discarded “' + pname + '” · started “' + shortTitle(it.title) + '”';
+      } else {
+        // The running timer is logged in the same change.
+        b.stop = { mins: r.mins, day: r.day, cat: r.cat, note: r.note };
+        if (r.start) b.stop.start = r.start;
+        msg = 'Stopped “' + pname + '” (' + TU.fmtMins(r.mins) + ') · started “' + shortTitle(it.title) + '”';
+      }
     }
-    change({ t: 'timer.start', m: 'POST', u: '/api/timer/start', b: b, k: id, label: it.title });
+    setPref(SEEN_KEY, String(Date.now())); // I'm here now, so Welcome back only counts time away from this moment
+    change({ t: 'timer.start', m: 'POST', u: '/api/timer/start', b: b, k: it.id, label: it.title });
     toast(msg, true);
   }
 
   // Resolves true when nothing is running any more, false if the user backed out.
   function stopTimer() {
     var t = board.timer; if (!t) return Promise.resolve(true);
-    var it = itemById(t.item), mins = timerMins(t, Date.now()), day = TU.localDay(new Date(t.start));
-    if (mins <= LONG_TIMER_MINS) { logStop(t, it, mins, day); return Promise.resolve(true); }
-    return askLongTimer(it, mins).then(function (r) {
+    var it = itemById(t.item);
+    return askStop(t).then(function (r) {
       if (!r) return false;
       if (!board.timer || board.timer.id !== t.id) return true; // changed while the window was open
       if (r.discard) {
         change({ t: 'timer.cancel', m: 'POST', u: '/api/timer/cancel', b: { id: t.id }, k: t.item, label: it ? it.title : '' });
         toast('Timer discarded', true);
       } else {
-        logStop(t, it, r.mins, day);
+        var b = { id: t.id, mins: r.mins, day: r.day, cat: r.cat, note: r.note };
+        if (r.start) b.start = r.start;
+        change({ t: 'timer.stop', m: 'POST', u: '/api/timer/stop', b: b, k: t.item, label: it ? it.title : '' });
+        toast('Logged ' + TU.fmtMins(r.mins) + (it ? ' on “' + shortTitle(it.title) + '”' : ''), true);
       }
       return true;
     });
-  }
-  function logStop(t, it, mins, day) {
-    change({ t: 'timer.stop', m: 'POST', u: '/api/timer/stop', b: { id: t.id, mins: mins, day: day }, k: t.item, label: it ? it.title : '' });
-    toast('Logged ' + TU.fmtMins(mins) + (it ? ' on “' + shortTitle(it.title) + '”' : ''), true);
   }
   function toggleTimer(id) { if (timerOn(id)) stopTimer(); else startTimer(id); }
   // Runs fn now, or after the timer is logged when it's running on one of these items
@@ -1620,53 +1711,172 @@
     stopTimer().then(function (done) { if (done) fn(); });
   }
 
-  /* The "ran for a long time" window: log it as measured, change the time, or discard. */
-  var longBg = document.getElementById('longBg');
-  var longIn = document.getElementById('longIn');
-  var longErr = document.getElementById('longErr');
-  var longResolve = null, longReturnFocus = null;
-  function askLongTimer(it, mins) {
-    if (longResolve) closeLong(null);
-    var shown = Math.min(mins, TU.MAX_MINS);
-    document.getElementById('longMsg').textContent = '“' + (it ? it.title : 'The item') + '” has been timing for ' + TU.fmtMins(mins) +
-      '. Is that right? Save it, change the time, or discard it.';
-    longIn.value = TU.fmtMins(shown); longErr.textContent = '';
-    longReturnFocus = document.activeElement;
-    longBg.classList.add('open');
-    longIn.focus(); longIn.select();
-    return new Promise(function (resolve) { longResolve = resolve; });
+  /* The Stop window, on every stop: fix the start or stop time (nudge buttons or typed HH:MM), then log, discard or keep running.
+     Times are real timestamps, so a timer that crossed midnight nudges correctly. */
+  var stopBg = document.getElementById('stopBg');
+  var stopIn = [document.getElementById('stIn0'), document.getElementById('stIn1')];
+  var stopDay = [document.getElementById('stDay0'), document.getElementById('stDay1')];
+  var stopLogBtn = document.getElementById('stLog');
+  var stopCat = document.getElementById('stCat'), stopDesc = document.getElementById('stDesc');
+  var stopSt = null; // { t, s, e, s0, day0, active, resolve, back } while open
+  var MIN_MS = 60000;
+  function p2(n) { return (n < 10 ? '0' : '') + n; }
+  function hm(ms) { var d = new Date(ms); return p2(d.getHours()) + ':' + p2(d.getMinutes()); }
+  // '' when the pair is fine, else the reason it isn't.
+  // loose: the stop only can't be before the start (a timer under a minute old still logs 1 minute).
+  function stopCheck(s, e, loose) {
+    if (e > Date.now()) return 'Stopped can’t be later than now (' + hm(Date.now()) + ').';
+    if (e - s < (loose ? 0 : MIN_MS)) return 'Stopped has to be at least a minute after Started.';
+    if ((e - s) / MIN_MS > TU.MAX_MINS) return 'An entry can be at most 24 hours. Move Started later.';
+    return '';
   }
-  function closeLong(result) {
-    if (!longResolve) return false;
-    var resolve = longResolve; longResolve = null;
-    longBg.classList.remove('open');
-    if (longReturnFocus && document.contains(longReturnFocus)) longReturnFocus.focus({ preventScroll: true });
-    resolve(result);
+  function stopErr(msg) { document.getElementById('stErr').textContent = msg; }
+  function stopPaint() {
+    var st = stopSt, ms = [st.s, st.e];
+    [0, 1].forEach(function (i) {
+      stopIn[i].value = hm(ms[i]);
+      var d = TU.localDay(new Date(ms[i]));
+      stopDay[i].textContent = d === st.day0 ? '' : TU.dayLabel(d);
+      stopBg.querySelector('.st-box[data-i="' + i + '"]').classList.toggle('active', st.active === i);
+    });
+    Array.prototype.forEach.call(stopBg.querySelectorAll('[data-n]'), function (b) {
+      var d = +b.dataset.n * MIN_MS;
+      b.disabled = !!(st.active ? stopCheck(st.s, st.e + d) : stopCheck(st.s + d, st.e));
+    });
+    document.getElementById('stNote').textContent = 'Moves ' + (st.active ? 'Stopped' : 'Started');
+    var mins = Math.max(1, Math.ceil((st.e - st.s) / MIN_MS));
+    document.getElementById('stDur').textContent = TU.fmtMins(mins);
+    stopLogBtn.textContent = 'Log ' + TU.fmtMins(mins);
+  }
+  function askStop(t) {
+    if (stopSt) closeStop(null);
+    var it = itemById(t.item), s = Date.parse(t.start);
+    stopSt = { t: t, s: s, e: Date.now(), s0: s, day0: TU.localDay(new Date(s)), active: 1, resolve: null, back: document.activeElement };
+    document.getElementById('stopSub').textContent = (it ? it.title : 'Shared item') + ' · ' + TU.dayLabel(stopSt.day0);
+    stopErr((stopSt.e - s) / MIN_MS > TU.MAX_MINS ? stopCheck(s, stopSt.e) : '');
+    stopPaint();
+    stopCat.value = stopSt.cat0 = TU.lastCat(it); syncSelect(stopCat); stopCatHint();
+    stopDesc.value = '';
+    stopBg.classList.add('open');
+    stopIn[1].focus(); stopIn[1].select();
+    return new Promise(function (resolve) { stopSt.resolve = resolve; });
+  }
+  function stopCatHint() {
+    document.getElementById('stCatHint').textContent = stopCat.value === stopSt.cat0 ? 'Same as last time on this item' : 'Changed from ' + stopSt.cat0;
+  }
+  function closeStop(result) {
+    if (!stopSt) return false;
+    var st = stopSt; stopSt = null;
+    stopBg.classList.remove('open');
+    var back = st.back && document.contains(st.back) ? st.back : st.back && st.back.className === 'tb-stop' && document.querySelector('.tb-stop'); // the header pill is rebuilt as it ticks
+    if (back) back.focus({ preventScroll: true });
+    st.resolve(result);
     return true;
   }
-  function saveLong() {
-    var m = TU.parseDuration(longIn.value);
-    if (!m) { longErr.textContent = 'Couldn’t read that time. Try 1h30, 1.5h or 45m (up to 24h).'; longIn.focus(); return; }
-    closeLong({ mins: m });
+  // A typed HH:MM (09:30, 9:30, 0930) for box i. Keeps the box's day; for Stopped also tries the day before
+  // and for Started the day after (a timer that crossed midnight). Wrong values are refused with a message.
+  function commitTyped(i) {
+    var st = stopSt, txt = stopIn[i].value.trim(), m = /^(\d{1,2})[:.]?(\d{2})$/.exec(txt);
+    if (!m || +m[1] > 23 || +m[2] > 59) { stopErr('Type a time like 09:30.'); stopIn[i].value = hm(i ? st.e : st.s); return false; }
+    var base = new Date(i ? st.e : st.s), err = '';
+    if (+m[1] === base.getHours() && +m[2] === base.getMinutes()) { stopErr(''); stopIn[i].value = hm(base); return true; } // same minute: keep the seconds
+    for (var k = 0; k < 2; k++) {
+      var c = new Date(base.getFullYear(), base.getMonth(), base.getDate() + (i ? -k : k), +m[1], +m[2]).getTime();
+      var msg = i ? stopCheck(st.s, c) : stopCheck(c, st.e);
+      if (!k) err = msg;
+      if (!msg) { if (i) st.e = c; else st.s = c; stopErr(''); stopPaint(); return true; }
+    }
+    stopErr(err); stopIn[i].value = hm(i ? st.e : st.s);
+    return false;
   }
-  document.getElementById('longOk').addEventListener('click', saveLong);
-  document.getElementById('longDiscard').addEventListener('click', function () { closeLong({ discard: true }); });
-  document.getElementById('longCancel').addEventListener('click', function () { closeLong(null); });
-  longBg.addEventListener('click', function (e) { if (e.target === longBg) closeLong(null); });
-  longIn.addEventListener('input', function () { longErr.textContent = ''; });
-  longIn.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); saveLong(); } });
+  function stopLog() {
+    var st = stopSt; if (!st) return;
+    var active = document.activeElement;
+    if (active === stopIn[0] || active === stopIn[1]) { if (!commitTyped(active === stopIn[1] ? 1 : 0)) return; st = stopSt; }
+    var msg = stopCheck(st.s, st.e, true);
+    if (msg) { stopErr(msg); return; }
+    closeStop({ mins: Math.max(1, Math.ceil((st.e - st.s) / MIN_MS)), day: TU.localDay(new Date(st.s)), start: st.s !== st.s0 ? new Date(st.s).toISOString() : '', cat: stopCat.value, note: stopDesc.value.trim() });
+  }
+  stopBg.addEventListener('focusin', function (e) {
+    var box = e.target.closest && e.target.closest('.st-box');
+    if (box && stopSt) { stopSt.active = +box.dataset.i; stopPaint(); }
+  });
+  stopBg.addEventListener('change', function (e) {
+    var i = stopIn.indexOf(e.target); if (i >= 0 && stopSt) commitTyped(i);
+    if (e.target === stopCat && stopSt) stopCatHint();
+  });
+  stopBg.addEventListener('input', function () { stopErr(''); });
+  stopBg.addEventListener('click', function (e) {
+    if (!stopSt) return;
+    if (e.target === stopBg) return closeStop(null);
+    var box = e.target.closest('.st-box');
+    if (box && e.target.tagName !== 'INPUT') stopIn[+box.dataset.i].focus();
+    var n = e.target.closest('[data-n]');
+    if (n && !n.disabled) {
+      var d = +n.dataset.n * MIN_MS;
+      if (stopSt.active) stopSt.e += d; else stopSt.s += d;
+      stopErr(''); stopPaint();
+    }
+  });
+  document.getElementById('stLog').addEventListener('click', stopLog);
+  document.getElementById('stKeep').addEventListener('click', function () { closeStop(null); });
+  document.getElementById('stDiscard').addEventListener('click', function () { closeStop({ discard: true }); });
+  // Enter logs (unless a button has focus: then it does its own thing); Tab stays inside the window.
+  function trapTab(e, bg) {
+    var f = Array.prototype.filter.call(bg.querySelectorAll('input, button'), function (x) { return !x.disabled; });
+    if (!f.length) return;
+    var first = f[0], last = f[f.length - 1];
+    if (e.shiftKey && (document.activeElement === first || !bg.contains(document.activeElement))) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && (document.activeElement === last || !bg.contains(document.activeElement))) { e.preventDefault(); first.focus(); }
+  }
+  stopBg.addEventListener('keydown', function (e) {
+    if (e.key === 'Tab') trapTab(e, stopBg);
+    else if (e.key === 'Enter' && !e.isComposing && e.target.tagName !== 'BUTTON') { e.preventDefault(); stopLog(); }
+  });
+
+  /* Back after 30+ minutes away with a timer running: "I stopped" opens the Stop window, "Yes, keep going" carries on.
+     "Away" is the time since the app was last visible, kept in localStorage so it also works after the tab was closed. */
+  var SEEN_KEY = 'tb-seen', AWAY_MINS = 30;
+  var backBg = document.getElementById('backBg');
+  var backBack = null, backOpen = false;
+  function checkAway() {
+    var t = board.timer, last = +pref(SEEN_KEY, 0);
+    if (!boardLoaded || !t || !last || backOpen || stopSt) return;
+    if (Date.now() - last < AWAY_MINS * MIN_MS || Date.parse(t.start) > last) return; // not away long, or started since (e.g. on a phone)
+    var it = itemById(t.item);
+    document.getElementById('backMsg').innerHTML = 'Your timer on <b>' + esc(it ? it.title : 'a shared item') + '</b> has been running for ' + TU.fmtMins(timerMins(t, Date.now())).replace(' ', '\u00a0') + '.';
+    backBack = document.activeElement; backOpen = true;
+    backBg.classList.add('open');
+    document.getElementById('backStopped').focus();
+  }
+  function closeBack() {
+    if (!backOpen) return false;
+    backOpen = false; backBg.classList.remove('open');
+    if (backBack && document.contains(backBack)) backBack.focus({ preventScroll: true });
+    return true;
+  }
+  // Once per away period: the window checks, then last-seen moves to now.
+  function touchAway() { if (!boardLoaded) return; checkAway(); setPref(SEEN_KEY, String(Date.now())); }
+  setInterval(function () { if (document.visibilityState === 'visible') touchAway(); }, MIN_MS);
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible') touchAway(); else if (boardLoaded) setPref(SEEN_KEY, String(Date.now()));
+  });
+  document.getElementById('backStopped').addEventListener('click', function () { closeBack(); stopTimer(); });
+  document.getElementById('backKeep').addEventListener('click', closeBack);
+  backBg.addEventListener('keydown', function (e) { if (e.key === 'Tab') trapTab(e, backBg); });
 
   /* The running timer in the header, on every page. Only its text changes each second. */
   var timerBarEl = document.getElementById('timerBar');
   function renderTimerBar() {
     var t = board.timer, it = t && itemById(t.item);
     // A shared item's timer shows (and can be stopped) even before its project loads, or if the item is gone.
-    if (!t || (!it && !t.shared)) { timerBarEl.hidden = true; timerBarEl.innerHTML = ''; return; }
+    if (!t || (!it && !t.shared)) { timerBarEl.hidden = true; timerBarEl.innerHTML = ''; document.body.classList.remove('timing'); return; }
     timerBarEl.innerHTML = '<span class="tb-dot" aria-hidden="true"></span>' +
       '<button type="button" class="tb-title" data-tb="open" title="Open this item">' + esc(it ? it.title : 'Shared item') + '</button>' +
       '<span class="tb-sep" aria-hidden="true">·</span><span class="t-live">' + clockNow() + '</span>' +
       '<button type="button" class="tb-stop" data-tb="stop" aria-label="Stop the timer" title="Stop the timer">' + ICON.stop + '<span>Stop</span></button>';
     timerBarEl.hidden = false;
+    document.body.classList.add('timing'); // room for the pill under the page, and the toasts lift above it
   }
   timerBarEl.addEventListener('click', function (e) {
     var b = e.target.closest('[data-tb]'); if (!b || !board.timer) return;
@@ -1801,7 +2011,8 @@
   ['mCat', 'qaCat'].forEach(function (id) {
     document.getElementById(id).innerHTML = CATS.map(function (c) { return '<option value="' + c.k + '">' + c.name + '</option>'; }).join('');
   });
-  var SELECT_IDS = ['mProj', 'mStage', 'mPrio', 'mCat', 'qaProj', 'qaPrio', 'qaCat', 'sLang', 'archProj', 'archStage', 'archGrp', 'snipType', 'snipProj', 'tsProj'];
+  stopCat.innerHTML = TU.CATS.map(function (c) { return '<option>' + esc(c) + '</option>'; }).join('');
+  var SELECT_IDS = ['stCat', 'mProj', 'mStage', 'mPrio', 'mCat', 'qaProj', 'qaPrio', 'qaCat', 'sLang', 'archProj', 'archStage', 'archGrp', 'snipType', 'snipProj', 'tsProj'];
   SELECT_IDS.forEach(function (id) { enhanceSelect(document.getElementById(id)); });
   function syncSelects() { SELECT_IDS.forEach(function (id) { syncSelect(document.getElementById(id)); }); }
 
@@ -2285,6 +2496,93 @@
   var timeErr = { where: '', msg: '' };       // 'add' or 'edit' + the message under it
   function resetTimeState() { timeDraft = { d: '', y: '', n: '', c: '' }; timeEdit = null; timeErr = { where: '', msg: '' }; timeOlderOpen = false; timeAll = false; }
   var TIME_CAP = 5;
+  /* A styled date control for the time rows: a button showing the day, and a small month grid (no native picker).
+     The value stays 'YYYY-MM-DD' in timeDraft.y / timeEdit.y. Any date can be picked, as with the field it replaced. */
+  function dateLabel(day) {
+    var t = todayStr();
+    if (day === t) return 'Today';
+    if (day === TU.addDays(t, -1)) return 'Yesterday';
+    return TU.dayLabel(day) + (day.slice(0, 4) === t.slice(0, 4) ? '' : ' ' + day.slice(0, 4));
+  }
+  function dateBtnHTML(f, day, dis) {
+    return '<button type="button" class="sel-btn te-date" data-f="' + f + '" data-v="' + esc(day) + '" aria-haspopup="dialog" aria-expanded="false" aria-label="Date: ' + esc(dateLabel(day)) + '"' + (dis ? ' disabled' : '') + '>' +
+      '<span class="sel-val">' + esc(dateLabel(day)) + '</span>' + ICON.cal + '</button>';
+  }
+  var dpEl = document.createElement('div');
+  dpEl.className = 'dp'; dpEl.hidden = true; dpEl.setAttribute('role', 'dialog'); dpEl.setAttribute('aria-label', 'Choose a date');
+  document.body.appendChild(dpEl);
+  var dpSt = null; // { btn, sel, focus } while open; focus is the day the keyboard is on
+  var MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  function dpRender(keepFocus) {
+    var f = TU.addDays(dpSt.focus, 0), y = +f.slice(0, 4), m = +f.slice(5, 7) - 1, today = todayStr();
+    var first = new Date(y, m, 1), lead = (first.getDay() + 6) % 7, days = new Date(y, m + 1, 0).getDate();
+    var h = '<div class="dp-top"><button type="button" data-dp="today">Today</button><button type="button" data-dp="yesterday">Yesterday</button></div>' +
+      '<div class="dp-head"><button type="button" class="dp-nav" data-dp="prev" aria-label="Previous month">' + ICON.chevl + '</button>' +
+      '<span class="dp-month" aria-live="polite">' + MONTH_NAMES[m] + ' ' + y + '</span>' +
+      '<button type="button" class="dp-nav" data-dp="next" aria-label="Next month">' + ICON.chevr + '</button></div><div class="dp-grid" role="grid">';
+    ['M', 'T', 'W', 'T', 'F', 'S', 'S'].forEach(function (d) { h += '<span class="dp-dow" aria-hidden="true">' + d + '</span>'; });
+    for (var i = 0; i < lead; i++) h += '<span></span>';
+    for (var d = 1; d <= days; d++) {
+      var ds = y + '-' + (m + 1 < 10 ? '0' : '') + (m + 1) + '-' + (d < 10 ? '0' : '') + d;
+      h += '<button type="button" class="dp-day' + (ds === dpSt.sel ? ' sel' : '') + (ds === today ? ' today' : '') + '" data-d="' + ds + '" tabindex="' + (ds === f ? 0 : -1) +
+        '" aria-label="' + esc(TU.dowFull(ds) + ' ' + d + ' ' + MONTH_NAMES[m] + ' ' + y) + '"' + (ds === dpSt.sel ? ' aria-pressed="true"' : '') + '>' + d + '</button>';
+    }
+    dpEl.innerHTML = h + '</div>';
+    if (keepFocus) { var b = dpEl.querySelector('.dp-day[data-d="' + f + '"]'); if (b) b.focus({ preventScroll: true }); }
+  }
+  function openDate(btn) {
+    closeDate(false);
+    var sel = btn.dataset.v || todayStr();
+    dpSt = { btn: btn, sel: sel, focus: /^\d{4}-\d{2}-\d{2}$/.test(sel) ? sel : todayStr() };
+    btn.setAttribute('aria-expanded', 'true');
+    dpRender(false); dpEl.hidden = false;
+    var r = btn.getBoundingClientRect(), pw = dpEl.offsetWidth, ph = dpEl.offsetHeight;
+    var top = r.bottom + 6; if (top + ph > window.innerHeight - 8) top = Math.max(8, r.top - ph - 6);
+    dpEl.style.left = Math.min(Math.max(8, r.left), window.innerWidth - pw - 8) + 'px'; dpEl.style.top = top + 'px';
+    var s = dpEl.querySelector('.dp-day[tabindex="0"]'); if (s) s.focus({ preventScroll: true });
+  }
+  function closeDate(restore) {
+    if (!dpSt) return false;
+    var btn = dpSt.btn; dpSt = null; dpEl.hidden = true; dpEl.innerHTML = '';
+    btn.setAttribute('aria-expanded', 'false');
+    if (restore && document.contains(btn)) btn.focus({ preventScroll: true });
+    return true;
+  }
+  function pickDate(day) {
+    var btn = dpSt.btn, f = btn.dataset.f;
+    if (f === 'add-day') timeDraft.y = day; else if (timeEdit && f === 'ed-day') timeEdit.y = day;
+    btn.dataset.v = day;
+    btn.querySelector('.sel-val').textContent = dateLabel(day);
+    btn.setAttribute('aria-label', 'Date: ' + dateLabel(day));
+    if (timeErr.msg) { timeErr = { where: '', msg: '' }; detailEl.querySelectorAll('.te-err').forEach(function (el) { el.textContent = ''; }); }
+    closeDate(true);
+  }
+  function dpMove(days, months) {
+    var d = TU.toDate(dpSt.focus);
+    dpSt.focus = months ? TU.localDay(new Date(d.getFullYear(), d.getMonth() + months, Math.min(d.getDate(), new Date(d.getFullYear(), d.getMonth() + months + 1, 0).getDate()))) : TU.addDays(dpSt.focus, days);
+    dpRender(true);
+  }
+  dpEl.addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b || !dpSt) return;
+    var a = b.dataset.dp, t = todayStr();
+    if (b.dataset.d) pickDate(b.dataset.d);
+    else if (a === 'today') pickDate(t);
+    else if (a === 'yesterday') pickDate(TU.addDays(t, -1));
+    else if (a === 'prev' || a === 'next') { dpMove(0, a === 'next' ? 1 : -1); var nb = dpEl.querySelector('[data-dp="' + a + '"]'); if (nb) nb.focus({ preventScroll: true }); }
+  });
+  dpEl.addEventListener('keydown', function (e) {
+    if (!dpSt) return;
+    var day = e.target.classList && e.target.classList.contains('dp-day');
+    var step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
+    if (day && step) { e.preventDefault(); dpMove(step, 0); }
+    else if (day && (e.key === 'PageUp' || e.key === 'PageDown')) { e.preventDefault(); dpMove(0, e.key === 'PageUp' ? -1 : 1); }
+    else if (e.key === 'Tab') { e.preventDefault(); closeDate(true); }
+  });
+  document.addEventListener('click', function (e) {
+    if (dpSt && document.contains(e.target) && !dpEl.contains(e.target) && !dpSt.btn.contains(e.target)) closeDate(false); // (a clicked grid button may already be re-rendered away)
+  });
+  window.addEventListener('resize', function () { closeDate(false); });
+
   function catSelectHTML(f, val, dis) {
     return '<select class="te-in te-cat-in" data-btn="sel-te" data-f="' + f + '" aria-label="Timesheet category" title="Timesheet category"' + (dis ? ' disabled' : '') + '>' +
       TU.CATS.map(function (c) { return '<option' + (c === val ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select>';
@@ -2305,14 +2603,15 @@
     if (timeEdit && timeEdit.tid === e.id) {
       return '<li class="te editing" data-tid="' + esc(e.id) + '"><div class="te-edit">' +
         '<input type="text" class="te-in" data-f="ed-dur" value="' + esc(timeEdit.d) + '" maxlength="12" autocomplete="off" aria-label="Duration">' +
-        '<input type="date" class="te-in" data-f="ed-day" value="' + esc(timeEdit.y) + '" aria-label="Date">' + catSelectHTML('ed-cat', timeEdit.c) +
+        dateBtnHTML('ed-day', timeEdit.y) + catSelectHTML('ed-cat', timeEdit.c) +
         '<input type="text" class="te-in te-wide" data-f="ed-note" value="' + esc(timeEdit.n) + '" maxlength="200" autocomplete="off" placeholder="Note (optional)" aria-label="Note">' +
         '<span class="te-btns"><button type="button" class="btn sm primary" data-dact="time-save">Save</button>' +
         '<button type="button" class="btn sm" data-dact="time-cancel">Cancel</button></span></div>' + timeErrHTML('edit') + '</li>';
     }
-    return '<li class="te" data-tid="' + esc(e.id) + '"><button type="button" class="te-main" title="Click to edit" aria-label="Edit time entry: ' + esc(label) + '">' +
-      '<span class="te-day">' + TU.dayLabel(e.day) + '</span><span class="te-dur">' + TU.fmtMins(e.mins) + '</span><span class="te-cat">' + esc(TU.catOf(e)) + '</span>' +
-      (e.note ? '<span class="te-note">' + esc(e.note) + '</span>' : '') + '</button>' +
+    return '<li class="te" data-tid="' + esc(e.id) + '"><button type="button" class="te-main" title="Click to edit" aria-label="' + esc(label) + '">' +
+      '<span class="te-day">' + TU.dayLabel(e.day) + '</span><span class="te-dur">' + TU.fmtMins(e.mins) + '</span><span class="te-cat" title="' + esc(TU.catOf(e)) + '">' + esc(TU.catOf(e)) + '</span>' +
+      (e.note ? '<span class="te-note" title="' + esc(e.note) + '">' + esc(e.note) + '</span>' : '') + '</button>' +
+      '<button type="button" class="te-ed" aria-label="Edit time entry: ' + esc(label) + '" title="Edit">' + ICON.pencil + '</button>' +
       '<button type="button" class="te-rm" aria-label="Remove time entry: ' + esc(label) + '" title="Remove">&times;</button></li>';
   }
   function timeSectionHTML(it) {
@@ -2326,7 +2625,7 @@
     h += '</div>';
     h += '<div class="te-add">' +
       '<input type="text" class="te-in" data-f="add-dur" value="' + esc(timeDraft.d) + '" maxlength="12" autocomplete="off" aria-label="Time to add, for example 1h30, 1.5h, 1:30 or 45m" title="For example 1h30, 1.5h, 1:30 or 45m" placeholder="+ Add time"' + (full ? ' disabled' : '') + '>' +
-      '<input type="date" class="te-in" data-f="add-day" value="' + esc(timeDraft.y || todayStr()) + '" aria-label="Date"' + (full ? ' disabled' : '') + '>' +
+      dateBtnHTML('add-day', timeDraft.y || todayStr(), full) +
       catSelectHTML('add-cat', timeDraft.c || TU.lastCat(it), full) +
       '<input type="text" class="te-in te-wide" data-f="add-note" value="' + esc(timeDraft.n) + '" maxlength="200" autocomplete="off" aria-label="Note (optional)" placeholder="Note (optional)"' + (full ? ' disabled' : '') + '>' +
       '<button type="button" class="btn sm" data-dact="time-add"' + (full ? ' disabled' : '') + '>Add</button></div>';
@@ -2547,6 +2846,8 @@
       else if (e.target.closest('.lk-open')) openSnippetPage(lsid);
       return;
     }
+    var dbtn = e.target.closest('.te-date');
+    if (dbtn && detailId) { if (dpSt && dpSt.btn === dbtn) closeDate(true); else openDate(dbtn); return; }
     var td = e.target.closest('[data-dact^="time"], [data-dact^="timer"]');
     if (td && detailId) {
       var tact = td.dataset.dact;
@@ -2565,7 +2866,7 @@
     if (teRow && detailId && !teRow.classList.contains('editing')) {
       var tid = teRow.dataset.tid;
       if (e.target.closest('.te-rm')) removeTime(tid);
-      else if (e.target.closest('.te-main')) {
+      else if (e.target.closest('.te-main, .te-ed')) {
         var tit = itemById(detailId), te = tit && timeEntryOf(tit, tid);
         if (te) {
           timeEdit = { tid: tid, d: TU.fmtMins(te.mins), y: te.day, n: te.note || '', c: TU.catOf(te) };
@@ -2621,7 +2922,7 @@
       endStepEdit(t, e.key === 'Enter');
       var r2 = sid && stepRow(sid), b = r2 && r2.querySelector('.sub-text');
       if (b) b.focus();
-    } else if (t.dataset && t.dataset.f) {
+    } else if (t.dataset && t.dataset.f && !t.classList.contains('te-date')) { // (Enter on the date button opens its calendar)
       var tf = t.dataset.f, editing = tf.indexOf('ed-') === 0;
       if (e.key === 'Enter' && !e.isComposing) {
         e.preventDefault();
@@ -2662,7 +2963,7 @@
   function setStageField(project, stage) {
     var sel = document.getElementById('mStage');
     document.getElementById('mStageFld').hidden = !staged(project);
-    sel.value = staged(project) ? (stage || projStage(project)) : STAGES[0].k;
+    sel.value = staged(project) ? (stage || projStage(project)) : DEFAULT_STAGE;
     syncSelect(sel);
   }
   document.getElementById('mStage').innerHTML = STAGES.map(function (s) { return '<option value="' + s.k + '">' + s.name + '</option>'; }).join('');
@@ -4734,10 +5035,16 @@
   var tsCsvBtn = document.getElementById('tsCsv');
   var tsThisBtn = document.getElementById('tsThis');
   var tsExactBtn = document.getElementById('tsExact');
+  var tsMoreBtn = document.getElementById('tsMore');
+  var tsPhTop = document.getElementById('tsPhTop');
+  var tsDay = null;      // phone: 0-6 = Mon..Sun, 7 = whole week, null = today (this week) or the week
+  var tsOpenRows = {};   // phone: item ids whose entries are open
   document.getElementById('tsPrev').innerHTML = ICON.chevl;
   document.getElementById('tsNext').innerHTML = ICON.chevr;
   tsCopyBtn.innerHTML = ICON.copy + '<span>Copy</span>';
   tsCsvBtn.innerHTML = ICON.down + '<span>Download CSV</span>';
+  tsMoreBtn.innerHTML = ICON.dots;
+  tsCopyBtn.setAttribute('aria-label', 'Copy'); tsCsvBtn.setAttribute('aria-label', 'Download CSV'); // names for the phone's icon-only buttons
 
   function tsVal(mins) { return tsExact ? mins : TU.roundUp15(mins); }
   function tsNoProj(p) { return p === '(no project)' ? '' : p; }
@@ -4864,6 +5171,14 @@
     coTick(day, project, cur && (inp.checked || (stored && stored !== cur)) ? cur : 0);
   });
 
+  // The company-system tick for a project on a day (table and phone list share it).
+  function tsTickHTML(g, di, day) {
+    var cur = g.r[di], t = ((board.coTicks || {})[day] || {})[g.project] || 0;
+    var stale = t && t !== cur; // a tick whose day now shows another total (even 0) stays, flagged
+    return cur || t ? '<label class="ts-tick' + (stale ? ' stale' : '') + '"' + (stale ? ' title="Logged ' + TU.fmtMins(t) + ', now ' + (cur ? TU.fmtMins(cur) : '0m') + ' — tick again to update"' : '') +
+      '><input type="checkbox" class="ts-tick-in" data-day="' + day + '" data-project="' + esc(g.project) + '"' + (t ? ' checked' : '') +
+      ' aria-label="' + esc(g.project) + ' ' + TU.dowFull(day) + ' logged in company system"></label>' : '';
+  }
   function tsCell(v) { return v ? TU.fmtMins(v) : '<span class="ts-nil" aria-label="nothing">–</span>'; }
 
   /* Hoot's patch fills the gap between the title and the bars when the header is wide (Crew.patchWide), else sits under the title at 200px.
@@ -4884,6 +5199,51 @@
     if (hootEl.parentNode.clientWidth && hootEl.innerHTML && (Crew.patchWide(hootEl.parentNode.clientWidth) !== hootEl.classList.contains('wide') || Crew.layout(hootEl.clientWidth).w !== hootW)) renderHoot();
   }).observe(document.getElementById('tsHoot').parentNode);
 
+  /* ---------- phone (<= 700px): the same data as a day strip and a list; CSS shows one or the other ---------- */
+  function tsMinsOr(v) { return v ? TU.fmtMins(v) : '–'; }
+  function tsPhTopHTML(d, today, sel) {
+    var cur = tsWeek === TU.weekStart(new Date());
+    var h = '<div class="tsp-week"><button type="button" class="tsp-ib" data-tsp="prev" aria-label="Previous week">' + ICON.chevl + '</button>' +
+      '<button type="button" class="tsp-wk" data-tsp="this"' + (cur ? ' disabled' : ' title="Go to this week"') + '><b>' + (cur ? 'This week' : 'Week of ' + TU.dayLabel(tsWeek)) + '</b><span>' +
+      esc(document.getElementById('tsRange').textContent) + ' · ' + tsMinsOr(d.week) + '</span></button>' +
+      '<button type="button" class="tsp-ib" data-tsp="next" aria-label="Next week">' + ICON.chevr + '</button></div>' +
+      '<div class="tsp-days" role="group" aria-label="Day">';
+    function chip(label, mins, i, isToday) {
+      return '<button type="button" class="tsp-day' + (isToday ? ' today' : '') + '" data-day="' + i + '" aria-pressed="' + (sel === i) + '"><span>' + label + '</span><b>' + tsMinsOr(mins).replace(' ', '') + '</b></button>';
+    }
+    d.days.forEach(function (day, i) { h += chip(TU.dowShort(day), d.dayTotals[i], i, day === today); });
+    return h + chip('Week', d.week, 7) + '</div>';
+  }
+  function tsPhListHTML(d, today, sel) {
+    var wk = sel === 7, day = d.days[sel], any = false;
+    var h = '<div class="tsp-list"><p class="tsp-head"><b>' + (wk ? 'Whole week' : (day === today ? 'Today · ' : '') + TU.dayLabel(day)) + '</b><span>' +
+      (tsExact ? 'Exact times' : 'Rounded up to 15 min') + '</span></p>';
+    d.groups.forEach(function (g) {
+      var gt = wk ? g.total : g.cells[sel]; if (!gt) return;
+      any = true;
+      var k = projColor(g.project);
+      h += '<div class="tsp-grp"><div class="tsp-gh"><span class="tsp-dot"' + (k ? ' style="--pc:' + pcVar(k) + '"' : '') + '></span><span class="tsp-gn">' + esc(g.project) + '</span>' +
+        (wk ? '' : tsTickHTML(g, sel, day)) + '<b>' + TU.fmtMins(gt) + '</b></div>';
+      g.rows.forEach(function (r) {
+        var v = wk ? r.total : r.cells[sel]; if (!v) return;
+        var open = !!tsOpenRows[r.it.id];
+        h += '<div class="tsp-item"><button type="button" class="tsp-row" data-id="' + esc(r.it.id) + '" aria-expanded="' + open + '"><span class="tsp-t">' + esc(r.it.title) +
+          (r.archived ? '<span class="uf-tag" title="This item is in the Archive">Archived</span>' : '') + '</span><b>' + TU.fmtMins(v) + '</b></button><div class="tsp-ents"' + (open ? '' : ' hidden') + '>';
+        r.ents.forEach(function (es, di) {
+          if (!wk && di !== sel) return;
+          es.slice().sort(function (a, b) { return String(a.start || '').localeCompare(String(b.start || '')); }).forEach(function (en) {
+            var shown = tsVal(en.mins);
+            h += '<div class="tsp-ent"><span class="tsp-ed">' + TU.dowShort(d.days[di]) + ' ' + (+d.days[di].slice(8)) + '</span><b>' + TU.fmtMins(en.mins) + '</b><span class="tsp-ec">' + esc(TU.catOf(en)) +
+              (en.note ? ' · ' + esc(en.note) : '') + (shown !== en.mins ? ' <i>counts as ' + TU.fmtMins(shown) + '</i>' : '') + '</span></div>';
+          });
+        });
+        h += '<button type="button" class="tsp-open" data-id="' + esc(r.it.id) + '" data-arch="' + (r.archived ? '1' : '') + '">Open item</button></div></div>';
+      });
+      h += '</div>';
+    });
+    return h + (any ? '' : '<p class="empty tsp-none">Nothing logged on ' + (wk ? 'this week' : TU.dowFull(day)) + '.</p>') + '</div>';
+  }
+
   function renderTimesheet() {
     var d = tsData(), today = todayStr();
     // project filter
@@ -4897,11 +5257,13 @@
     tsExactBtn.setAttribute('aria-checked', String(tsExact));
     tsCopyBtn.disabled = tsCsvBtn.disabled = !d.entries.length;
     // Hoot looks after the Timesheet
-    var longRun = !!board.timer && timerMins(board.timer, Date.now()) > LONG_TIMER_MINS;
+    var longRun = !!board.timer && timerMins(board.timer, Date.now()) > LONG_RUN_MINS;
     var hl = TU.weekHealth(today, tsBoardMins(), coMins());
     document.getElementById('tsHealth').innerHTML = Crew.enabled() ? tsHealthHTML(hl) : '';
     hootMood = Crew.timesheetMood(hl, longRun);
     renderHoot();
+    var sel = tsDay == null ? (d.days.indexOf(today) < 0 ? 7 : d.days.indexOf(today)) : tsDay;
+    tsPhTop.innerHTML = tsPhTopHTML(d, today, sel);
 
     if (!d.entries.length) {
       tsBodyEl.innerHTML = Crew.bubble('hoot', 'sleep', 52, 'Nothing logged this week.<br>Start a timer on a card, or add time from an item’s popup.');
@@ -4930,21 +5292,18 @@
       });
       h += '<tr class="ts-ptot"><th scope="row" class="ts-name"><span class="ts-pname"' + pc + '>' + esc(g.project) + ' total</span></th>';
       d.cols.forEach(function (di) {
-        var v = g.cells[di], day = d.days[di], cur = g.r[di], t = ((board.coTicks || {})[day] || {})[g.project] || 0;
-        var stale = t && t !== cur; // a tick whose day now shows another total (even 0) stays, flagged
-        h += '<td>' + (cur || t ? '<label class="ts-tick' + (stale ? ' stale' : '') + '"' + (stale ? ' title="Logged ' + TU.fmtMins(t) + ', now ' + (cur ? TU.fmtMins(cur) : '0m') + ' — tick again to update"' : '') +
-          '><input type="checkbox" class="ts-tick-in" data-day="' + day + '" data-project="' + esc(g.project) + '"' + (t ? ' checked' : '') +
-          ' aria-label="' + esc(g.project) + ' ' + TU.dowFull(day) + ' logged in company system"></label>' : '') + (v ? TU.fmtMins(v) : '') + '</td>';
+        var v = g.cells[di];
+        h += '<td>' + tsTickHTML(g, di, d.days[di]) + (v ? TU.fmtMins(v) : '') + '</td>';
       });
       h += '<td class="ts-tot">' + TU.fmtMins(g.total) + '</td></tr>';
     });
     h += '</tbody><tfoot><tr><th scope="row" class="ts-name">Total</th>';
     d.cols.forEach(function (di) { var v = d.dayTotals[di]; h += '<td>' + (v ? TU.fmtMins(v) : '') + '</td>'; });
     h += '<td class="ts-tot">' + TU.fmtMins(d.week) + '</td></tr></tfoot></table></div>';
-    tsBodyEl.innerHTML = h;
+    tsBodyEl.innerHTML = h + tsPhListHTML(d, today, sel);
   }
 
-  function tsSetWeek(monday) { tsWeek = monday; closePop(); renderTimesheet(); }
+  function tsSetWeek(monday) { tsWeek = monday; tsDay = null; closePop(); renderTimesheet(); }
   document.getElementById('tsPrev').addEventListener('click', function () { tsSetWeek(TU.addDays(tsWeek, -7)); });
   document.getElementById('tsNext').addEventListener('click', function () { tsSetWeek(TU.addDays(tsWeek, 7)); });
   tsThisBtn.addEventListener('click', function () { tsSetWeek(TU.weekStart(new Date())); });
@@ -4952,6 +5311,17 @@
   tsExactBtn.addEventListener('click', function () {
     tsExact = !tsExact; setPref('tb-ts-exact', tsExact ? '1' : '');
     closePop(); renderTimesheet();
+  });
+  tsMoreBtn.addEventListener('click', function () {
+    if (popAnchor === tsMoreBtn) return closePop(true);
+    openPop(tsMoreBtn, '<button role="menuitemcheckbox" aria-checked="' + tsExact + '" title="' + esc(tsExactBtn.title) + '">Exact times</button>', function () { tsExactBtn.click(); });
+  });
+  // phone: week nav and day chips
+  tsPhTop.addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b || b.disabled) return;
+    if (b.dataset.tsp) return tsSetWeek(b.dataset.tsp === 'this' ? TU.weekStart(new Date()) : TU.addDays(tsWeek, b.dataset.tsp === 'prev' ? -7 : 7));
+    tsDay = +b.dataset.day; renderTimesheet();
+    var on = tsPhTop.querySelector('[aria-pressed="true"]'); if (on) on.focus();
   });
 
   tsBodyEl.addEventListener('click', function (e) {
@@ -4971,7 +5341,13 @@
       openPop(cell, html, function () {});
       return;
     }
-    var open = e.target.closest('.ts-open');
+    var row = e.target.closest('.tsp-row');
+    if (row) {
+      var ents = row.nextElementSibling, shut = !ents.hidden;
+      ents.hidden = shut; row.setAttribute('aria-expanded', String(!shut)); tsOpenRows[row.dataset.id] = !shut;
+      return;
+    }
+    var open = e.target.closest('.ts-open, .tsp-open');
     if (open) {
       if (open.dataset.arch) openArchiveDetail(open.dataset.id); else openDetail(open.dataset.id);
     }
@@ -5011,9 +5387,11 @@
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape') {
       if (closePop(true)) return;
+      if (closeDate(true)) return;
+      if (closeStop(null)) return;
+      if (closeBack()) return;
       if (closePicker(true)) return;
       if (closeConfirm(false)) return;
-      if (closeLong(null)) return;
       if (closePh()) return;
       if (closeDocView()) return;
       if (docBg.classList.contains('open')) return closeDocs();
@@ -5030,6 +5408,11 @@
       if (npBg.classList.contains('open')) return closeNewProject();
       if (detailBg.classList.contains('open')) return closeDetail();
       if (appEl.classList.contains('menu-open')) return closeMenu();
+    }
+    // Ctrl/Cmd+K jumps to the menu's search, even from a text field (opens the drawer on a phone).
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === 'k' || e.key === 'K') &&
+        !document.querySelector('.modal-bg.open') && !appEl.classList.contains('gated')) {
+      e.preventDefault(); appEl.classList.add('menu-open'); menuBtn.setAttribute('aria-expanded', 'true'); sq.focus(); return;
     }
     // Shortcuts: "/" focuses the page's search, "N" adds a board item.
     // Ignored while typing, with a window open, or with Ctrl/Cmd/Alt held.

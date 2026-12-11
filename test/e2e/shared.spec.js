@@ -172,6 +172,7 @@ test.describe('shared', () => {
     await card('i-sh-j3').locator('[data-act="timer-start"]').click();
     await wait(() => own().timer && own().timer.shared === 'matt/triage-shared-joint' && own().timer.item === 'i-sh-j3', 'shared timer on own board');
     await page.locator('#timerBar .tb-stop').click();
+    await page.click('#stLog');
     await wait(() => st('i-sh-j3').length === 1 && !own().timer, 'timer logged into sharedTime');
     ok(noTime(), 'shared board.json has no time after the timer');
 
@@ -203,12 +204,13 @@ test.describe('shared', () => {
     ok(noTime(), 'shared board.json never got time');
     await page.keyboard.press('Escape');
 
-    // deleting a shared item while its timer runs clears the own timer, as for an own item
+    // deleting a shared item while its timer runs asks first (Stop window), then clears the own timer
     await card('i-sh-j4').locator('[data-act="timer-start"]').click();
     await wait(() => own().timer && own().timer.item === 'i-sh-j4', 'timer on j4');
     await card('i-sh-j4').locator('[data-act="more"]').click();
     await page.click('#pop [data-a="del"]');
     await page.click('#cOk');
+    await page.click('#stDiscard');
     await wait(() => !sb().items.some(i => i.id === 'i-sh-j4') && !own().timer, 'item deleted and own timer cleared');
     ok(await page.locator('#timerBar').isHidden(), 'timer bar gone');
     done();

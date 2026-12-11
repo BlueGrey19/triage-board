@@ -199,3 +199,23 @@ test.describe('in-house categories', () => {
     done();
   });
 });
+
+test.describe('In-house starter suggestion', () => {
+  test.use({ seed: { projects: ['Alpha'], projectColors: {}, items: [] } });
+  test('the x hides the button for good, the hint stays', async ({ browser, app }, testInfo) => {
+    const { ok, done } = checks(testInfo);
+    const ctx = await browser.newContext(CTX);
+    const page = await ctx.newPage();
+    await page.goto(app.baseURL);
+    await page.click('[data-nav="project"][data-v="In-house"]');
+    ok(await page.locator('[data-starter]').isVisible() && await page.locator('[data-starter-hide]').getAttribute('aria-label') === 'Hide this suggestion', 'button and x shown');
+    await page.click('[data-starter-hide]');
+    ok(await page.locator('[data-starter]').count() === 0 && await page.locator('[data-starter-hide]').count() === 0, 'x hides the button');
+    ok(await page.locator('.stage-hint').isVisible(), 'hint stays');
+    await page.reload();
+    await page.click('[data-nav="project"][data-v="In-house"]');
+    ok(await page.locator('.stage-hint').isVisible() && await page.locator('[data-starter]').count() === 0, 'still hidden after reload');
+    await ctx.close();
+    done();
+  });
+});

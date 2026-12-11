@@ -40,6 +40,12 @@
     </div>
 
     <nav class="nav" id="nav">
+      <div class="search-wrap sq">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+        <input class="search" id="sq" type="search" role="combobox" aria-expanded="false" aria-controls="sqList" aria-autocomplete="list" placeholder="Search" autocomplete="off" aria-label="Search items, projects, groups, snippets and the archive">
+        <kbd id="sqKbd">Ctrl K</kbd>
+      </div>
+
       <div class="nav-group board-acc">
         <div class="nav-row">
           <button class="nav-item" data-nav="board" id="navBoard">
@@ -47,22 +53,28 @@
             <span>Board</span>
             <span class="nav-count" id="navBoardCount"></span>
           </button>
-          <button class="nav-caret" id="navCaret" aria-expanded="true" aria-controls="navSub" title="Show filters">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+        </div>
+      </div>
+
+      <div class="nav-group board-acc">
+        <div class="nav-row">
+          <button class="nav-item" id="navProjHead" aria-expanded="true" aria-controls="navProjects">
+            <svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>
+            <span>Projects</span>
+            <svg class="nav-chev" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
           </button>
+          <button class="nav-caret" id="newProj" aria-label="New project" title="New project"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
         </div>
-        <div class="nav-sub" id="navSub">
-          <p class="nav-label">Projects <button class="nav-add" id="newProj" aria-label="New project" title="New project"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></p>
-          <div id="navProjects"></div>
-          <p class="nav-label">Priority</p>
-          <div id="navPrios"></div>
-          <p class="nav-label" id="navGroupsLabel" hidden>
-            <button class="nav-fold" id="navGroupsToggle" aria-expanded="false" aria-controls="navGroups">
-              Groups <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
-            </button>
-          </p>
-          <div id="navGroups" hidden></div>
-        </div>
+        <div class="nav-sub" id="navProjects"></div>
+      </div>
+
+      <div class="nav-group board-acc">
+        <button class="nav-item" id="navPrioHead" aria-expanded="true" aria-controls="navPrios">
+          <svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h11M4 18h6"/></svg>
+          <span>Priority</span>
+          <svg class="nav-chev" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+        </button>
+        <div class="nav-sub" id="navPrios"></div>
       </div>
 
       <div class="nav-group board-acc">
@@ -163,6 +175,10 @@
       </div>
     </div>
   </aside>
+  <div class="sq-pop" id="sqPop" hidden>
+    <div class="sq-list" id="sqList" role="listbox" aria-label="Search results"></div>
+    <p class="sq-keys"><span>↑ ↓ move</span><span>Enter open</span><span>Esc close</span></p>
+  </div>
   <div class="scrim" id="scrim"></div>
 
   <!-- ================= Main ================= -->
@@ -174,7 +190,7 @@
       <span class="topbar-title" id="topTitle">Board</span>
     </header>
 
-    <!-- The running timer, on every page -->
+    <!-- The running timer: a floating pill, on every page -->
     <div class="timerbar" id="timerBar" hidden></div>
 
     <!-- Sign-in / first-run setup (GitHub mode) -->
@@ -260,17 +276,20 @@
 
     <!-- ---------- Timesheet ---------- -->
     <section id="timesheetView" class="view" hidden>
-      <div class="hero">
-        <div class="hero-main">
-          <p class="kicker">Time</p>
-          <div class="title-row">
-            <h1>Timesheet</h1>
-            <button type="button" class="live" data-sync data-state="ok"><i aria-hidden="true"></i><span class="sync-txt">Saved locally</span></button>
+      <div class="ts-stick">
+        <div class="hero">
+          <div class="hero-main">
+            <p class="kicker">Time</p>
+            <div class="title-row">
+              <h1>Timesheet</h1>
+              <button type="button" class="live" data-sync data-state="ok"><i aria-hidden="true"></i><span class="sync-txt">Saved locally</span></button>
+            </div>
           </div>
+          <span class="hoot-patch" id="tsHoot"></span>
+          <div id="tsHealth" class="ts-health"></div>
         </div>
-        <span class="hoot-patch" id="tsHoot"></span>
-        <div id="tsHealth" class="ts-health"></div>
       </div>
+      <div id="tsPhTop" class="tsp-top"></div>
       <div class="ts-tools">
         <div class="ts-week" role="group" aria-label="Week">
           <button type="button" class="btn sm icon" id="tsPrev" aria-label="Previous week" title="Previous week"></button>
@@ -285,6 +304,7 @@
         <span class="grow"></span>
         <button type="button" class="btn sm" id="tsCopy" title="Copy one line per entry, to paste into a spreadsheet"></button>
         <button type="button" class="btn sm" id="tsCsv" title="Download this week as a CSV file"></button>
+        <button type="button" class="btn sm icon ts-more" id="tsMore" aria-label="More options" aria-haspopup="true" aria-expanded="false" title="More options"></button>
       </div>
       <div id="tsBody" class="ts-body"><p class="empty">Loading…</p></div>
     </section>
@@ -579,18 +599,43 @@
   </div>
 </div>
 
-<!-- A timer that ran for a long time: save, change or discard -->
-<div class="modal-bg" id="longBg">
-  <div class="modal long" role="alertdialog" aria-modal="true" aria-labelledby="longTitle" aria-describedby="longMsg">
-    <h2 id="longTitle">Check this timer</h2>
-    <p class="c-msg" id="longMsg"></p>
-    <div class="fld"><label for="longIn">Time to log</label><input id="longIn" autocomplete="off" maxlength="12"></div>
-    <p class="merr" id="longErr" role="alert"></p>
+<!-- Every Stop: check or fix the start and stop times, then log, discard or keep running -->
+<div class="modal-bg" id="stopBg">
+  <div class="modal stopw" role="dialog" aria-modal="true" aria-labelledby="stopTitle" aria-describedby="stopSub">
+    <h2 id="stopTitle">Stop timer</h2>
+    <p class="psub" id="stopSub"></p>
+    <div class="st-boxes">
+      <div class="st-box" data-i="0"><label for="stIn0">Started</label><input id="stIn0" class="st-in" inputmode="numeric" autocomplete="off" maxlength="5" placeholder="HH:MM"><span class="st-day" id="stDay0"></span></div>
+      <div class="st-box" data-i="1"><label for="stIn1">Stopped</label><input id="stIn1" class="st-in" inputmode="numeric" autocomplete="off" maxlength="5" placeholder="HH:MM"><span class="st-day" id="stDay1"></span></div>
+    </div>
+    <div class="st-nudge" role="group" aria-label="Move the highlighted time">
+      <button type="button" class="btn" data-n="-15" aria-label="15 minutes earlier">&minus;15</button>
+      <button type="button" class="btn" data-n="-5" aria-label="5 minutes earlier">&minus;5</button>
+      <button type="button" class="btn" data-n="5" aria-label="5 minutes later">+5</button>
+      <button type="button" class="btn" data-n="15" aria-label="15 minutes later">+15</button>
+      <span class="st-note" id="stNote" aria-live="polite"></span>
+    </div>
+    <div class="st-dur"><span>Time to log</span><strong id="stDur"></strong></div>
+    <div class="fld"><label for="stCat">Category</label><select id="stCat"></select><p class="fld-hint" id="stCatHint"></p></div>
+    <div class="fld"><label for="stDesc">Description <span class="opt">(optional)</span></label><input id="stDesc" placeholder="What did you work on?" maxlength="200" autocomplete="off"></div>
+    <p class="merr" id="stErr" role="alert"></p>
     <div class="macts">
-      <button class="btn danger" id="longDiscard">Discard</button>
+      <button type="button" class="btn danger" id="stDiscard">Discard</button>
       <span class="grow"></span>
-      <button class="btn" id="longCancel">Keep running</button>
-      <button class="btn primary" id="longOk">Save</button>
+      <button type="button" class="btn" id="stKeep">Keep running</button>
+      <button type="button" class="btn primary" id="stLog">Log</button>
+    </div>
+  </div>
+</div>
+
+<!-- Back after 30+ minutes away with a timer running -->
+<div class="modal-bg" id="backBg">
+  <div class="modal back" role="alertdialog" aria-modal="true" aria-labelledby="backTitle" aria-describedby="backMsg">
+    <h2 id="backTitle">Welcome back! Still working on it?</h2>
+    <p class="c-msg" id="backMsg"></p>
+    <div class="macts">
+      <button type="button" class="btn primary" id="backStopped">I stopped</button>
+      <button type="button" class="btn" id="backKeep">Yes, keep going</button>
     </div>
   </div>
 </div>
