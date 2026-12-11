@@ -57,6 +57,8 @@
     wrench: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>',
     code:  '<svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>',
     clock: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>',
+    pencil: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>',
+    cal:   '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>',
     play:  '<svg class="solid" viewBox="0 0 24 24" aria-hidden="true"><polygon points="8 5 19 12 8 19 8 5"/></svg>',
     stop:  '<svg class="solid" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>',
     chevl: '<svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>',
@@ -262,13 +264,13 @@
         // Same as the server: already running (or already logged) means nothing to do.
         // (a shared item may not have loaded yet when this is re-applied: the timer still shows)
         if ((!itemById(b.item) && !b.shared) || (board.timer && board.timer.id === b.id) || timeEntryExists(b.id)) break;
-        if (board.timer && b.stop) addTimeLocal(itemById(board.timer.item), { id: board.timer.id, day: b.stop.day, mins: b.stop.mins, start: board.timer.start });
+        if (board.timer && b.stop) addTimeLocal(itemById(board.timer.item), { id: board.timer.id, day: b.stop.day, mins: b.stop.mins, start: b.stop.start || board.timer.start });
         board.timer = { item: b.item, start: b.start, id: b.id };
         if (b.shared) board.timer.shared = b.shared;
         break;
       case 'timer.stop':
         if (board.timer && board.timer.id === b.id) {
-          addTimeLocal(itemById(board.timer.item), { id: b.id, day: b.day, mins: b.mins, start: board.timer.start, note: b.note });
+          addTimeLocal(itemById(board.timer.item), { id: b.id, day: b.day, mins: b.mins, start: b.start || board.timer.start, note: b.note });
           delete board.timer;
         }
         break;
@@ -853,6 +855,7 @@
       if (filters.project !== 'all' && projectOrder().indexOf(filters.project) < 0 && !sharedOf(filters.project)) filters.project = 'all';
       if (filters.group !== 'all' && !allGroups().some(function (g) { return sameText(g, filters.group); })) filters.group = 'all';
       render();
+      touchAway();
     }).catch(function (e) {
       // Already showing the board: keep it rather than blanking the screen.
       if (boardLoaded) { if (e.offline) goOffline(); return; }
@@ -1559,7 +1562,7 @@
 
   /* ---------- time tracking: timer ---------- */
   // One timer runs at a time (board.timer). Stopping logs it as an entry on the item.
-  var LONG_TIMER_MINS = 600;   // a timer running longer than 10 hours is checked before it's saved
+  var LONG_RUN_MINS = 600;     // Hoot worries on the Timesheet when a timer has run this long
   var MAX_TIME = 500;          // entries per item (same as the server)
   function timeTotal(it) {
     var n = 0;
@@ -1573,44 +1576,55 @@
 
   function startTimer(id) {
     var it = itemById(id); if (!it || timerOn(id)) return;
-    var prev = board.timer, now = Date.now();
-    if (prev && timerMins(prev, now) > LONG_TIMER_MINS) {
-      // The old timer ran very long: check it first, then start this one.
-      stopTimer().then(function (done) { if (done) startTimer(id); });
-      return;
-    }
-    var b = { item: id, start: new Date(now).toISOString(), id: 't-' + rid() };
+    var prev = board.timer;
+    if (!prev) return beginTimer(it, null, null);
+    // Switching: check the running timer in the Stop window first, then start this one.
+    askStop(prev).then(function (r) {
+      if (!r) return;
+      if (!board.timer || board.timer.id !== prev.id) return startTimer(id); // changed while the window was open
+      beginTimer(it, prev, r);
+    });
+  }
+  function beginTimer(it, prev, r) {
+    if (!itemById(it.id)) return;
+    var b = { item: it.id, start: new Date().toISOString(), id: 't-' + rid() };
     var msg = 'Timer started on “' + shortTitle(it.title) + '”';
     if (prev) {
-      // Switching: the running timer is logged in the same change.
-      var pit = itemById(prev.item), mins = timerMins(prev, now);
-      b.stop = { mins: mins, day: TU.localDay(new Date(prev.start)) };
-      msg = 'Stopped “' + shortTitle(pit ? pit.title : 'another item') + '” (' + TU.fmtMins(mins) + ') · started “' + shortTitle(it.title) + '”';
+      var pit = itemById(prev.item), pname = shortTitle(pit ? pit.title : 'another item');
+      if (r.discard) {
+        // Discarded and replaced: two changes, the cancel first.
+        change({ t: 'timer.cancel', m: 'POST', u: '/api/timer/cancel', b: { id: prev.id }, k: prev.item, label: pit ? pit.title : '' });
+        msg = 'Discarded “' + pname + '” · started “' + shortTitle(it.title) + '”';
+      } else {
+        // The running timer is logged in the same change.
+        b.stop = { mins: r.mins, day: r.day };
+        if (r.start) b.stop.start = r.start;
+        msg = 'Stopped “' + pname + '” (' + TU.fmtMins(r.mins) + ') · started “' + shortTitle(it.title) + '”';
+      }
     }
-    change({ t: 'timer.start', m: 'POST', u: '/api/timer/start', b: b, k: id, label: it.title });
+    setPref(SEEN_KEY, String(Date.now())); // I'm here now, so Welcome back only counts time away from this moment
+    change({ t: 'timer.start', m: 'POST', u: '/api/timer/start', b: b, k: it.id, label: it.title });
     toast(msg, true);
   }
 
   // Resolves true when nothing is running any more, false if the user backed out.
   function stopTimer() {
     var t = board.timer; if (!t) return Promise.resolve(true);
-    var it = itemById(t.item), mins = timerMins(t, Date.now()), day = TU.localDay(new Date(t.start));
-    if (mins <= LONG_TIMER_MINS) { logStop(t, it, mins, day); return Promise.resolve(true); }
-    return askLongTimer(it, mins).then(function (r) {
+    var it = itemById(t.item);
+    return askStop(t).then(function (r) {
       if (!r) return false;
       if (!board.timer || board.timer.id !== t.id) return true; // changed while the window was open
       if (r.discard) {
         change({ t: 'timer.cancel', m: 'POST', u: '/api/timer/cancel', b: { id: t.id }, k: t.item, label: it ? it.title : '' });
         toast('Timer discarded', true);
       } else {
-        logStop(t, it, r.mins, day);
+        var b = { id: t.id, mins: r.mins, day: r.day };
+        if (r.start) b.start = r.start;
+        change({ t: 'timer.stop', m: 'POST', u: '/api/timer/stop', b: b, k: t.item, label: it ? it.title : '' });
+        toast('Logged ' + TU.fmtMins(r.mins) + (it ? ' on “' + shortTitle(it.title) + '”' : ''), true);
       }
       return true;
     });
-  }
-  function logStop(t, it, mins, day) {
-    change({ t: 'timer.stop', m: 'POST', u: '/api/timer/stop', b: { id: t.id, mins: mins, day: day }, k: t.item, label: it ? it.title : '' });
-    toast('Logged ' + TU.fmtMins(mins) + (it ? ' on “' + shortTitle(it.title) + '”' : ''), true);
   }
   function toggleTimer(id) { if (timerOn(id)) stopTimer(); else startTimer(id); }
   // Runs fn now, or after the timer is logged when it's running on one of these items
@@ -1620,41 +1634,152 @@
     stopTimer().then(function (done) { if (done) fn(); });
   }
 
-  /* The "ran for a long time" window: log it as measured, change the time, or discard. */
-  var longBg = document.getElementById('longBg');
-  var longIn = document.getElementById('longIn');
-  var longErr = document.getElementById('longErr');
-  var longResolve = null, longReturnFocus = null;
-  function askLongTimer(it, mins) {
-    if (longResolve) closeLong(null);
-    var shown = Math.min(mins, TU.MAX_MINS);
-    document.getElementById('longMsg').textContent = '“' + (it ? it.title : 'The item') + '” has been timing for ' + TU.fmtMins(mins) +
-      '. Is that right? Save it, change the time, or discard it.';
-    longIn.value = TU.fmtMins(shown); longErr.textContent = '';
-    longReturnFocus = document.activeElement;
-    longBg.classList.add('open');
-    longIn.focus(); longIn.select();
-    return new Promise(function (resolve) { longResolve = resolve; });
+  /* The Stop window, on every stop: fix the start or stop time (nudge buttons or typed HH:MM), then log, discard or keep running.
+     Times are real timestamps, so a timer that crossed midnight nudges correctly. */
+  var stopBg = document.getElementById('stopBg');
+  var stopIn = [document.getElementById('stIn0'), document.getElementById('stIn1')];
+  var stopDay = [document.getElementById('stDay0'), document.getElementById('stDay1')];
+  var stopLogBtn = document.getElementById('stLog');
+  var stopSt = null; // { t, s, e, s0, day0, active, resolve, back } while open
+  var MIN_MS = 60000;
+  function p2(n) { return (n < 10 ? '0' : '') + n; }
+  function hm(ms) { var d = new Date(ms); return p2(d.getHours()) + ':' + p2(d.getMinutes()); }
+  // '' when the pair is fine, else the reason it isn't.
+  // loose: the stop only can't be before the start (a timer under a minute old still logs 1 minute).
+  function stopCheck(s, e, loose) {
+    if (e > Date.now()) return 'Stopped can’t be later than now (' + hm(Date.now()) + ').';
+    if (e - s < (loose ? 0 : MIN_MS)) return 'Stopped has to be at least a minute after Started.';
+    if ((e - s) / MIN_MS > TU.MAX_MINS) return 'An entry can be at most 24 hours. Move Started later.';
+    return '';
   }
-  function closeLong(result) {
-    if (!longResolve) return false;
-    var resolve = longResolve; longResolve = null;
-    longBg.classList.remove('open');
-    if (longReturnFocus && document.contains(longReturnFocus)) longReturnFocus.focus({ preventScroll: true });
-    resolve(result);
+  function stopErr(msg) { document.getElementById('stErr').textContent = msg; }
+  function stopPaint() {
+    var st = stopSt, ms = [st.s, st.e];
+    [0, 1].forEach(function (i) {
+      stopIn[i].value = hm(ms[i]);
+      var d = TU.localDay(new Date(ms[i]));
+      stopDay[i].textContent = d === st.day0 ? '' : TU.dayLabel(d);
+      stopBg.querySelector('.st-box[data-i="' + i + '"]').classList.toggle('active', st.active === i);
+    });
+    Array.prototype.forEach.call(stopBg.querySelectorAll('[data-n]'), function (b) {
+      var d = +b.dataset.n * MIN_MS;
+      b.disabled = !!(st.active ? stopCheck(st.s, st.e + d) : stopCheck(st.s + d, st.e));
+    });
+    document.getElementById('stNote').textContent = 'Moves ' + (st.active ? 'Stopped' : 'Started');
+    var mins = Math.max(1, Math.ceil((st.e - st.s) / MIN_MS));
+    document.getElementById('stDur').textContent = TU.fmtMins(mins);
+    stopLogBtn.textContent = 'Log ' + TU.fmtMins(mins);
+  }
+  function askStop(t) {
+    if (stopSt) closeStop(null);
+    var it = itemById(t.item), s = Date.parse(t.start);
+    stopSt = { t: t, s: s, e: Date.now(), s0: s, day0: TU.localDay(new Date(s)), active: 1, resolve: null, back: document.activeElement };
+    document.getElementById('stopSub').textContent = (it ? it.title : 'Shared item') + ' · ' + TU.dayLabel(stopSt.day0);
+    stopErr((stopSt.e - s) / MIN_MS > TU.MAX_MINS ? stopCheck(s, stopSt.e) : '');
+    stopPaint();
+    stopBg.classList.add('open');
+    stopIn[1].focus(); stopIn[1].select();
+    return new Promise(function (resolve) { stopSt.resolve = resolve; });
+  }
+  function closeStop(result) {
+    if (!stopSt) return false;
+    var st = stopSt; stopSt = null;
+    stopBg.classList.remove('open');
+    var back = st.back && document.contains(st.back) ? st.back : st.back && st.back.className === 'tb-stop' && document.querySelector('.tb-stop'); // the header pill is rebuilt as it ticks
+    if (back) back.focus({ preventScroll: true });
+    st.resolve(result);
     return true;
   }
-  function saveLong() {
-    var m = TU.parseDuration(longIn.value);
-    if (!m) { longErr.textContent = 'Couldn’t read that time. Try 1h30, 1.5h or 45m (up to 24h).'; longIn.focus(); return; }
-    closeLong({ mins: m });
+  // A typed HH:MM (09:30, 9:30, 0930) for box i. Keeps the box's day; for Stopped also tries the day before
+  // and for Started the day after (a timer that crossed midnight). Wrong values are refused with a message.
+  function commitTyped(i) {
+    var st = stopSt, txt = stopIn[i].value.trim(), m = /^(\d{1,2})[:.]?(\d{2})$/.exec(txt);
+    if (!m || +m[1] > 23 || +m[2] > 59) { stopErr('Type a time like 09:30.'); stopIn[i].value = hm(i ? st.e : st.s); return false; }
+    var base = new Date(i ? st.e : st.s), err = '';
+    if (+m[1] === base.getHours() && +m[2] === base.getMinutes()) { stopErr(''); stopIn[i].value = hm(base); return true; } // same minute: keep the seconds
+    for (var k = 0; k < 2; k++) {
+      var c = new Date(base.getFullYear(), base.getMonth(), base.getDate() + (i ? -k : k), +m[1], +m[2]).getTime();
+      var msg = i ? stopCheck(st.s, c) : stopCheck(c, st.e);
+      if (!k) err = msg;
+      if (!msg) { if (i) st.e = c; else st.s = c; stopErr(''); stopPaint(); return true; }
+    }
+    stopErr(err); stopIn[i].value = hm(i ? st.e : st.s);
+    return false;
   }
-  document.getElementById('longOk').addEventListener('click', saveLong);
-  document.getElementById('longDiscard').addEventListener('click', function () { closeLong({ discard: true }); });
-  document.getElementById('longCancel').addEventListener('click', function () { closeLong(null); });
-  longBg.addEventListener('click', function (e) { if (e.target === longBg) closeLong(null); });
-  longIn.addEventListener('input', function () { longErr.textContent = ''; });
-  longIn.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); saveLong(); } });
+  function stopLog() {
+    var st = stopSt; if (!st) return;
+    var active = document.activeElement;
+    if (active === stopIn[0] || active === stopIn[1]) { if (!commitTyped(active === stopIn[1] ? 1 : 0)) return; st = stopSt; }
+    var msg = stopCheck(st.s, st.e, true);
+    if (msg) { stopErr(msg); return; }
+    closeStop({ mins: Math.max(1, Math.ceil((st.e - st.s) / MIN_MS)), day: TU.localDay(new Date(st.s)), start: st.s !== st.s0 ? new Date(st.s).toISOString() : '' });
+  }
+  stopBg.addEventListener('focusin', function (e) {
+    var box = e.target.closest && e.target.closest('.st-box');
+    if (box && stopSt) { stopSt.active = +box.dataset.i; stopPaint(); }
+  });
+  stopBg.addEventListener('change', function (e) {
+    var i = stopIn.indexOf(e.target); if (i >= 0 && stopSt) commitTyped(i);
+  });
+  stopBg.addEventListener('input', function () { stopErr(''); });
+  stopBg.addEventListener('click', function (e) {
+    if (!stopSt) return;
+    if (e.target === stopBg) return closeStop(null);
+    var box = e.target.closest('.st-box');
+    if (box && e.target.tagName !== 'INPUT') stopIn[+box.dataset.i].focus();
+    var n = e.target.closest('[data-n]');
+    if (n && !n.disabled) {
+      var d = +n.dataset.n * MIN_MS;
+      if (stopSt.active) stopSt.e += d; else stopSt.s += d;
+      stopErr(''); stopPaint();
+    }
+  });
+  document.getElementById('stLog').addEventListener('click', stopLog);
+  document.getElementById('stKeep').addEventListener('click', function () { closeStop(null); });
+  document.getElementById('stDiscard').addEventListener('click', function () { closeStop({ discard: true }); });
+  // Enter logs (unless a button has focus: then it does its own thing); Tab stays inside the window.
+  function trapTab(e, bg) {
+    var f = Array.prototype.filter.call(bg.querySelectorAll('input, button'), function (x) { return !x.disabled; });
+    if (!f.length) return;
+    var first = f[0], last = f[f.length - 1];
+    if (e.shiftKey && (document.activeElement === first || !bg.contains(document.activeElement))) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && (document.activeElement === last || !bg.contains(document.activeElement))) { e.preventDefault(); first.focus(); }
+  }
+  stopBg.addEventListener('keydown', function (e) {
+    if (e.key === 'Tab') trapTab(e, stopBg);
+    else if (e.key === 'Enter' && !e.isComposing && e.target.tagName !== 'BUTTON') { e.preventDefault(); stopLog(); }
+  });
+
+  /* Back after 30+ minutes away with a timer running: "I stopped" opens the Stop window, "Yes, keep going" carries on.
+     "Away" is the time since the app was last visible, kept in localStorage so it also works after the tab was closed. */
+  var SEEN_KEY = 'tb-seen', AWAY_MINS = 30;
+  var backBg = document.getElementById('backBg');
+  var backBack = null, backOpen = false;
+  function checkAway() {
+    var t = board.timer, last = +pref(SEEN_KEY, 0);
+    if (!boardLoaded || !t || !last || backOpen || stopSt) return;
+    if (Date.now() - last < AWAY_MINS * MIN_MS || Date.parse(t.start) > last) return; // not away long, or started since (e.g. on a phone)
+    var it = itemById(t.item);
+    document.getElementById('backMsg').innerHTML = 'Your timer on <b>' + esc(it ? it.title : 'a shared item') + '</b> has been running for ' + TU.fmtMins(timerMins(t, Date.now())).replace(' ', '\u00a0') + '.';
+    backBack = document.activeElement; backOpen = true;
+    backBg.classList.add('open');
+    document.getElementById('backStopped').focus();
+  }
+  function closeBack() {
+    if (!backOpen) return false;
+    backOpen = false; backBg.classList.remove('open');
+    if (backBack && document.contains(backBack)) backBack.focus({ preventScroll: true });
+    return true;
+  }
+  // Once per away period: the window checks, then last-seen moves to now.
+  function touchAway() { if (!boardLoaded) return; checkAway(); setPref(SEEN_KEY, String(Date.now())); }
+  setInterval(function () { if (document.visibilityState === 'visible') touchAway(); }, MIN_MS);
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible') touchAway(); else if (boardLoaded) setPref(SEEN_KEY, String(Date.now()));
+  });
+  document.getElementById('backStopped').addEventListener('click', function () { closeBack(); stopTimer(); });
+  document.getElementById('backKeep').addEventListener('click', closeBack);
+  backBg.addEventListener('keydown', function (e) { if (e.key === 'Tab') trapTab(e, backBg); });
 
   /* The running timer in the header, on every page. Only its text changes each second. */
   var timerBarEl = document.getElementById('timerBar');
@@ -2285,6 +2410,93 @@
   var timeErr = { where: '', msg: '' };       // 'add' or 'edit' + the message under it
   function resetTimeState() { timeDraft = { d: '', y: '', n: '', c: '' }; timeEdit = null; timeErr = { where: '', msg: '' }; timeOlderOpen = false; timeAll = false; }
   var TIME_CAP = 5;
+  /* A styled date control for the time rows: a button showing the day, and a small month grid (no native picker).
+     The value stays 'YYYY-MM-DD' in timeDraft.y / timeEdit.y. Any date can be picked, as with the field it replaced. */
+  function dateLabel(day) {
+    var t = todayStr();
+    if (day === t) return 'Today';
+    if (day === TU.addDays(t, -1)) return 'Yesterday';
+    return TU.dayLabel(day) + (day.slice(0, 4) === t.slice(0, 4) ? '' : ' ' + day.slice(0, 4));
+  }
+  function dateBtnHTML(f, day, dis) {
+    return '<button type="button" class="sel-btn te-date" data-f="' + f + '" data-v="' + esc(day) + '" aria-haspopup="dialog" aria-expanded="false" aria-label="Date: ' + esc(dateLabel(day)) + '"' + (dis ? ' disabled' : '') + '>' +
+      '<span class="sel-val">' + esc(dateLabel(day)) + '</span>' + ICON.cal + '</button>';
+  }
+  var dpEl = document.createElement('div');
+  dpEl.className = 'dp'; dpEl.hidden = true; dpEl.setAttribute('role', 'dialog'); dpEl.setAttribute('aria-label', 'Choose a date');
+  document.body.appendChild(dpEl);
+  var dpSt = null; // { btn, sel, focus } while open; focus is the day the keyboard is on
+  var MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  function dpRender(keepFocus) {
+    var f = TU.addDays(dpSt.focus, 0), y = +f.slice(0, 4), m = +f.slice(5, 7) - 1, today = todayStr();
+    var first = new Date(y, m, 1), lead = (first.getDay() + 6) % 7, days = new Date(y, m + 1, 0).getDate();
+    var h = '<div class="dp-top"><button type="button" data-dp="today">Today</button><button type="button" data-dp="yesterday">Yesterday</button></div>' +
+      '<div class="dp-head"><button type="button" class="dp-nav" data-dp="prev" aria-label="Previous month">' + ICON.chevl + '</button>' +
+      '<span class="dp-month" aria-live="polite">' + MONTH_NAMES[m] + ' ' + y + '</span>' +
+      '<button type="button" class="dp-nav" data-dp="next" aria-label="Next month">' + ICON.chevr + '</button></div><div class="dp-grid" role="grid">';
+    ['M', 'T', 'W', 'T', 'F', 'S', 'S'].forEach(function (d) { h += '<span class="dp-dow" aria-hidden="true">' + d + '</span>'; });
+    for (var i = 0; i < lead; i++) h += '<span></span>';
+    for (var d = 1; d <= days; d++) {
+      var ds = y + '-' + (m + 1 < 10 ? '0' : '') + (m + 1) + '-' + (d < 10 ? '0' : '') + d;
+      h += '<button type="button" class="dp-day' + (ds === dpSt.sel ? ' sel' : '') + (ds === today ? ' today' : '') + '" data-d="' + ds + '" tabindex="' + (ds === f ? 0 : -1) +
+        '" aria-label="' + esc(TU.dowFull(ds) + ' ' + d + ' ' + MONTH_NAMES[m] + ' ' + y) + '"' + (ds === dpSt.sel ? ' aria-pressed="true"' : '') + '>' + d + '</button>';
+    }
+    dpEl.innerHTML = h + '</div>';
+    if (keepFocus) { var b = dpEl.querySelector('.dp-day[data-d="' + f + '"]'); if (b) b.focus({ preventScroll: true }); }
+  }
+  function openDate(btn) {
+    closeDate(false);
+    var sel = btn.dataset.v || todayStr();
+    dpSt = { btn: btn, sel: sel, focus: /^\d{4}-\d{2}-\d{2}$/.test(sel) ? sel : todayStr() };
+    btn.setAttribute('aria-expanded', 'true');
+    dpRender(false); dpEl.hidden = false;
+    var r = btn.getBoundingClientRect(), pw = dpEl.offsetWidth, ph = dpEl.offsetHeight;
+    var top = r.bottom + 6; if (top + ph > window.innerHeight - 8) top = Math.max(8, r.top - ph - 6);
+    dpEl.style.left = Math.min(Math.max(8, r.left), window.innerWidth - pw - 8) + 'px'; dpEl.style.top = top + 'px';
+    var s = dpEl.querySelector('.dp-day[tabindex="0"]'); if (s) s.focus({ preventScroll: true });
+  }
+  function closeDate(restore) {
+    if (!dpSt) return false;
+    var btn = dpSt.btn; dpSt = null; dpEl.hidden = true; dpEl.innerHTML = '';
+    btn.setAttribute('aria-expanded', 'false');
+    if (restore && document.contains(btn)) btn.focus({ preventScroll: true });
+    return true;
+  }
+  function pickDate(day) {
+    var btn = dpSt.btn, f = btn.dataset.f;
+    if (f === 'add-day') timeDraft.y = day; else if (timeEdit && f === 'ed-day') timeEdit.y = day;
+    btn.dataset.v = day;
+    btn.querySelector('.sel-val').textContent = dateLabel(day);
+    btn.setAttribute('aria-label', 'Date: ' + dateLabel(day));
+    if (timeErr.msg) { timeErr = { where: '', msg: '' }; detailEl.querySelectorAll('.te-err').forEach(function (el) { el.textContent = ''; }); }
+    closeDate(true);
+  }
+  function dpMove(days, months) {
+    var d = TU.toDate(dpSt.focus);
+    dpSt.focus = months ? TU.localDay(new Date(d.getFullYear(), d.getMonth() + months, Math.min(d.getDate(), new Date(d.getFullYear(), d.getMonth() + months + 1, 0).getDate()))) : TU.addDays(dpSt.focus, days);
+    dpRender(true);
+  }
+  dpEl.addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b || !dpSt) return;
+    var a = b.dataset.dp, t = todayStr();
+    if (b.dataset.d) pickDate(b.dataset.d);
+    else if (a === 'today') pickDate(t);
+    else if (a === 'yesterday') pickDate(TU.addDays(t, -1));
+    else if (a === 'prev' || a === 'next') { dpMove(0, a === 'next' ? 1 : -1); var nb = dpEl.querySelector('[data-dp="' + a + '"]'); if (nb) nb.focus({ preventScroll: true }); }
+  });
+  dpEl.addEventListener('keydown', function (e) {
+    if (!dpSt) return;
+    var day = e.target.classList && e.target.classList.contains('dp-day');
+    var step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
+    if (day && step) { e.preventDefault(); dpMove(step, 0); }
+    else if (day && (e.key === 'PageUp' || e.key === 'PageDown')) { e.preventDefault(); dpMove(0, e.key === 'PageUp' ? -1 : 1); }
+    else if (e.key === 'Tab') { e.preventDefault(); closeDate(true); }
+  });
+  document.addEventListener('click', function (e) {
+    if (dpSt && document.contains(e.target) && !dpEl.contains(e.target) && !dpSt.btn.contains(e.target)) closeDate(false); // (a clicked grid button may already be re-rendered away)
+  });
+  window.addEventListener('resize', function () { closeDate(false); });
+
   function catSelectHTML(f, val, dis) {
     return '<select class="te-in te-cat-in" data-btn="sel-te" data-f="' + f + '" aria-label="Timesheet category" title="Timesheet category"' + (dis ? ' disabled' : '') + '>' +
       TU.CATS.map(function (c) { return '<option' + (c === val ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select>';
@@ -2305,14 +2517,15 @@
     if (timeEdit && timeEdit.tid === e.id) {
       return '<li class="te editing" data-tid="' + esc(e.id) + '"><div class="te-edit">' +
         '<input type="text" class="te-in" data-f="ed-dur" value="' + esc(timeEdit.d) + '" maxlength="12" autocomplete="off" aria-label="Duration">' +
-        '<input type="date" class="te-in" data-f="ed-day" value="' + esc(timeEdit.y) + '" aria-label="Date">' + catSelectHTML('ed-cat', timeEdit.c) +
+        dateBtnHTML('ed-day', timeEdit.y) + catSelectHTML('ed-cat', timeEdit.c) +
         '<input type="text" class="te-in te-wide" data-f="ed-note" value="' + esc(timeEdit.n) + '" maxlength="200" autocomplete="off" placeholder="Note (optional)" aria-label="Note">' +
         '<span class="te-btns"><button type="button" class="btn sm primary" data-dact="time-save">Save</button>' +
         '<button type="button" class="btn sm" data-dact="time-cancel">Cancel</button></span></div>' + timeErrHTML('edit') + '</li>';
     }
-    return '<li class="te" data-tid="' + esc(e.id) + '"><button type="button" class="te-main" title="Click to edit" aria-label="Edit time entry: ' + esc(label) + '">' +
-      '<span class="te-day">' + TU.dayLabel(e.day) + '</span><span class="te-dur">' + TU.fmtMins(e.mins) + '</span><span class="te-cat">' + esc(TU.catOf(e)) + '</span>' +
-      (e.note ? '<span class="te-note">' + esc(e.note) + '</span>' : '') + '</button>' +
+    return '<li class="te" data-tid="' + esc(e.id) + '"><button type="button" class="te-main" title="Click to edit" aria-label="' + esc(label) + '">' +
+      '<span class="te-day">' + TU.dayLabel(e.day) + '</span><span class="te-dur">' + TU.fmtMins(e.mins) + '</span><span class="te-cat" title="' + esc(TU.catOf(e)) + '">' + esc(TU.catOf(e)) + '</span>' +
+      (e.note ? '<span class="te-note" title="' + esc(e.note) + '">' + esc(e.note) + '</span>' : '') + '</button>' +
+      '<button type="button" class="te-ed" aria-label="Edit time entry: ' + esc(label) + '" title="Edit">' + ICON.pencil + '</button>' +
       '<button type="button" class="te-rm" aria-label="Remove time entry: ' + esc(label) + '" title="Remove">&times;</button></li>';
   }
   function timeSectionHTML(it) {
@@ -2326,7 +2539,7 @@
     h += '</div>';
     h += '<div class="te-add">' +
       '<input type="text" class="te-in" data-f="add-dur" value="' + esc(timeDraft.d) + '" maxlength="12" autocomplete="off" aria-label="Time to add, for example 1h30, 1.5h, 1:30 or 45m" title="For example 1h30, 1.5h, 1:30 or 45m" placeholder="+ Add time"' + (full ? ' disabled' : '') + '>' +
-      '<input type="date" class="te-in" data-f="add-day" value="' + esc(timeDraft.y || todayStr()) + '" aria-label="Date"' + (full ? ' disabled' : '') + '>' +
+      dateBtnHTML('add-day', timeDraft.y || todayStr(), full) +
       catSelectHTML('add-cat', timeDraft.c || TU.lastCat(it), full) +
       '<input type="text" class="te-in te-wide" data-f="add-note" value="' + esc(timeDraft.n) + '" maxlength="200" autocomplete="off" aria-label="Note (optional)" placeholder="Note (optional)"' + (full ? ' disabled' : '') + '>' +
       '<button type="button" class="btn sm" data-dact="time-add"' + (full ? ' disabled' : '') + '>Add</button></div>';
@@ -2547,6 +2760,8 @@
       else if (e.target.closest('.lk-open')) openSnippetPage(lsid);
       return;
     }
+    var dbtn = e.target.closest('.te-date');
+    if (dbtn && detailId) { if (dpSt && dpSt.btn === dbtn) closeDate(true); else openDate(dbtn); return; }
     var td = e.target.closest('[data-dact^="time"], [data-dact^="timer"]');
     if (td && detailId) {
       var tact = td.dataset.dact;
@@ -2565,7 +2780,7 @@
     if (teRow && detailId && !teRow.classList.contains('editing')) {
       var tid = teRow.dataset.tid;
       if (e.target.closest('.te-rm')) removeTime(tid);
-      else if (e.target.closest('.te-main')) {
+      else if (e.target.closest('.te-main, .te-ed')) {
         var tit = itemById(detailId), te = tit && timeEntryOf(tit, tid);
         if (te) {
           timeEdit = { tid: tid, d: TU.fmtMins(te.mins), y: te.day, n: te.note || '', c: TU.catOf(te) };
@@ -2621,7 +2836,7 @@
       endStepEdit(t, e.key === 'Enter');
       var r2 = sid && stepRow(sid), b = r2 && r2.querySelector('.sub-text');
       if (b) b.focus();
-    } else if (t.dataset && t.dataset.f) {
+    } else if (t.dataset && t.dataset.f && !t.classList.contains('te-date')) { // (Enter on the date button opens its calendar)
       var tf = t.dataset.f, editing = tf.indexOf('ed-') === 0;
       if (e.key === 'Enter' && !e.isComposing) {
         e.preventDefault();
@@ -4897,7 +5112,7 @@
     tsExactBtn.setAttribute('aria-checked', String(tsExact));
     tsCopyBtn.disabled = tsCsvBtn.disabled = !d.entries.length;
     // Hoot looks after the Timesheet
-    var longRun = !!board.timer && timerMins(board.timer, Date.now()) > LONG_TIMER_MINS;
+    var longRun = !!board.timer && timerMins(board.timer, Date.now()) > LONG_RUN_MINS;
     var hl = TU.weekHealth(today, tsBoardMins(), coMins());
     document.getElementById('tsHealth').innerHTML = Crew.enabled() ? tsHealthHTML(hl) : '';
     hootMood = Crew.timesheetMood(hl, longRun);
@@ -5011,9 +5226,11 @@
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape') {
       if (closePop(true)) return;
+      if (closeDate(true)) return;
+      if (closeStop(null)) return;
+      if (closeBack()) return;
       if (closePicker(true)) return;
       if (closeConfirm(false)) return;
-      if (closeLong(null)) return;
       if (closePh()) return;
       if (closeDocView()) return;
       if (docBg.classList.contains('open')) return closeDocs();

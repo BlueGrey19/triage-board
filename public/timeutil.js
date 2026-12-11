@@ -124,6 +124,6 @@
   return {
     weekHealth: weekHealth, dowFull: dowFull, CATS: CATS, lastCat: lastCat, catOf: catOf,
     MAX_MINS: MAX_MINS, parseDuration: parseDuration, fmtMins: fmtMins, roundUp15: roundUp15,
-    localDay: localDay, weekStart: weekStart, addDays: addDays, dayLabel: dayLabel, dowShort: dowShort, fmtClock: fmtClock
+    toDate: toDate, localDay: localDay, weekStart: weekStart, addDays: addDays, dayLabel: dayLabel, dowShort: dowShort, fmtClock: fmtClock
   };
 });

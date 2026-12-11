@@ -127,6 +127,28 @@ test('stop: logs the entry, clears the timer; retries and unknown ids', async ()
   assert.equal(B().timer.id, 't-bbb-0002', 'still running');
 });
 
+test('stop and switch: a corrected start is used for the entry; a future or bad one is ignored', async () => {
+  await setup();
+  await api('POST', '/api/timer/start', { item: A1, start: '2026-11-24T09:00:00.000Z', id: 't-aaa-0001' });
+  const fix = { id: 't-aaa-0001', mins: 30, day: '2026-11-24', start: '2026-11-24T09:20:00.000Z' };
+  assert.equal((await api('POST', '/api/timer/stop', fix)).status, 200);
+  assert.equal(item(A1).time[0].start, '2026-11-24T09:20:00.000Z');
+  assert.equal((await api('POST', '/api/timer/stop', fix)).status, 200); // retry: still one entry
+  assert.equal(item(A1).time.length, 1);
+  // switching: the stop part carries the corrected start
+  await api('POST', '/api/timer/start', { item: B2, start: '2026-11-24T10:00:00.000Z', id: 't-bbb-0002' });
+  await api('POST', '/api/timer/start', { item: A1, start: '2026-11-24T10:30:00.000Z', id: 't-aaa-0003',
+    stop: { mins: 20, day: '2026-11-24', start: '2026-11-24T10:10:00.000Z' } });
+  assert.equal(item(B2).time[0].start, '2026-11-24T10:10:00.000Z');
+  // in the future or not a date: the timer's own start is kept
+  const future = new Date(Date.now() + 3600e3).toISOString();
+  await api('POST', '/api/timer/stop', { id: 't-aaa-0003', mins: 5, day: '2026-11-24', start: future });
+  assert.equal(item(A1).time[1].start, '2026-11-24T10:30:00.000Z');
+  await api('POST', '/api/timer/start', { item: B2, start: '2026-11-24T11:00:00.000Z', id: 't-bbb-0004' });
+  await api('POST', '/api/timer/stop', { id: 't-bbb-0004', mins: 5, day: '2026-11-24', start: 'nonsense' });
+  assert.equal(item(B2).time[1].start, '2026-11-24T11:00:00.000Z');
+});
+
 test('cancel: clears without logging; idempotent', async () => {
   let n = await setup();
   await api('POST', '/api/timer/start', { item: A1, start: '2026-11-24T09:00:00.000Z', id: 't-aaa-0001' });

@@ -1,4 +1,4 @@
-// Time tracking in the browser: the timer, switching, entries in the popup, the 10-hour check,
+// Time tracking in the browser: the timer, the Stop window, welcome back, switching, entries in the popup,
 // offline, and the Timesheet page. Time is controlled with page.clock (the server's clock is real).
 const fs = require('fs');
 const path = require('path');
@@ -71,6 +71,7 @@ test.describe('timer', () => {
     // 2. switch to the other item: the first gets an entry, only one timer runs
     await page.clock.runFor(24 * MIN + 18 * 1000); // 25:00 in total
     await card('Beta task').locator('[data-act="timer-start"]').click();
+    await page.click('#stLog'); // switching asks first
     ok(/Stopped “Alpha task” \(25m\) · started “Beta task”/.test(await txt(page.locator('.toast'))), 'toast: ' + await txt(page.locator('.toast')));
     ok(await page.locator('.trun').count() === 1 && /Beta task/.test(await txt(bar)), 'one timer, on Beta');
     ok((await txt(card('Alpha task').locator('.ttl'))) === '25m', 'Alpha shows 25m');
@@ -81,6 +82,7 @@ test.describe('timer', () => {
     // 3. stop from the header: 3m10s is logged as 4m
     await page.clock.runFor(3 * MIN + 10 * 1000);
     await bar.locator('.tb-stop').click();
+    await page.click('#stLog');
     ok(await bar.isHidden(), 'chip hides when stopped');
     await saved();
     ok(entries('i-tt-bbb2').length === 1 && entries('i-tt-bbb2')[0].mins === 4 && disk().timer === undefined, 'stopped: 4m saved, no timer');
@@ -108,7 +110,22 @@ test.describe('timer', () => {
     const row90 = () => page.locator('#timeSec .te', { hasText: '1h 30m' });
     await row90().locator('.te-main').click();
     await page.fill('#timeSec [data-f="ed-dur"]', '2h');
-    await page.fill('#timeSec [data-f="ed-day"]', '2026-11-24');
+    const dayBtn = page.locator('#timeSec [data-f="ed-day"]');
+    ok(await page.locator('#timeSec input[type="date"]').count() === 0 && (await txt(dayBtn)) === 'Today', 'styled date button, no native date input: ' + await txt(dayBtn));
+    await dayBtn.click();
+    ok(await page.locator('.dp:not([hidden])').count() === 1 && /November 2026/.test(await txt(page.locator('.dp-month'))) && await page.locator('.dp-day.sel[data-d="2026-11-25"].today').count() === 1, 'calendar opens on the entry\'s month, today ringed and selected');
+    await page.keyboard.press('ArrowLeft');
+    ok(await page.evaluate(() => document.activeElement.dataset.d) === '2026-11-24', 'arrow keys move the day');
+    await page.keyboard.press('Escape');
+    ok(await page.locator('.dp:not([hidden])').count() === 0 && await page.locator('#timeSec .te.editing').count() === 1 && await page.evaluate(() => document.activeElement === document.querySelector('#timeSec [data-f="ed-day"]')), 'Escape closes only the calendar and returns focus to the button');
+    await dayBtn.click();
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('Enter');
+    ok((await txt(dayBtn)) === 'Yesterday', 'Enter picks: ' + await txt(dayBtn));
+    await dayBtn.click(); await page.click('.dp [data-dp="prev"]'); await page.click('.dp-day[data-d="2026-10-31"]');
+    ok((await txt(dayBtn)) === 'Sat 31 Oct', 'previous month works: ' + await txt(dayBtn));
+    await dayBtn.click(); await page.click('.dp [data-dp="yesterday"]');
+    ok((await txt(dayBtn)) === 'Yesterday', 'the Yesterday shortcut');
     await page.fill('#timeSec [data-f="ed-note"]', 'Spec review');
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => /Spec review/.test(document.querySelector('#timeSec .te-list').textContent));
@@ -134,6 +151,7 @@ test.describe('timer', () => {
     await page.keyboard.press('t');
     ok(await bar.isVisible() && /Alpha task/.test(await txt(bar)), 'T starts the timer on the open item');
     await page.keyboard.press('t');
+    await page.click('#stLog');
     ok(await bar.isHidden(), 'T stops it');
     await saved();
 
@@ -152,10 +170,10 @@ test.describe('timer', () => {
 
 /* ---------------------------------------------------------------- long timers */
 
-test.describe('long timer', () => {
+test.describe('stop window, long timers', () => {
   test.use({ seed: { projects: ['Alpha'], projectColors: {}, items: [item('i-tt-aaa1', 'Alpha task', 'Alpha'), item('i-tt-bbb2', 'Beta task', 'Alpha')] } });
 
-  test('over 10 hours asks first', async ({ browser, app }, testInfo) => {
+  test('asks first, fixes the start, keeps running, discards', async ({ browser, app }, testInfo) => {
     const { ok, done } = checks(testInfo);
     const ctx = await browser.newContext(CTX);
     const page = await ctx.newPage();
@@ -163,49 +181,56 @@ test.describe('long timer', () => {
     page.on('pageerror', e => errors.push(e.message));
     const { disk, saved, card, entries, bar, open } = helpers(page, app);
     await open();
-    const dlg = page.locator('#longBg');
+    const dlg = page.locator('#stopBg');
 
-    // edit the time, then save
+    // the Stop window shows the measured time; fix the start, then log
     await card('Alpha task').locator('[data-act="timer-start"]').click();
     await saved();
     const day1 = disk().timer.start.slice(0, 10);
     await page.clock.fastForward('11:00:00');
+    await page.click('#backKeep'); // a long jump with the timer running: Welcome back asks (checked below)
     await bar.locator('.tb-stop').click();
-    ok(await dlg.isVisible(), 'dialog opens for 11 hours');
-    ok(/11h/.test(await page.textContent('#longMsg')) && (await page.inputValue('#longIn')) === '11h', 'shows the measured time: ' + await page.inputValue('#longIn'));
+    ok(await dlg.isVisible(), 'window opens for 11 hours');
+    ok((await page.textContent('#stLog')) === 'Log 11h' && (await page.textContent('#stDur')) === '11h', 'shows the measured time: ' + await page.textContent('#stLog'));
     ok(await bar.isVisible() && !disk().items[0].time, 'nothing saved yet, timer still running');
-    await page.fill('#longIn', 'lots');
-    await page.keyboard.press('Enter');
-    ok(/Couldn’t read/.test(await page.textContent('#longErr')) && await dlg.isVisible(), 'bad time is refused');
-    await page.fill('#longIn', '8h');
-    await page.click('#longOk');
-    ok(await dlg.isHidden() && await bar.isHidden(), 'dialog closes, timer stopped');
+    await page.fill('#stIn0', 'lots');
+    await page.keyboard.press('Tab');
+    ok(/Type a time like/.test(await page.textContent('#stErr')) && await dlg.isVisible(), 'bad time is refused');
+    ok(/^\d\d:\d\d$/.test(await page.inputValue('#stIn0')), 'the box goes back to the last good time: ' + await page.inputValue('#stIn0'));
+    await page.fill('#stIn0', '12:01');
+    await page.keyboard.press('Tab');
+    ok((await page.textContent('#stLog')) === 'Log 8h', 'typing a new Started changes the time to log: ' + await page.textContent('#stLog'));
+    await page.click('#stLog');
+    ok(await dlg.isHidden() && await bar.isHidden(), 'window closes, timer stopped');
     await saved();
     ok(entries('i-tt-aaa1').length === 1 && entries('i-tt-aaa1')[0].mins === 480 && entries('i-tt-aaa1')[0].day === day1, 'edited 8h saved on the start day');
+    ok(entries('i-tt-aaa1')[0].start === day1 + 'T12:01:00.000Z', 'and the corrected start is the entry start: ' + entries('i-tt-aaa1')[0].start);
 
     // Esc keeps it running
     await card('Alpha task').locator('[data-act="timer-start"]').click();
     await saved();
     await page.clock.fastForward('12:00:00');
+    await page.click('#backKeep'); // a long jump with the timer running: Welcome back asks (checked below)
     await bar.locator('.tb-stop').click();
     await page.keyboard.press('Escape');
     ok(await dlg.isHidden() && await bar.isVisible(), 'Esc leaves the timer running');
     await bar.locator('.tb-stop').click();
-    await page.click('#longCancel');
+    await page.click('#stKeep');
     ok(await bar.isVisible(), 'Keep running leaves it running');
 
-    // starting another item while the running one is over 10 hours: asked first, then it starts
+    // starting another item: asked first, then it starts
     await card('Beta task').locator('[data-act="timer-start"]').click();
-    ok(await dlg.isVisible(), 'switching away from a very long timer asks first');
-    await page.click('#longOk'); // keep the measured time (12h)
+    ok(await dlg.isVisible(), 'switching away from a timer asks first');
+    await page.click('#stLog'); // keep the measured time (12h)
     await page.waitForFunction(() => /Beta task/.test(document.querySelector('#timerBar').textContent));
     await saved();
     ok(entries('i-tt-aaa1').some(e => e.mins === 720) && disk().timer.item === 'i-tt-bbb2', '12h logged, Beta now running');
 
     // discard
     await page.clock.fastForward('13:00:00');
+    await page.click('#backKeep'); // a long jump with the timer running: Welcome back asks (checked below)
     await bar.locator('.tb-stop').click();
-    await page.click('#longDiscard');
+    await page.click('#stDiscard');
     ok(await bar.isHidden(), 'discarded');
     await saved();
     ok(disk().timer === undefined && !entries('i-tt-bbb2').length, 'discard logs nothing');
@@ -216,6 +241,7 @@ test.describe('long timer', () => {
     await page.clock.runFor(7 * MIN);
     await card('Alpha task').locator('[data-act="more"]').click();
     await page.click('#pop [data-a="archive"]');
+    await page.click('#stLog');
     await saved();
     ok(disk().timer === undefined && !disk().items.some(i => i.id === 'i-tt-aaa1'), 'timer cleared, item archived');
     const arch = JSON.parse(fs.readFileSync(path.join(app.dataDir, 'archive.json'), 'utf8'));
@@ -223,6 +249,193 @@ test.describe('long timer', () => {
     ok(archived && archived.time.some(e => e.mins === 7) && archived.time.length === 3, 'the archived item kept its entries, incl. the 7m just logged');
 
     ok(errors.length === 0, 'no page errors ' + errors.join(' | '));
+    await ctx.close();
+    done();
+  });
+});
+
+/* ---------------------------------------------------------------- the Stop window */
+
+test.describe('stop window', () => {
+  test.use({ seed: { projects: ['Alpha'], projectColors: {}, items: [item('i-tt-aaa1', 'Alpha task', 'Alpha'), item('i-tt-bbb2', 'Beta task', 'Alpha')] } });
+
+  test('nudges, limits, corrected start, midnight, Enter', async ({ browser, app }, testInfo) => {
+    const { ok, done } = checks(testInfo);
+    const ctx = await browser.newContext(CTX);
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    const { disk, saved, card, entries, bar, open } = helpers(page, app);
+    await open(); // paused at 09:01 on Wed 25 Nov (UTC); the timer starts then
+    const dlg = page.locator('#stopBg');
+    const val = id => page.inputValue(id);
+    const nudge = n => page.click('#stopBg [data-n="' + n + '"]');
+    const activeBox = () => page.evaluate(() => document.querySelector('#stopBg .st-box.active').dataset.i);
+
+    await card('Alpha task').locator('[data-act="timer-start"]').click();
+    await saved();
+    await page.clock.runFor(60 * MIN); // now 10:01
+    await bar.locator('.tb-stop').click();
+    ok(await dlg.isVisible() && (await dlg.locator('[role="dialog"]').getAttribute('aria-modal')) === 'true', 'every stop opens the window');
+    ok((await page.textContent('#stopSub')) === 'Alpha task · Wed 25 Nov', 'subtitle: ' + await page.textContent('#stopSub'));
+    ok(await val('#stIn0') === '09:01' && await val('#stIn1') === '10:01', 'Started and Stopped prefilled: ' + await val('#stIn0') + ' / ' + await val('#stIn1'));
+    ok(await activeBox() === '1' && (await page.textContent('#stLog')) === 'Log 1h', 'Stopped is active; ' + await page.textContent('#stLog'));
+    ok(await page.evaluate(() => document.querySelector('#stIn0').type === 'text' && document.querySelector('#stIn1').type === 'text'), 'plain text inputs, no native pickers');
+    ok(await page.locator('#stopBg [data-n="5"]').isDisabled() && await page.locator('#stopBg [data-n="15"]').isDisabled(), 'can\'t nudge Stopped past now');
+
+    // nudges move only the active box
+    await nudge(-15);
+    ok(await val('#stIn1') === '09:46' && await val('#stIn0') === '09:01', 'minus 15 moves Stopped only: ' + await val('#stIn1'));
+    ok((await page.textContent('#stLog')) === 'Log 45m', 'duration follows: ' + await page.textContent('#stLog'));
+    await nudge(15);
+    ok(await val('#stIn1') === '10:01', 'plus 15 moves it back');
+    await page.click('#stIn0');
+    ok(await activeBox() === '0', 'clicking Started makes it active');
+    await nudge(15);
+    ok(await val('#stIn0') === '09:16' && await val('#stIn1') === '10:01', 'nudge now moves Started only: ' + await val('#stIn0'));
+    await page.click('#stIn1');
+    ok(await activeBox() === '1', 'and back to Stopped');
+    for (const n of ['-15', '-15', '-5', '-5']) await nudge(n); // down to 09:21, five minutes after Started
+    ok(await page.locator('#stopBg [data-n="-5"]').isDisabled() && await page.locator('#stopBg [data-n="-15"]').isDisabled(), 'minus is disabled at the one-minute floor');
+    await page.fill('#stIn1', '10:30');
+    await page.keyboard.press('Tab');
+    ok(/later than now/.test(await page.textContent('#stErr')) && await val('#stIn1') === '09:21', 'a typed time after now is refused: ' + await page.textContent('#stErr'));
+    await page.fill('#stIn1', '09:10');
+    await page.keyboard.press('Tab');
+    ok(/at least a minute/.test(await page.textContent('#stErr')), 'Stopped before Started is refused: ' + await page.textContent('#stErr'));
+    await page.fill('#stIn1', '10:01');
+    await page.keyboard.press('Tab');
+    ok(await page.textContent('#stErr') === '' && await val('#stIn1') === '10:01', 'a good typed time is accepted');
+
+    // the corrected start is the entry's start and day
+    await page.click('#stLog');
+    ok(await dlg.isHidden() && await bar.isHidden(), 'logging closes the window');
+    await saved();
+    const e1 = entries('i-tt-aaa1');
+    ok(e1.length === 1 && e1[0].mins === 45 && e1[0].start === '2026-11-25T09:16:00.000Z' && e1[0].day === '2026-11-25', 'entry: 45m from the corrected start: ' + JSON.stringify(e1[0]));
+
+    // a timer that crossed midnight: the day shows, a typed Started late the day before works
+    await card('Beta task').locator('[data-act="timer-start"]').click(); // 10:01
+    await saved();
+    await page.clock.fastForward('15:30:00'); // 01:31 on Thu 26
+    await page.click('#backKeep');
+    await bar.locator('.tb-stop').click();
+    ok((await page.textContent('#stDay1')) === 'Thu 26 Nov' && (await page.textContent('#stDay0')) === '', 'the next day is shown next to Stopped');
+    ok((await page.textContent('#stLog')) === 'Log 15h 30m', 'across midnight: ' + await page.textContent('#stLog'));
+    await nudge(-15);
+    ok(await val('#stIn1') === '01:16' && (await page.textContent('#stDay1')) === 'Thu 26 Nov', 'nudges work across midnight');
+    await page.fill('#stIn0', '23:30');
+    await page.keyboard.press('Enter'); // Enter logs
+    await page.waitForSelector('#stopBg:not(.open)', { state: 'attached' });
+    await saved();
+    const e2 = entries('i-tt-bbb2');
+    ok(e2.length === 1 && e2[0].mins === 106 && e2[0].day === '2026-11-25' && e2[0].start === '2026-11-25T23:30:00.000Z', 'Enter logged 23:30 to 01:16 on the start day: ' + JSON.stringify(e2[0]));
+
+    ok(errors.length === 0, 'no page errors ' + errors.join(' | '));
+    await ctx.close();
+    done();
+  });
+
+  test('Tab stays inside, focus comes back', async ({ browser, app }, testInfo) => {
+    const { ok, done } = checks(testInfo);
+    const ctx = await browser.newContext(CTX);
+    const page = await ctx.newPage();
+    const { card, bar, open } = helpers(page, app);
+    await open();
+    await card('Alpha task').locator('[data-act="timer-start"]').click();
+    await bar.locator('.tb-stop').focus();
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('#stopBg.open', { timeout: 3000 }).catch(() => {});
+    ok(await page.locator('#stopBg.open').count() === 1, 'opened from the keyboard');
+    let inside = true;
+    for (let i = 0; i < 12; i++) { await page.keyboard.press('Tab'); inside = inside && await page.evaluate(() => !!document.activeElement.closest('#stopBg')); }
+    ok(inside, 'twelve Tabs never leave the window');
+    await page.keyboard.press('Escape');
+    ok(await page.locator('#stopBg.open').count() === 0 && await bar.isVisible(), 'Escape keeps it running');
+    ok(await page.evaluate(() => document.activeElement.className) === 'tb-stop', 'focus returns to the Stop button');
+    await ctx.close();
+    done();
+  });
+});
+
+/* ---------------------------------------------------------------- welcome back */
+
+test.describe('welcome back', () => {
+  test.use({ seed: { projects: ['Alpha'], projectColors: {}, items: [item('i-tt-aaa1', 'Alpha task', 'Alpha')],
+    timer: { item: 'i-tt-aaa1', start: new Date(NOW.getTime() - 2 * 3600000).toISOString(), id: 't-wb-0001' } } });
+
+  test('after 30+ minutes away, once; "I stopped" opens the Stop window', async ({ browser, app }, testInfo) => {
+    const { ok, done } = checks(testInfo);
+    const ctx = await browser.newContext(CTX);
+    const page = await ctx.newPage();
+    // the next load sees this as the last time the app was visible
+    await page.addInitScript(() => {
+      const v = sessionStorage.getItem('wb-seen');
+      if (v) { localStorage.setItem('tb-seen', v); sessionStorage.removeItem('wb-seen'); }
+    });
+    await page.clock.install({ time: NOW });
+    const seenAt = async minsAgo => { await page.evaluate(v => sessionStorage.setItem('wb-seen', v), String(NOW.getTime() - minsAgo * MIN)); await page.reload(); await page.waitForSelector('#board .card'); };
+    await page.goto(app.baseURL);
+    await page.waitForSelector('#board .card');
+    await page.waitForTimeout(500);
+    ok(await page.locator('#backBg.open').count() === 0, 'no window when nothing was stored');
+
+    await seenAt(10);
+    await page.waitForTimeout(800);
+    ok(await page.locator('#backBg.open').count() === 0, 'away only 10 minutes: no window');
+    await seenAt(180); // gone before the timer even started (e.g. it was started on a phone)
+    await page.waitForTimeout(800);
+    ok(await page.locator('#backBg.open').count() === 0, 'timer started after the last visit: no window');
+
+    await seenAt(40);
+    await page.waitForSelector('#backBg.open');
+    const msg = ((await page.textContent('#backMsg')) || '').replace(/\s+/g, ' ');
+    ok(/Your timer on Alpha task has been running for 2h( 1m)?\./.test(msg) && (await page.textContent('#backTitle')) === 'Welcome back! Still working on it?', 'text: ' + msg);
+    ok(await page.evaluate(() => document.activeElement.id) === 'backStopped', 'I stopped has focus');
+    await page.click('#backKeep');
+    ok(await page.locator('#backBg.open').count() === 0 && await page.locator('#timerBar').isVisible(), 'Yes, keep going: closes, timer keeps running');
+    ok(Number(await page.evaluate(() => localStorage.getItem('tb-seen'))) >= NOW.getTime() - 1000, 'last seen moved on, so it does not ask again');
+
+    await seenAt(40);
+    await page.waitForSelector('#backBg.open');
+    await page.click('#backStopped');
+    ok(await page.locator('#backBg.open').count() === 0 && await page.locator('#stopBg.open').count() === 1, 'I stopped: swaps to the Stop window');
+    ok(/^\d\d:\d\d$/.test(await page.inputValue('#stIn1')) && (await page.evaluate(() => document.querySelector('#stopBg .st-box.active').dataset.i)) === '1', 'Stopped is active, filled with now');
+    ok(/^Log 2h( 1m)?$/.test(await page.textContent('#stLog')), 'ready to nudge back: ' + await page.textContent('#stLog'));
+    await ctx.close();
+    done();
+  });
+});
+
+/* ---------------------------------------------------------------- the entry list */
+
+test.describe('entry list', () => {
+  const t = (id, day, mins, extra) => Object.assign({ id, day, mins, cat: 'Build' }, extra || {});
+  test.use({ seed: { projects: ['Alpha'], projectColors: {}, items: [item('i-tt-aaa1', 'Alpha task', 'Alpha', { time: [
+    t('t-el-0001', '2026-11-25', 75, { note: 'A very long note that goes on and on so it has to be cut with an ellipsis in the popup list' }),
+    t('t-el-0002', '2026-11-24', 30, { cat: 'Testing & Troubleshooting' })
+  ] })] } });
+
+  test('a pencil on every entry opens the edit row', async ({ browser, app }, testInfo) => {
+    const { ok, done } = checks(testInfo);
+    const ctx = await browser.newContext(CTX);
+    const page = await ctx.newPage();
+    const { card, open } = helpers(page, app);
+    await open();
+    await card('Alpha task').click();
+    await page.waitForSelector('#timeSec .te');
+    const row = page.locator('#timeSec .te', { hasText: '1h 15m' });
+    const pencil = row.locator('.te-ed');
+    ok(/^Edit time entry: /.test(await pencil.getAttribute('aria-label')), 'pencil label: ' + await pencil.getAttribute('aria-label'));
+    ok((await row.locator('.te-note').getAttribute('title')).startsWith('A very long note'), 'full note in the tooltip');
+    ok(await row.locator('.te-note').evaluate(n => n.scrollWidth > n.clientWidth), 'the long note is cut with an ellipsis');
+    const box = await pencil.boundingBox();
+    ok(box.width >= 32 && box.height >= 32, 'pencil hit area ' + box.width + 'x' + box.height);
+    await pencil.click();
+    ok(await page.locator('#timeSec .te.editing [data-f="ed-dur"]').isVisible() && (await page.inputValue('#timeSec [data-f="ed-dur"]')) === '1h 15m', 'the pencil opens the edit row');
+    await page.click('#timeSec [data-dact="time-cancel"]');
+    await page.locator('#timeSec .te', { hasText: '30m' }).locator('.te-main').click();
+    ok(await page.locator('#timeSec .te.editing').count() === 1, 'clicking the entry still opens it');
     await ctx.close();
     done();
   });
@@ -249,6 +462,7 @@ test.describe('offline', () => {
     ok(await bar.isVisible() && /Beta task/.test(await bar.textContent()), 'timer shows while offline');
     await page.clock.runFor(5 * MIN);
     await bar.locator('.tb-stop').click();
+    await page.click('#stLog');
     await page.waitForFunction(() => /Offline · 2 changes waiting/.test(document.querySelector('#boardView [data-sync]').textContent));
     ok(await bar.isHidden(), 'stopped while offline');
     ok(((await card('Beta task').locator('.ttl').textContent()) || '').trim() === '5m', 'card shows the logged time while offline');

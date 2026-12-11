@@ -94,12 +94,19 @@ Track how long each item takes, then use the **Timesheet** page to report it.
   message says so, e.g. *Stopped “A” (25m) · started “B”*.
 - A running timer shows as `● 0:42` on its card and in a bar at the top of **every
   page**, with a **Stop** button. Click the item's name in the bar to open it.
-- Stopping logs the time since you started, rounded up to the next whole minute, on the
-  day you started. The timer keeps running if you close the browser, because it is saved
-  with your board.
-- **Over 10 hours?** You are asked first, in case you forgot to stop it: save the time as
-  measured, type a corrected time, or discard it. *Keep running* (or `Esc`) leaves it
-  running.
+- **Every stop opens the Stop window** (the Stop buttons, switching to another item, and
+  archiving, closing or deleting an item that is being timed). It shows **Started** and
+  **Stopped** and the **Time to log**. Forgot to stop for lunch? Click a box (it gets a
+  purple outline), then use **−15, −5, +5, +15** to move just that time, or type it as
+  `HH:MM`. Stopped can't be later than now or before Started. If the timer ran past
+  midnight the day shows next to the time. **Log 3h 20m** (or `Enter`) saves it: the entry
+  starts at the Started time you chose, on that day. **Discard** throws the timer away.
+  **Keep running** (or `Esc`) closes the window and the timer carries on. When you switch
+  items, the old one is confirmed first, then the new one starts.
+- The timer keeps running if you close the browser, because it is saved with your board.
+- **Welcome back.** If you come back after 30 minutes or more away with a timer running,
+  a small window asks *Still working on it?* **Yes, keep going** carries on. **I stopped**
+  opens the Stop window, so you can nudge Stopped back to when you really finished.
 - Archiving an item, closing a project or moving a project to a new stage logs a timer
   running on an affected item first, so its time goes along. Deleting an item deletes its
   time with it.
@@ -110,8 +117,8 @@ Track how long each item takes, then use the **Timesheet** page to report it.
   **Add time** row. Type how long, optionally pick another day and add a note, then press
   **Enter**. These all work: `90`, `45m`, `2h`, `1h30`, `1h 30m`, `1.5h`, `1:30`.
   An entry is between 1 minute and 24 hours.
-- Click an entry to **edit** its time, day or note (Enter saves, Esc cancels). **×**
-  removes it, with Undo. An item holds up to 500 entries.
+- Click an entry, or its **pencil**, to **edit** its time, day or note (Enter saves, Esc
+  cancels). **×** removes it, with Undo. Long notes are cut short in the list; hover to see them in full. An item holds up to 500 entries.
 - Cards show the total next to a clock icon, e.g. 2h 15m.
 
 **Timesheet page** (in the sidebar, below Archive)

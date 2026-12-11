@@ -172,6 +172,7 @@ test.describe('shared', () => {
     await card('i-sh-j3').locator('[data-act="timer-start"]').click();
     await wait(() => own().timer && own().timer.shared === 'matt/triage-shared-joint' && own().timer.item === 'i-sh-j3', 'shared timer on own board');
     await page.locator('#timerBar .tb-stop').click();
+    await page.click('#stLog');
     await wait(() => st('i-sh-j3').length === 1 && !own().timer, 'timer logged into sharedTime');
     ok(noTime(), 'shared board.json has no time after the timer');
 

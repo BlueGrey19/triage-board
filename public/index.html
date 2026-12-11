@@ -580,18 +580,41 @@
   </div>
 </div>
 
-<!-- A timer that ran for a long time: save, change or discard -->
-<div class="modal-bg" id="longBg">
-  <div class="modal long" role="alertdialog" aria-modal="true" aria-labelledby="longTitle" aria-describedby="longMsg">
-    <h2 id="longTitle">Check this timer</h2>
-    <p class="c-msg" id="longMsg"></p>
-    <div class="fld"><label for="longIn">Time to log</label><input id="longIn" autocomplete="off" maxlength="12"></div>
-    <p class="merr" id="longErr" role="alert"></p>
+<!-- Every Stop: check or fix the start and stop times, then log, discard or keep running -->
+<div class="modal-bg" id="stopBg">
+  <div class="modal stopw" role="dialog" aria-modal="true" aria-labelledby="stopTitle" aria-describedby="stopSub">
+    <h2 id="stopTitle">Stop timer</h2>
+    <p class="psub" id="stopSub"></p>
+    <div class="st-boxes">
+      <div class="st-box" data-i="0"><label for="stIn0">Started</label><input id="stIn0" class="st-in" inputmode="numeric" autocomplete="off" maxlength="5" placeholder="HH:MM"><span class="st-day" id="stDay0"></span></div>
+      <div class="st-box" data-i="1"><label for="stIn1">Stopped</label><input id="stIn1" class="st-in" inputmode="numeric" autocomplete="off" maxlength="5" placeholder="HH:MM"><span class="st-day" id="stDay1"></span></div>
+    </div>
+    <div class="st-nudge" role="group" aria-label="Move the highlighted time">
+      <button type="button" class="btn" data-n="-15" aria-label="15 minutes earlier">&minus;15</button>
+      <button type="button" class="btn" data-n="-5" aria-label="5 minutes earlier">&minus;5</button>
+      <button type="button" class="btn" data-n="5" aria-label="5 minutes later">+5</button>
+      <button type="button" class="btn" data-n="15" aria-label="15 minutes later">+15</button>
+      <span class="st-note" id="stNote" aria-live="polite"></span>
+    </div>
+    <div class="st-dur"><span>Time to log</span><strong id="stDur"></strong></div>
+    <p class="merr" id="stErr" role="alert"></p>
     <div class="macts">
-      <button class="btn danger" id="longDiscard">Discard</button>
+      <button type="button" class="btn danger" id="stDiscard">Discard</button>
       <span class="grow"></span>
-      <button class="btn" id="longCancel">Keep running</button>
-      <button class="btn primary" id="longOk">Save</button>
+      <button type="button" class="btn" id="stKeep">Keep running</button>
+      <button type="button" class="btn primary" id="stLog">Log</button>
+    </div>
+  </div>
+</div>
+
+<!-- Back after 30+ minutes away with a timer running -->
+<div class="modal-bg" id="backBg">
+  <div class="modal back" role="alertdialog" aria-modal="true" aria-labelledby="backTitle" aria-describedby="backMsg">
+    <h2 id="backTitle">Welcome back! Still working on it?</h2>
+    <p class="c-msg" id="backMsg"></p>
+    <div class="macts">
+      <button type="button" class="btn primary" id="backStopped">I stopped</button>
+      <button type="button" class="btn" id="backKeep">Yes, keep going</button>
     </div>
   </div>
 </div>
