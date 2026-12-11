@@ -1554,7 +1554,7 @@
   function applyCrew() { crewSw.setAttribute('aria-pressed', String(Crew.enabled())); }
   crewSw.addEventListener('click', function () {
     Crew.setEnabled(!Crew.enabled()); applyCrew();
-    render(); renderSnippets();
+    render(); renderSnippets(); applyRoam();
   });
   Crew.onWake(Crew.refresh);
   applyCrew();
@@ -3885,7 +3885,23 @@
       myRole = role; showUnitCard(); unitChanged(); render(); toast('You’re an ' + ROLE_NAME[role] + '.', true);
     }, function (e) { refreshMyUnit().then(unitChanged); toast(unitsErr(e)); });
   }
-  function setUnit(u) { var was = JSON.stringify(myUnit && myUnit.char); myUnit = u || null; showUnitCard(); if (page === 'timesheet' && was !== JSON.stringify(myUnit && myUnit.char)) renderHoot(); }
+  function setUnit(u) { var was = JSON.stringify(myUnit && myUnit.char); myUnit = u || null; showUnitCard(); applyRoam(); if (page === 'timesheet' && was !== JSON.stringify(myUnit && myUnit.char)) renderHoot(); }
+  /* Roam: my unit's character leaves its spot by Hoot and wanders the app (roam.js). Each person turns it on
+     for themselves, per browser like Show crew; it needs a unit and the crew showing. */
+  function roamKey() { return 'tb-roam:' + who; }
+  function roamOn() { return pref(roamKey(), 'off') === 'on'; }
+  function roaming() { return unitsOn && !!myUnit && Crew.enabled() && roamOn(); }
+  function applyRoam() {
+    var was = Roam.on();
+    Roam.set(roaming() ? myUnit.char : null);
+    if (was !== Roam.on() && page === 'timesheet') renderHoot(); // it leaves, or comes back to, the bench by Hoot
+  }
+  function roamHTML() {
+    return '<div class="acct-roam"><button type="button" class="ts-toggle" id="acRoam" role="switch" aria-checked="' + roamOn() + '" aria-describedby="acRoamNote">' +
+      '<span class="ts-toggle-lab">Roam</span><i class="crew-sw-knob" aria-hidden="true"></i></button>' +
+      '<span class="psub" id="acRoamNote">' + (Crew.enabled() ? 'Your character wanders around the app and plays hide and seek. Only you see it.'
+        : 'Your character wanders around the app. Turn on Show crew to see it.') + '</span></div>';
+  }
   function unitsErr(e) { return e.code === 'units-off' ? 'Units aren’t set up on this server yet.' : sharingErr(e); }
   // Re-read the unit list; true when my unit changed.
   function refreshMyUnit() {
@@ -3926,7 +3942,7 @@
       h += '<div class="acct-unit"><h3>Your unit</h3><div class="acct-unit-top">' + charHTML(myUnit.char, 64) +
         '<div><b>' + esc(myUnit.name) + '</b><span class="acct-members">' + myUnit.members.length + (myUnit.members.length === 1 ? ' member: ' : ' members: ') +
         esc(myUnit.members.map(function (m) { return '@' + m; }).join(', ')) + '</span></div></div>' +
-        achievementsHTML(myUnit) +
+        roamHTML() + achievementsHTML(myUnit) +
         '<div class="acct-btns">' + (se ? '<button class="btn sm" id="acRename">Rename</button><button class="btn sm" id="acChange">Change character</button>' : '') +
         '<button class="btn sm danger" id="acLeave">Leave unit</button></div></div>';
     } else if (unitsOn && myRole) {
@@ -3978,6 +3994,7 @@
     else if (b.id === 'acJoin') openJoin();
     else if (b.id === 'acRename') openRename();
     else if (b.id === 'acLeave') leaveUnit();
+    else if (b.id === 'acRoam') { setPref(roamKey(), roamOn() ? 'off' : 'on'); b.setAttribute('aria-checked', String(roamOn())); applyRoam(); }
   });
   document.getElementById('ucSe').addEventListener('click', function () { chooseRole('se'); });
   document.getElementById('ucAgent').addEventListener('click', function () { chooseRole('agent'); });
@@ -5187,7 +5204,7 @@
   function renderHoot() {
     var hootEl = document.getElementById('tsHoot'), hero = hootEl.parentNode;
     hootEl.classList.toggle('wide', Crew.patchWide(hero.clientWidth));
-    Crew.setBuddy(unitsOn && myUnit ? myUnit.char : null); // his unit's character walks with him on the wide patch
+    Crew.setBuddy(unitsOn && myUnit && !roaming() ? myUnit.char : null); // his unit's character walks with him on the wide patch, unless it's out roaming
     hootEl.innerHTML = Crew.patchHTML(hootMood, hootW || 200);
     var w = Crew.layout(hootEl.clientWidth).w;
     if (hootEl.clientWidth && w !== (hootW || 200)) { hootEl.innerHTML = Crew.patchHTML(hootMood, w); }
@@ -5607,6 +5624,7 @@
     appEl.classList.toggle('gated', on);
     gateEl.hidden = !on;
     if (on) {
+      Roam.set(null); // signed out or setting up: no one to roam for
       document.getElementById('boardView').hidden = true;
       document.getElementById('snippetsView').hidden = true;
       document.getElementById('archiveView').hidden = true;
@@ -5693,7 +5711,7 @@
     showPage(location.hash === '#snippets' ? 'snippets' : location.hash === '#archive' ? 'archive' : location.hash === '#timesheet' ? 'timesheet' : location.hash === '#race' ? 'race' : 'board');
     loadBoard();
     fetchInvites(); // the session's count shows until this answers
-    showUnitCard(); syncUnit();
+    showUnitCard(); syncUnit(); applyRoam();
     raceReport().then(checkRaceDot);
     if (!snipsLoaded) loadSnippets(); // for the sidebar count
     flush(); // send anything left over from last time (or from before signing in again)
