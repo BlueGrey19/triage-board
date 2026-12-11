@@ -260,6 +260,11 @@
           <div class="title-row">
             <h1>Archive</h1>
             <button type="button" class="live" data-sync data-state="ok"><i aria-hidden="true"></i><span class="sync-txt">Saved locally</span></button>
+            <div class="seg-toggle" role="group" aria-label="Whose items" id="archAgSw" hidden>
+              <button data-ag="mine" aria-pressed="true">Mine <i></i></button>
+              <button data-ag="agents" aria-pressed="false">Agents <i></i></button>
+              <button data-ag="both" aria-pressed="false">Both</button>
+            </div>
           </div>
         </div>
       </div>
@@ -427,6 +432,7 @@
       <div class="fld"><label for="qaGroup">Group <span class="opt">(optional)</span></label><input id="qaGroup" placeholder="e.g. Books, Analytics" maxlength="80" autocomplete="off"></div>
     </div>
     <div class="fld qa-shared"><label for="qaNote">Description for every item <span class="opt">(optional)</span></label><textarea id="qaNote" rows="2" maxlength="800" placeholder="Added to each item, before its own description"></textarea></div>
+    <div class="fld" id="qaAgFld" hidden><label class="shu"><input type="checkbox" id="qaAg"> Add for agents <span class="opt">(Agents on this project will see them)</span></label></div>
     <div class="qa-head"><b id="qaCount" aria-live="polite"></b></div>
     <div class="qa-prev" id="qaPrev"></div>
     <div class="macts">
