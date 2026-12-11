@@ -146,10 +146,11 @@ Hovering over it keeps it open. `Ctrl+Z` does the same while the message is show
 
 ## Project stages
 
-Every project moves through the same delivery stages:
+Every project moves through the same delivery stages. New projects start in Discovery; projects that already existed stay where they were (Implementation unless you moved them):
 
 | Stage | Suggested groups |
 |---|---|
+| Discovery | Scoping, Scoping Meeting, Solution Presentation |
 | Implementation | Development, Configuration |
 | Go Live | Training, Customer Testing, Defect Resolution |
 | Acceptance | Final Review, Project Closure |

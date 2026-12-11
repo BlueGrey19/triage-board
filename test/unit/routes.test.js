@@ -366,3 +366,15 @@ test('snippet links: link, unlink, limits and 404s', async () => {
   assert.equal(gh.files['snippets/lim-3.md'], undefined);
   assert.equal(gh.files['board.json'], before);
 });
+
+test('a project with no stage entry is at Implementation; a new project starts in Discovery', async () => {
+  useStore({ projects: ['Old'], items: [] });
+  assert.equal(require('../../lib/model').projectStage(await store.getBoard(), 'Old'), 'implementation');
+  assert.equal((await api('POST', '/api/projects', { name: 'Fresh' })).status, 200);
+  assert.equal(B().projectStages.Fresh, 'discovery');
+  assert.equal(B().projectStages.Old, undefined);
+  // adding it again leaves it alone, even after it moved on
+  await api('POST', '/api/projects/Fresh/stage', { stage: 'golive' });
+  await api('POST', '/api/projects', { name: 'fresh' });
+  assert.equal(B().projectStages.Fresh, 'golive');
+});

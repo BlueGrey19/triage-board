@@ -69,11 +69,11 @@ test('stages', async ({ browser, app }, testInfo) => {
   /* ---------- 1. the track only shows for a project ---------- */
   await goProject('Milltrans');
   ok(await page.locator('#stageBar').isVisible(), 'stage track visible on a project');
-  ok(same(await segTexts(), ['Implementation', 'Go Live', 'Acceptance', 'Hypercare']), 'track has the four stages in order');
+  ok(same(await segTexts(), ['Discovery', 'Implementation', 'Go Live', 'Acceptance', 'Hypercare']), 'track has the five stages in order');
   ok(await curSeg() === 'Implementation (current stage)', 'current segment has aria-current + label');
   ok(await page.locator('.stage-seg[aria-current="step"]').count() === 1, 'exactly one aria-current step');
   ok((await nextBtn()).trim() === 'Move to Go Live', 'button reads Move to Go Live');
-  ok(await page.locator('.stage-seg svg').count() === 0, 'no check icons at the first stage');
+  ok(await page.locator('.stage-seg svg').count() === 1, 'only Discovery is ticked at Implementation');
   await goProject('Alpha');
   ok(await page.locator('#stageBar').isVisible(), 'track shows for Alpha too');
   await page.click('#navBoard');
@@ -106,7 +106,7 @@ test('stages', async ({ browser, app }, testInfo) => {
   ok(await card('i-st-d1').count() === 0 && await card('i-st-d2').count() === 0, 'done items leave the board straight away');
   ok(await curSeg() === 'Go Live (current stage)', 'track now at Go Live');
   ok((await nextBtn()).trim() === 'Move to Acceptance', 'button now Move to Acceptance');
-  ok(await page.locator('.stage-seg.done').count() === 1 && await page.locator('.stage-seg.done svg').count() === 1, 'earlier stage styled complete with a check');
+  ok(await page.locator('.stage-seg.done').count() === 2 && await page.locator('.stage-seg.done svg').count() === 2, 'earlier stages styled complete with a check');
   await st();
   let bd = disk(), ar = arc();
   ok(bd.projectStages.Milltrans === 'golive', 'board.projectStages.Milltrans = golive');
@@ -196,7 +196,7 @@ test('stages', async ({ browser, app }, testInfo) => {
   ok(disk().projectStages.Milltrans === 'hypercare', 'stage is hypercare');
   ok(['i-st-o1'].every(id => bItem(id).stage === 'implementation') && byTitle('New G1').stage === 'golive', 'unfinished keep their stages');
   ok((await nextBtn()).trim() === 'Close project', 'at Hypercare the button reads Close project');
-  ok(await page.locator('.stage-seg.done').count() === 3, 'three completed stages');
+  ok(await page.locator('.stage-seg.done').count() === 4, 'four completed stages');
   ok(await card('i-st-o1').locator('.stagechip').count() === 1 && await card(byTitle('New G1').id).locator('.stagechip').textContent() === 'Go Live', 'earlier-stage chips on cards left behind');
 
   /* ---------- 7. step back ---------- */
@@ -240,7 +240,7 @@ test('stages', async ({ browser, app }, testInfo) => {
   await page.click('#navArchive'); await page.waitForSelector('#archList .arch-row');
   ok(await page.locator('#archStage').count() === 1, 'Archive has a stage filter');
   const stageOpts = await page.evaluate(() => Array.from(document.getElementById('archStage').options).map(o => o.text));
-  ok(same(stageOpts, ['All stages', 'Implementation', 'Go Live', 'Acceptance', 'Hypercare']), 'stage filter options');
+  ok(same(stageOpts, ['All stages', 'Discovery', 'Implementation', 'Go Live', 'Acceptance', 'Hypercare']), 'stage filter options');
   const rowsAll = await page.locator('#archList .arch-row').count();
   ok(rowsAll === arc().items.length, 'all archived rows listed');
   const chipsOk = await page.evaluate(() => Array.from(document.querySelectorAll('#archList .arch-row')).every(r => r.querySelector('.meta .stagechip')));
@@ -430,4 +430,34 @@ test('stages', async ({ browser, app }, testInfo) => {
   });
 
   done();
+});
+
+test.describe('new projects start in Discovery', () => {
+  test.use({ seed: { projects: ['Old'], projectColors: {}, items: [] } });
+  test('Discovery is current, Move to Implementation drops the entry', async ({ browser, app }, testInfo) => {
+    const { ok, done } = checks(testInfo);
+    const disk = () => JSON.parse(fs.readFileSync(path.join(app.dataDir, 'board.json'), 'utf8'));
+    const saved = () => page.waitForFunction(() => document.querySelector('#boardView [data-sync]').dataset.state === 'ok', null, { timeout: 15000 });
+    const ctx = await browser.newContext({ viewport: { width: 1300, height: 900 } });
+    const page = await ctx.newPage();
+    await page.goto(app.baseURL);
+    await page.waitForSelector('#newProj');
+    await page.click('#navProjects [data-v="Old"]');
+    ok(await page.locator('.stage-seg[aria-current="step"]').getAttribute('aria-label') === 'Implementation (current stage)', 'an old project stays at Implementation');
+    await page.click('#newProj');
+    await page.fill('#npName', 'Fresh');
+    await page.click('#npGo');
+    await page.locator('#navProjects [data-v="Fresh"]').click();
+    ok(await page.locator('.stage-seg[aria-current="step"]').getAttribute('aria-label') === 'Discovery (current stage)', 'new project is in Discovery');
+    await saved();
+    ok(disk().projectStages.Fresh === 'discovery', 'discovery stored on disk');
+    ok(((await page.locator('.stage-next').textContent()) || '').trim() === 'Move to Implementation', 'button reads Move to Implementation');
+    await page.click('.stage-next');
+    await page.waitForSelector('#confirmBg.open'); await page.click('#cOk');
+    await saved();
+    ok(!('Fresh' in disk().projectStages), 'Implementation is the default: entry removed');
+    ok(await page.locator('.stage-seg[aria-current="step"]').getAttribute('aria-label') === 'Implementation (current stage)', 'now at Implementation');
+    await ctx.close();
+    done();
+  });
 });

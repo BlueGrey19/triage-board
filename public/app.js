@@ -33,11 +33,13 @@
   ];
   // Same stages, in order, as the server. Activities are the suggested groups.
   var STAGES = [
+    { k: 'discovery', name: 'Discovery', acts: ['Scoping', 'Scoping Meeting', 'Solution Presentation'] },
     { k: 'implementation', name: 'Implementation', acts: ['Development', 'Configuration'] },
     { k: 'golive', name: 'Go Live', acts: ['Training', 'Customer Testing', 'Defect Resolution'] },
     { k: 'acceptance', name: 'Acceptance', acts: ['Final Review', 'Project Closure'] },
     { k: 'hypercare', name: 'Hypercare', acts: ['User Onboarding', 'Support Takeover'] }
   ];
+  var DEFAULT_STAGE = 'implementation'; // no stage entry = this one (new projects start in Discovery)
   var STATUSES = ['open', 'doing', 'testing', 'blocked', 'done'];
   var SLAB = { open: 'Open', doing: 'Doing', testing: 'Testing', blocked: 'Blocked', done: 'Done' };
   var SCOLOR = { open: 'var(--st-open)', doing: 'var(--st-doing)', testing: 'var(--st-testing)', blocked: 'var(--st-blocked)', done: 'var(--st-done)' };
@@ -310,6 +312,8 @@
       case 'proj.add':
         if (!board.projects.some(function (p) { return p.toLowerCase() === b.name.toLowerCase(); })) {
           board.projects.push(b.name);
+          board.projectStages = Object.assign({}, board.projectStages);
+          board.projectStages[b.name] = 'discovery';
           board.projectColors = Object.assign({}, board.projectColors);
           if (b.color) board.projectColors[b.name] = b.color;
         }
@@ -419,7 +423,7 @@
         var c = snap.colors && snap.colors[name];
         if (c) { board.projectColors = Object.assign({}, board.projectColors); board.projectColors[name] = c; }
         var sg = snap.stages && snap.stages[name];
-        if (sg && sg !== STAGES[0].k) { board.projectStages = Object.assign({}, board.projectStages); board.projectStages[name] = sg; }
+        if (sg && sg !== DEFAULT_STAGE) { board.projectStages = Object.assign({}, board.projectStages); board.projectStages[name] = sg; }
       });
     }
     if (archive && scope !== 'board') {
@@ -436,7 +440,7 @@
     if (scope !== 'archive' && board.projects.indexOf(name) >= 0) {
       board.items.forEach(function (it) { if (it.project === name && !it.stage) it.stage = snap.from; });
       board.projectStages = Object.assign({}, board.projectStages);
-      if (op.b.stage === STAGES[0].k) delete board.projectStages[name]; else board.projectStages[name] = op.b.stage;
+      if (op.b.stage === DEFAULT_STAGE) delete board.projectStages[name]; else board.projectStages[name] = op.b.stage;
     }
     moveToArchive(snap, null, null, scope);
   }
@@ -913,7 +917,7 @@
   // A project's current stage; no entry means Implementation.
   function projStage(name) {
     var k = board.projectStages && board.projectStages[name];
-    return stageIdx(k) >= 0 ? k : STAGES[0].k;
+    return stageIdx(k) >= 0 ? k : DEFAULT_STAGE;
   }
   // An item's stage: its own, or else its project's current one ('' without a project).
   function itemStage(it) {
@@ -1252,7 +1256,9 @@
       // No stages: offer the starter items while the project is empty.
       var hi = board.items.some(function (i) { return i.project === IN_HOUSE; }) ? '' :
         '<p class="stage-hint">Your home for work that isn’t a client project.</p>' +
-        '<button type="button" class="btn primary sm" data-starter="1">Add ' + STARTERS.join(', ') + '</button>';
+        (pref('tb-no-starters', '') ? '' : '<span class="starter"><button type="button" class="btn primary sm" data-starter="1">Add ' + STARTERS.join(', ') + '</button>' +
+          '<button type="button" class="starter-x" data-starter-hide="1" aria-label="Hide this suggestion" title="Hide this suggestion">' +
+          '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg></button></span>');
       var yr = new Date().getFullYear();
       if (board.items.some(function (i) { return i.project === IN_HOUSE && (i.time || []).some(function (e) { return e.day < yr + '-01-01'; }); })) {
         hi += '<button type="button" class="btn sm" data-newyear="1" title="Move last year’s In-house time to the Archive and start ' + yr + ' fresh">Start ' + yr + '</button>';
@@ -1321,6 +1327,7 @@
     if (e.target.closest('[data-docs]')) { openDocs(name); return; }
     if (e.target.closest('[data-settings]')) { openSettings(name); return; }
     if (e.target.closest('[data-newyear]')) { startNewYear(); return; }
+    if (e.target.closest('[data-starter-hide]')) { setPref('tb-no-starters', '1'); renderStageBar(); return; }
     if (e.target.closest('[data-starter]')) {
       var items = STARTERS.map(function (t) { return { id: 'i-' + rid(), title: t, project: IN_HOUSE, prio: 'low', cat: t === 'Admin' ? 'admin' : 'training', group: '', status: 'open' }; });
       change({ t: 'item.batch', m: 'POST', u: '/api/items/batch', b: { items: items }, k: items[0].id, label: items.length + ' items' });
@@ -2875,7 +2882,7 @@
   function setStageField(project, stage) {
     var sel = document.getElementById('mStage');
     document.getElementById('mStageFld').hidden = !staged(project);
-    sel.value = staged(project) ? (stage || projStage(project)) : STAGES[0].k;
+    sel.value = staged(project) ? (stage || projStage(project)) : DEFAULT_STAGE;
     syncSelect(sel);
   }
   document.getElementById('mStage').innerHTML = STAGES.map(function (s) { return '<option value="' + s.k + '">' + s.name + '</option>'; }).join('');

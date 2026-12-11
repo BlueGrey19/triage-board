@@ -24,7 +24,7 @@ if (process.env.TRIAGE_NO_DOTENV !== '1') require('./lib/env').loadEnv(path.join
 
 const {
   HttpError, SNIPPET_ID_RE, ITEM_ID_RE, SUBTASK_ID_RE, MAX_SUBTASKS, MAX_SNIPPET_LINKS, sanitizeSubtask,
-  IN_HOUSE, lastCat, TIME_ID_RE, MAX_TIME_ENTRIES, MAX_ENTRY_MINS, validDay, cleanIso, sanitizeTimeEntry, normalizeBoard, cleanPast, SHARED_REPO_RE, LOGIN_RE, isSharedMember, MAX_LOG, cleanProjectColor, STAGES, STAGE_KEYS, projectStage, effectiveStage, oneLine, sanitizeItem, sanitizeSnippet
+  IN_HOUSE, lastCat, TIME_ID_RE, MAX_TIME_ENTRIES, MAX_ENTRY_MINS, validDay, cleanIso, sanitizeTimeEntry, normalizeBoard, cleanPast, SHARED_REPO_RE, LOGIN_RE, isSharedMember, MAX_LOG, cleanProjectColor, STAGES, STAGE_KEYS, DEFAULT_STAGE, projectStage, effectiveStage, oneLine, sanitizeItem, sanitizeSnippet
 } = require('./lib/model');
 const { fmtMins } = require('./public/timeutil');
 const { GitHubError, request, authorizeUrl, exchangeCode, refreshToken } = require('./lib/github');
@@ -335,6 +335,7 @@ app.post('/api/projects', h(async (req, res) => {
   const board = await req.store.mutateBoard(b => {
     if (b.projects.some(p => p.toLowerCase() === name.toLowerCase())) return b;
     b.projects.push(name);
+    b.projectStages[name] = 'discovery';
     const color = cleanProjectColor(req.body && req.body.color);
     if (color) b.projectColors[name] = color;
     return b;
@@ -991,7 +992,7 @@ async function restoreItems(store, archive, items, message, reopen) {
       const c = colorOf(name);
       if (c) b.projectColors[name] = c;
       const rec = recOf(name);
-      if (rec && rec.stage && rec.stage !== STAGE_KEYS[0]) b.projectStages[name] = rec.stage;
+      if (rec && rec.stage && rec.stage !== DEFAULT_STAGE) b.projectStages[name] = rec.stage;
       if (rec && rec.past) (b.projectPast || (b.projectPast = {}))[name] = rec.past;
       if (rec && rec.docs) (b.projectDocs || (b.projectDocs = {}))[name] = rec.docs;
     });
@@ -1059,7 +1060,7 @@ app.post('/api/projects/:name/stage', h(async (req, res) => {
   const change = b => {
     const old = projectStage(b, name);
     b.items.forEach(i => { if (i.project === name && !i.stage) i.stage = old; });
-    if (stage === STAGE_KEYS[0]) delete b.projectStages[name];
+    if (stage === DEFAULT_STAGE) delete b.projectStages[name];
     else b.projectStages[name] = stage;
   };
   if (to < from) {
@@ -1228,7 +1229,7 @@ app.post('/api/shared', h(async (req, res) => {
   await step("Couldn't write the shared board", () => shared.mutateBoard(b => {
     if (!b.projects.includes(name)) b.projects.push(name);
     if (board.projectColors[name]) b.projectColors[name] = board.projectColors[name];
-    if (projectStage(board, name) !== STAGE_KEYS[0]) b.projectStages[name] = projectStage(board, name);
+    if (projectStage(board, name) !== DEFAULT_STAGE) b.projectStages[name] = projectStage(board, name);
     if (board.projectPast && board.projectPast[name]) (b.projectPast || (b.projectPast = {}))[name] = board.projectPast[name];
     sharedDocs.forEach(d => {
       const cur = (b.projectDocs || (b.projectDocs = {}))[name] || (b.projectDocs[name] = []);
