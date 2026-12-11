@@ -109,15 +109,22 @@ test('crew', async ({ browser, app }, testInfo) => {
 
   // 7. Show crew off: nothing drawn anywhere, remembered over a reload
   await page.click('#navBoard');
-  ok(await page.locator('#crewSw').getAttribute('aria-pressed') === 'true', 'switch starts on');
+  ok(await page.locator('.side-foot #crewSw').count() === 0, 'the switch is no longer in the side menu footer');
+  await page.click('#who');
+  ok(await page.locator('#acPrefs #crewSw').getAttribute('aria-pressed') === 'true', 'switch starts on, in the profile Preferences');
   await page.click('#crewSw');
+  await page.click('#acClose');
   ok(await page.locator('.sp').count() === 0 && await page.locator('#crewSw').getAttribute('aria-pressed') === 'false', 'off: no sprites');
   await page.reload(); await page.waitForSelector('#board .card');
+  await page.click('#who');
   ok(await page.locator('.sp').count() === 0 && await page.locator('#crewSw').getAttribute('aria-pressed') === 'false', 'off survives a reload');
+  await page.click('#acClose');
   await page.click('#navSnips'); await page.waitForSelector('#snips .sitem');
   ok(await page.locator('.sp').count() === 0, 'no sprites on the snippets page either');
   await page.click('#navBoard');
+  await page.click('#who');
   await page.click('#crewSw');
+  await page.click('#acClose');
   ok(await page.locator('#board .band-head svg.sp').count() === 4, 'on again: sprites are back');
 
   ok(errors.length === 0, 'no page errors: ' + errors.join(' | '));

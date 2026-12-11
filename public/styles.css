@@ -245,6 +245,7 @@ a { color: var(--acc); }
 
 .who { display: flex; align-items: center; gap: 10px; padding: 4px 6px; min-width: 0; cursor: pointer; border-radius: 10px; }
 .who:hover { background: var(--panel-3); }
+.who-go { margin-left: auto; flex: none; color: var(--text-3); }
 .who:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
 .who img, .who-local { width: 34px; height: 34px; border-radius: 50%; flex: none; }
 .who img { border: 2px solid color-mix(in srgb, var(--purple) 50%, transparent); }
@@ -1293,11 +1294,12 @@ svg.sp { display: block; overflow: visible; fill: none; stroke: none; shape-rend
 /* sign-in / setup */
 .lineup { display: flex; align-items: flex-end; justify-content: center; gap: 6px; margin-bottom: 14px; }
 
-/* Show crew switch (sidebar footer) */
+/* Preference switch rows (profile window) */
+.acct-prefs { display: flex; flex-direction: column; gap: 4px; }
 .crew-sw {
   display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%;
-  padding: 6px 8px 6px 10px; border: 0; border-radius: 10px; background: var(--panel-3); cursor: pointer;
-  color: var(--text-3); font: inherit; font-size: 11.5px; font-weight: 600;
+  padding: 6px 2px; border: 0; background: none; cursor: pointer;
+  color: var(--text-2); font: inherit; font-size: 13px; font-weight: 600;
 }
 .crew-sw:hover { color: var(--text); }
 .crew-sw-knob { position: relative; width: 28px; height: 16px; border-radius: 99px; background: var(--line-2); flex: none; transition: background .15s; }
@@ -1330,8 +1332,9 @@ svg.solid { fill: currentColor; stroke: none; }
   font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums;
 }
 body.timing .main { padding-bottom: calc(100px + env(safe-area-inset-bottom, 0px)); }
-body.timing .toast { bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
-body.timing .update-bar { bottom: calc(132px + env(safe-area-inset-bottom, 0px)); }
+/* while timing, notices stack snugly above the pill and share its centre line */
+body.timing .toast, body.timing .update-bar { left: calc(126px + 50%); bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
+body.timing:has(.update-bar:not([hidden])) .toast { bottom: calc(134px + env(safe-area-inset-bottom, 0px)); }
 .timerbar[hidden] { display: none; }
 .tb-dot, .trun-dot {
   flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--st-doing);
@@ -1580,6 +1583,7 @@ body.timing .update-bar { bottom: calc(132px + env(safe-area-inset-bottom, 0px))
 }
 @media (max-width: 900px) {
   .timerbar { left: 50%; max-width: calc(100vw - 32px); }
+  body.timing .toast, body.timing .update-bar { left: 50%; }
   .ts-stick { top: calc(61px + env(safe-area-inset-top, 0px)); padding: 6px 0 10px; }  /* under the top bar */
 }
 .tsp-top, .tsp-list, .ts-more { display: none; }
@@ -1734,6 +1738,11 @@ body.timing .update-bar { bottom: calc(132px + env(safe-area-inset-bottom, 0px))
 .modal.acct, .modal.ub { max-width: 520px; }
 .acct-me { display: flex; align-items: center; gap: 12px; margin: 10px 0 14px; min-width: 0; }
 .acct-me img { width: 40px; height: 40px; border-radius: 50%; flex: none; }
+/* Title on the left, you (name, repo, picture) on the right */
+.acct-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.acct-head h2 { margin: 0; flex: none; }
+.acct-head .acct-me { flex-direction: row-reverse; text-align: right; margin: 0; }
+.acct-head .who-txt { align-items: flex-end; }
 .acct-unit { padding: 12px; border-radius: 12px; background: var(--panel-2); border: 1px solid var(--line); margin-bottom: 14px; }
 .acct-unit h3 { margin: 0 0 8px; font-size: 12px; font-weight: 700; color: var(--text-2); }
 .acct-unit-top { display: flex; align-items: center; gap: 12px; min-width: 0; }

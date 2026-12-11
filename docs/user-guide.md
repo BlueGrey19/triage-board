@@ -243,7 +243,7 @@ When units are set up, everyone picks a role once, the first time they sign in:
   and fully manages their own private projects. On a shared project the stages are read
   only. Agents can **Leave** a shared project.
 - **Admin:** set by the person running the server (`ADMIN_USERS`), never picked. Admins
-  can do everything an SE can, and in **Your account** a **People** list lets them
+  can do everything an SE can, and in **Your profile** a **People** list lets them
   switch anyone between SE and Agent.
 
 An SE has to be in a unit, so the setup card keeps asking until they create or join one. Your role stays when you leave a unit. Without units there are no roles.
@@ -320,7 +320,7 @@ Small pixel-art characters keep you company. They are decoration only and never 
   makes its column member gasp. Copying a snippet makes the orange Blip cheer. Undo, reloading and changes from another device don't trigger reactions.
 - **Animation:** the crew move for about 6 seconds when something changes, then hold still (calm and worried
   ones keep blinking now and then) until the next change.
-- **Show crew:** a switch at the bottom of the sidebar turns every character off, including the Timesheet's
+- **Show crew:** a switch in **Your profile** (click your name at the bottom of the sidebar) under **Preferences** turns every character off, including the Timesheet's
   health bars. It is remembered per browser, and all the text stays.
 - **Reduced motion:** if your device is set to reduce motion, nothing moves at all, including the blinking.
 

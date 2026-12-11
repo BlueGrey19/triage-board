@@ -138,10 +138,6 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg><span>Dark</span>
         </button>
       </div>
-      <button type="button" class="crew-sw" id="crewSw" aria-pressed="true" title="Show the pixel mascots">
-        <span class="crew-sw-lab">Show crew</span><i class="crew-sw-knob" aria-hidden="true"></i>
-      </button>
-
       <div class="unit-card" id="unitCard" hidden>
         <div class="uc-step" id="ucRole" hidden>
           <b>What’s your role?</b>
@@ -162,7 +158,7 @@
           </div>
         </div>
       </div>
-      <div class="who" id="who" role="button" tabindex="0" title="Your account">
+      <div class="who" id="who" role="button" tabindex="0" title="Your profile">
         <img id="whoAvatar" alt="" width="34" height="34" hidden>
         <span class="who-local" id="whoLocal" aria-hidden="true">
           <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
@@ -172,6 +168,7 @@
           <a id="whoRepo" target="_blank" rel="noopener" hidden></a>
           <span id="whoNote">Saved on this computer</span>
         </div>
+        <svg class="who-go" viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg>
       </div>
     </div>
   </aside>
@@ -488,13 +485,24 @@
   </div>
 </div>
 
-<!-- Your account -->
+<!-- Your profile -->
 <div class="modal-bg" id="acctBg">
   <div class="modal acct" role="dialog" aria-modal="true" aria-labelledby="acTitle">
-    <h2 id="acTitle">Your account</h2>
-    <div class="acct-me">
-      <img id="acAvatar" alt="" width="40" height="40" hidden>
-      <div class="who-txt"><b id="acName"></b><a id="acRepo" target="_blank" rel="noopener" hidden></a><span id="acNote"></span></div>
+    <div class="acct-head">
+      <h2 id="acTitle">Your profile</h2>
+      <div class="acct-me">
+        <img id="acAvatar" alt="" width="40" height="40" hidden>
+        <div class="who-txt"><b id="acName"></b><a id="acRepo" target="_blank" rel="noopener" hidden></a><span id="acNote"></span></div>
+      </div>
+    </div>
+    <div class="acct-unit">
+      <h3>Preferences</h3>
+      <!-- one .crew-sw button per setting (label left, switch right), each with its own id and click handler -->
+      <div class="acct-prefs" id="acPrefs">
+        <button type="button" class="crew-sw" id="crewSw" aria-pressed="true" title="Show the pixel mascots">
+          <span class="crew-sw-lab">Show crew</span><i class="crew-sw-knob" aria-hidden="true"></i>
+        </button>
+      </div>
     </div>
     <div id="acUnit"></div>
     <div class="macts">
