@@ -1238,6 +1238,21 @@ svg.sp { display: block; overflow: visible; fill: none; stroke: none; shape-rend
 @keyframes bdr { 0% { transform: none; } 50% { transform: translateY(-1px); } }
 @keyframes bdbob { 50% { transform: translateY(-1px); } }
 @keyframes bddp { 0% { transform: translateY(0); opacity: 1; } 100% { transform: translateY(2px); opacity: 0; } }
+/* Roam (roam.js): the unit character out wandering the app. It never takes the pointer and fades while the pointer is over it. */
+.roamer { position: fixed; left: 0; top: 0; z-index: 61; width: 32px; height: 32px; pointer-events: none; will-change: transform; transition: opacity .2s; }
+.roamer.under { opacity: .25; }
+.roam-body, .roam-face { display: block; width: 32px; height: 32px; }
+.roam-face.left { transform: scaleX(-1); }
+.roamer.walking .bd-l { animation: bdl .36s steps(1) infinite; }
+.roamer.walking .bd-r { animation: bdr .36s steps(1) infinite; }
+.roamer.walking .bd-nl { animation: bdbob .36s steps(1) infinite; }
+.roamer.hop .roam-body { animation: roamHop .45s ease-out; }
+.roamer.land .uchar { transform-origin: 50% 100%; animation: roamLand .25s ease-out; }
+.roam-heart { position: absolute; left: 9px; top: -16px; animation: roamHeart 1.6s ease-out forwards; }
+@keyframes roamHop { 40% { transform: translateY(-10px); } }
+@keyframes roamLand { 0% { transform: scale(1.12, .82); } 100% { transform: none; } }
+@keyframes roamHeart { 0% { opacity: 0; transform: translateY(4px); } 15%, 70% { opacity: 1; } 100% { opacity: 0; transform: translateY(-10px); } }
+@media (prefers-reduced-motion: reduce) { .roamer, .roamer * { animation: none !important; transition: none !important; } }
 .hoot-face.left { transform: scaleX(-1); }
 .hoot-face.left .hflip { transform-box: fill-box; transform-origin: center; transform: scaleX(-1); }
 .hoot-walker.hop { animation: hootHop .36s ease-out; }

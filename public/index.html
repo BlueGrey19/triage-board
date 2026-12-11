@@ -509,6 +509,10 @@
         <button type="button" class="crew-sw" id="crewSw" aria-pressed="true" title="Show the pixel mascots">
           <span class="crew-sw-lab">Show crew</span><i class="crew-sw-knob" aria-hidden="true"></i>
         </button>
+        <!-- Roam (roam.js): only for people in a unit -->
+        <button type="button" class="crew-sw" id="roamSw" aria-pressed="false" title="Your unit’s character wanders around the app and plays hide and seek. Only you see it." hidden>
+          <span class="crew-sw-lab">Roam</span><i class="crew-sw-knob" aria-hidden="true"></i>
+        </button>
       </div>
     </div>
     <div id="acUnit"></div>
@@ -693,6 +697,7 @@
 <div class="pop" id="pop" role="menu" hidden></div>
 
 <script src="mascot.js" defer></script>
+<script src="roam.js" defer></script>
 <script src="timeutil.js" defer></script>
 <script src="snipvars.js" defer></script>
 <script src="app.js" defer></script>

@@ -319,8 +319,16 @@ Small pixel-art characters keep you company. They are decoration only and never 
   makes the orange Blip cheer. Undo, reloading and changes from another device don't trigger reactions.
 - **Animation:** the crew move for about 6 seconds when something changes, then hold still (calm and worried
   ones keep blinking now and then) until the next change.
+- **Your unit's character** walks with Hoot on his patch when the Timesheet header is wide.
 - **Show crew:** a switch in **Your profile** (click your name at the bottom of the sidebar) under **Preferences** turns every character off, including the Timesheet's
   health bars. It is remembered per browser, and all the text stays.
+- **Roam:** if you're in a unit, **Preferences** also has a **Roam** switch, under Show crew. Turn it on and
+  your unit's character leaves Hoot's patch and wanders around the app instead, on every page. It walks along
+  the tops of panels and columns and hops between them, sits and looks around, and now and then plays hide
+  and seek: it ducks behind something, peeks out, then comes over to your pointer with a heart. It keeps
+  still while you type or a dialog is open, never takes your clicks (click straight through it), and fades
+  while your pointer is over it. Only you see it. It's remembered per person in this browser, and it needs
+  **Show crew** on. With reduced motion it sits still at the bottom of the window.
 - **Reduced motion:** if your device is set to reduce motion, nothing moves at all, including the blinking.
 
 ## Saving and working offline
