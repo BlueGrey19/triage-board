@@ -202,6 +202,8 @@
           var added = Object.assign({ status: 'open', createdAt: new Date().toISOString() }, b);
           if (added.status === 'done') added.doneAt = added.createdAt;
           if (projRepo(added.project)) added._src = projRepo(added.project);
+          if (added._src && (myRole === 'agent' || added.forAgents)) added.ag = myLogin;
+          delete added.forAgents;
           if (!added.stage || !added.project) delete added.stage;
           board.items.push(added);
         }
@@ -212,6 +214,7 @@
           var bi = Object.assign({ status: 'open', createdAt: new Date().toISOString() }, n);
           if (staged(bi.project)) bi.stage = projStage(bi.project); else delete bi.stage;
           if (projRepo(bi.project)) bi._src = projRepo(bi.project);
+          if (bi._src && myRole === 'agent') bi.ag = myLogin;
           board.items.push(bi);
         });
         break;
@@ -650,14 +653,15 @@
       el.title = tip;
       el.setAttribute('aria-label', text + '. ' + tip);
     });
+    nameOnline();
   }
 
   document.addEventListener('click', function (e) {
     if (!e.target.closest('[data-sync]')) return;
     if (syncState === 'pending' || syncState === 'offline') { retryDelay = 0; flush(); }
   });
-  window.addEventListener('online', function () { retryDelay = 0; flush(); });
-  window.addEventListener('offline', function () { if (queue.length && !flushing) setSync('offline'); });
+  window.addEventListener('online', function () { retryDelay = 0; flush(); nameOnline(); });
+  window.addEventListener('offline', function () { if (queue.length && !flushing) setSync('offline'); nameOnline(); });
   // Another tab queued or saved something: keep the count in the label right.
   window.addEventListener('storage', function (e) {
     if (e.key !== QKEY) return;
@@ -769,6 +773,8 @@
     board.projectColors = board.projectColors || {}; board.projectStages = board.projectStages || {};
     (ownBoard.shared || []).forEach(function (s) {
       var d = shared[s.repo], sb = d && d.board; if (!sb) return;
+      // A shared board is one project; if it was renamed there, my entry (which says the old name) follows it.
+      if (sb.projects && sb.projects.length === 1) board.shared.forEach(function (x) { if (x.repo === s.repo) x.name = sb.projects[0]; });
       var keep = (sb.projects || []).filter(function (p) { return board.projects.indexOf(p) < 0; });
       keep.forEach(function (p) {
         board.projects.push(p);
@@ -989,8 +995,22 @@
     if ((it.project === IN_HOUSE) !== ih) return false;
     if (!ih && filters.prio !== 'all' && (it.prio || 'medium') !== filters.prio) return false;
     if (filters.project !== 'all' && (it.project || '(no project)') !== filters.project) return false;
+    if (agentHides(it)) return false;
     if (skip !== 'group' && filters.group !== 'all' && !groupsOf(it).some(function (g) { return sameText(g, filters.group); })) return false;
     return matchesSearch(it);
+  }
+  // Shared items split by who they're for (it.ag = an Agent item, stamped by the server). Agents see only Agent items;
+  // SEs and Admins pick Mine / Agents / Both (agView). Without units or a role nothing is hidden.
+  var agView = pref('tb-agents', 'mine');
+  function agentView() { return !unitsOn || !myRole ? 'both' : myRole === 'agent' ? 'agents' : agView; }
+  function agentHides(it) { var v = agentView(); return !!it._src && (v === 'agents' ? !it.ag : v === 'mine' && !!it.ag); }
+  // A chip with the maker's unit character on an Agent item, in the SE's Both view.
+  function agentChip(it) {
+    if (!it.ag || myRole === 'agent' || agentView() !== 'both') return '';
+    var l = String(it.ag).toLowerCase(), se = admins.indexOf(l) >= 0 || people[l] === 'se';
+    var u = allUnits.filter(function (x) { return x.members.some(function (m) { return m.toLowerCase() === l; }); })[0];
+    return '<span class="chip agchip" title="' + (se ? 'Added for agents by @' : 'Added by @') + esc(it.ag) + (se ? ' (SE)' : ' (Agent)') + '">' +
+      (u ? Crew.unitSvg(u.char, 16, false) : '') + (se ? 'From SE' : '@' + esc(it.ag)) + '</span>';
   }
   function matchesView(it) {
     var st = it.status || 'open';
@@ -1035,6 +1055,7 @@
     h += ih ? '<span class="pill ongoing" title="In-house items stay open all year">Ongoing</span>'
       : '<button class="pill ' + st + '" data-act="status" aria-haspopup="menu" title="Change status">' + SLAB[st] + '</button>';
     if (showProject && it.project) h += projChip(it.project);
+    h += agentChip(it);
     // Items left behind in an earlier stage say so; current-stage items stay clean.
     if (staged(it.project) && stageIdx(itemStage(it)) < stageIdx(projStage(it.project))) h += stageChip(itemStage(it), 'From an earlier stage');
     groupsOf(it).forEach(function (g) {
@@ -1180,6 +1201,25 @@
     var b = e.target.closest('[data-clear]'); if (b) clearFilter(b.dataset.clear);
   });
 
+  // Mine / Agents / Both at the end of the title row: SE and Admin only, and only when shared items are in view.
+  function renderAgentSwitch() {
+    var sw = document.getElementById('agSw');
+    var pool = !unitsOn || myRole === 'agent' || !myRole ? [] : board.items.filter(function (i) { return i._src && (filters.project === 'all' || i.project === filters.project); });
+    sw.hidden = !pool.length;
+    if (sw.hidden) return;
+    var n = { mine: 0, agents: 0 };
+    pool.forEach(function (i) { n[i.ag ? 'agents' : 'mine']++; });
+    sw.querySelectorAll('[data-ag]').forEach(function (b) {
+      var k = b.dataset.ag;
+      b.setAttribute('aria-pressed', String(k === agView));
+      if (k !== 'both') b.querySelector('i').textContent = n[k];
+    });
+  }
+  document.getElementById('agSw').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-ag]'); if (!b) return;
+    agView = b.dataset.ag; setPref('tb-agents', agView); render();
+  });
+
   function render() {
     var scoped = board.items.filter(inScope);
     var showProject = filters.project === 'all';
@@ -1193,6 +1233,7 @@
     else if (filters.project !== 'all') title = esc(filters.project);
     else if (filters.group !== 'all') title = esc(filters.group);
     document.getElementById('boardTitle').innerHTML = title;
+    renderAgentSwitch();
     // One priority on screen: its own crew member leads the page; otherwise Blip does (In-house: the whole crew).
     var soloWho = prioF !== 'all' && Crew.BAND[prioF];
     document.getElementById('boardBlip').innerHTML = ih
@@ -1371,7 +1412,7 @@
 
   /* ---------- sidebar ---------- */
   function renderNav() {
-    var open = board.items.filter(notDone);
+    var open = board.items.filter(function (i) { return notDone(i) && !agentHides(i); });
     var rest = open.filter(function (i) { return i.project !== IN_HOUSE; }); // In-house has its own entry
     document.getElementById('navBoardCount').textContent = rest.length || '';
 
@@ -1451,7 +1492,7 @@
   function sqSections(q) {
     var secs = [];
     function add(label, rows) { if (rows.length) secs.push({ label: label, rows: rows.slice(0, SQ_MAX) }); }
-    add('Items', board.items.filter(function (i) { return sqHas(q, [i.title, i.note, i.group]); }).map(function (i) {
+    add('Items', board.items.filter(function (i) { return !agentHides(i) && sqHas(q, [i.title, i.note, i.group]); }).map(function (i) {
       return { c: pcVar(projColor(i.project)), t: i.title, m: (i.project || 'No project') + ' \u00b7 ' + SLAB[i.status || 'open'],
         go: function () { showPage('board'); openDetail(i.id); } };
     }));
@@ -2972,7 +3013,13 @@
     document.getElementById('mPrioFld').hidden = project === IN_HOUSE;
     document.getElementById('mCatFld').hidden = project !== IN_HOUSE;
   }
-  document.getElementById('mProj').addEventListener('change', function () { setStageField(this.value, ''); setCatField(this.value); });
+  // "Add for agents": SE and Admin, new items on a shared project only.
+  function setAgField(project) {
+    var on = unitsOn && (myRole === 'se' || myRole === 'admin') && !editingId && !!projRepo(project);
+    document.getElementById('mAgFld').hidden = !on;
+    if (!on) document.getElementById('mAg').checked = false;
+  }
+  document.getElementById('mProj').addEventListener('change', function () { setStageField(this.value, ''); setCatField(this.value); setAgField(this.value); });
   function openAdd(prio) {
     editingId = null;
     document.getElementById('mTitle').textContent = 'New item';
@@ -2992,6 +3039,8 @@
     document.getElementById('mCat').value = ihAdd && prio || 'admin';
     setStageField(sel.value, '');
     setCatField(sel.value);
+    document.getElementById('mAg').checked = false;
+    setAgField(sel.value);
     syncSelects();
     modalBg.classList.add('open');
     setTimeout(function () { document.getElementById('mTitleIn').focus(); }, 30);
@@ -3011,6 +3060,7 @@
     document.getElementById('mNote').value = it.note || '';
     setStageField(it.project, itemStage(it));
     setCatField(it.project || '');
+    setAgField(it.project);
     syncSelects();
     modalBg.classList.add('open');
     setTimeout(function () { document.getElementById('mTitleIn').focus(); }, 30);
@@ -3033,6 +3083,8 @@
       stage: ''
     };
     if (payload.project === IN_HOUSE) payload.cat = document.getElementById('mCat').value;
+    var forAgents = !document.getElementById('mAgFld').hidden && document.getElementById('mAg').checked;
+    if (forAgents) payload.forAgents = true;
     if (staged(payload.project)) {
       payload.stage = document.getElementById('mStage').value;
       // An item with no stage of its own that stays in its project's current stage stays stage-less.
@@ -3055,6 +3107,7 @@
       payload.id = 'i-' + rid();
       Crew.react('blip', 'happy');
       change({ t: 'item.add', m: 'POST', u: '/api/items', b: payload, k: payload.id, label: payload.title });
+      if (forAgents) toast('Added for agents. Find it under Agents or Both.', true);
     }
     closeModal();
   });
@@ -3395,9 +3448,10 @@
     if (board.projects.indexOf(name) < 0 && !s) return closeSettings(); // closed, removed or left
     var k = projColor(name), h = '';
     document.getElementById('psTitle').textContent = 'Project settings: ' + name;
-    h += '<div class="acct-unit"><h3>Colour</h3><div class="ps-row"><button class="swatch-btn" data-color-for="' + esc(name) + '" aria-haspopup="menu" aria-expanded="false" ' +
-      'aria-label="Colour for ' + esc(name) + ': ' + colorName(k) + '" title="Colour: ' + colorName(k) + '"><span class="sw" style="--c:' + pcVar(k) + '"></span></button>' +
-      '<span>' + colorName(k) + '</span></div></div>';
+    var nameCard = name !== IN_HOUSE && (!s || canShare()) ? '<div class="acct-unit"><h3>Name</h3><div class="ps-name"><div class="fld"><label class="sr-only" for="psNameIn">Project name</label><input id="psNameIn" maxlength="80" value="' + esc(name) + '"></div>' +
+      '<button class="btn sm" id="psNameSave">Rename</button></div><p class="psub" id="psNameOff" hidden>Renaming needs a connection. Try again once you’re back online.</p><p class="merr" id="psNameErr" role="alert"></p></div>' : '';
+    h += '<div class="ps-pair">' + nameCard + '<div class="acct-unit"><h3>Colour</h3><div class="ps-row"><button class="swatch-btn" data-color-for="' + esc(name) + '" aria-haspopup="menu" aria-expanded="false" ' +
+      'aria-label="Colour for ' + esc(name) + ': ' + colorName(k) + '" title="Colour: ' + colorName(k) + '"><span class="sw" style="--c:' + pcVar(k) + '"></span></button></div></div></div>';
     var shareBtn = '<div class="acct-btns"><button class="btn sm" id="psShare">' + 'Share…' + '</button></div>';
     h += '<div class="acct-unit"><h3>Sharing</h3>';
     if (!s) {
@@ -3424,6 +3478,32 @@
     if (!s) end += '<button class="btn sm danger" id="psRemove">Remove project</button>';
     if (end) h += '<div class="acct-unit"><h3>Finish</h3><div class="acct-btns" style="margin-top:0">' + end + '</div></div>';
     psBody.innerHTML = h;
+    nameOnline();
+  }
+  // Rename can't be queued, so lock it while offline or retrying.
+  function nameOnline() {
+    var inp = document.getElementById('psNameIn');
+    if (!inp) return;
+    var off = syncState === 'pending' || syncState === 'offline' || navigator.onLine === false;
+    inp.disabled = document.getElementById('psNameSave').disabled = off;
+    document.getElementById('psNameOff').hidden = !off;
+  }
+  // Rename: a direct request (needs the connection), then the open view follows the project to its new name.
+  function saveName() {
+    var inp = document.getElementById('psNameIn'), err = document.getElementById('psNameErr'), old = psName, s = sharedOf(old), v = inp.value.trim();
+    if (!v) { err.textContent = 'Type a project name.'; inp.focus(); return; }
+    if (v === old) { err.textContent = ''; return; }
+    if (board.projects.some(function (p) { return p !== old && p.toLowerCase() === v.toLowerCase(); })) { err.textContent = 'That project already exists.'; inp.focus(); return; }
+    err.textContent = '';
+    api('PATCH', (s ? '/api/s/' + s.repo : '/api') + '/projects/' + encodeURIComponent(old), { name: v }).then(function () {
+      return s ? pullShared('board', function () {}) : null; // so the shared copy already has the new name when the view moves
+    }).then(function () {
+      if (filters.project === old) filters.project = v;
+      psName = v;
+      toast('Renamed to ' + v + '.', true);
+      loadSnippets(); // their "Used for" links were renamed too
+      return reloadSharing();
+    }, function (e) { err.textContent = sharingErr(e); });
   }
   // Hours before Triage Board, from the board that holds the project (mine, or the shared repo's).
   function pastOf(name) {
@@ -3453,7 +3533,9 @@
     else if (b.id === 'psClose') closeProject(psName);
     else if (b.id === 'psRemove') removeProject(psName);
     else if (b.id === 'psPastSave') savePast();
+    else if (b.id === 'psNameSave') saveName();
   });
+  psBody.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.id === 'psNameIn') { e.preventDefault(); saveName(); } });
 
   function removeProject(name) {
     var n = board.items.filter(function (i) { return i.project === name; }).length;
@@ -5694,6 +5776,7 @@
     loadBoard();
     fetchInvites(); // the session's count shows until this answers
     showUnitCard(); syncUnit();
+    if (unitsOn) refreshMyUnit().then(function () { if (boardLoaded) render(); }); // the unit list names the characters on Agent items
     raceReport().then(checkRaceDot);
     if (!snipsLoaded) loadSnippets(); // for the sidebar count
     flush(); // send anything left over from last time (or from before signing in again)

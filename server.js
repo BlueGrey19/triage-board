@@ -346,6 +346,7 @@ app.post('/api/projects', h(async (req, res) => {
 // Set a project's accent colour. '' (or any unknown value) resets it to the default.
 app.patch('/api/projects/:name', h(async (req, res) => {
   const name = req.params.name;
+  if (req.body && 'name' in req.body) return res.json(await renameProject(req, res, name, oneLine(req.body.name, 80)));
   const color = cleanProjectColor(req.body && req.body.color);
   const board = await req.store.mutateBoard(b => {
     if (!b.projects.includes(name)) throw new HttpError(404, 'That project no longer exists.');
@@ -355,6 +356,53 @@ app.patch('/api/projects/:name', h(async (req, res) => {
   }, 'Update project colour: ' + name + ' (' + (color || 'default') + ')');
   res.json(board);
 }));
+
+// Rename a project everywhere its name is a key or value: the board, the archive, my snippet links and the current race.
+// On a shared board only that repo changes (the repo name stays); SE/Admin only (anyone with units off).
+// shortcut: the archive, snippets and race are separate files saved after the board, so a failure part way leaves them
+// on the old name (race heals itself on the next report); upgrade by making the retry finish the rest.
+async function renameProject(req, res, from, to) {
+  if (from === IN_HOUSE) throw new HttpError(400, IN_HOUSE + ' is built in and can’t be renamed.');
+  if (!to) throw new HttpError(400, 'Project name required.');
+  if (req.sharedRepo) await seCheck(req, res, 'rename a shared project');
+  const lc = to.toLowerCase(), same = p => p !== from && p.toLowerCase() === lc;
+  const taken = () => new HttpError(409, 'That project already exists.');
+  if (lc === IN_HOUSE.toLowerCase() || (await req.store.getArchive()).projects.some(p => same(p.name))) throw taken();
+  const board = await req.store.mutateBoard(b => {
+    if (!b.projects.includes(from)) throw new HttpError(404, 'That project no longer exists.');
+    if (b.projects.some(same) || (b.shared || []).some(s => same(s.name))) throw taken();
+    const mv = o => { if (o && from in o) { o[to] = o[from]; delete o[from]; } };
+    b.projects = b.projects.map(p => p === from ? to : p);
+    b.items.forEach(i => { if (i.project === from) i.project = to; });
+    [b.projectColors, b.projectStages, b.projectPast, b.projectDocs].forEach(mv);
+    Object.values(b.coTicks || {}).forEach(mv);
+    return b;
+  }, 'Rename project: ' + from + ' to ' + to);
+  const msg = 'Rename project: ' + from + ' to ' + to;
+  await req.store.mutateArchive(a => {
+    a.items.forEach(i => { if (i.project === from) i.project = to; });
+    a.projects.forEach(p => { if (p.name === from) p.name = to; });
+  }, msg);
+  const mine = req.ownStore || req.store; // snippets are private: always the signed-in user's own
+  for (const sn of await mine.listSnippets()) {
+    if (!sn.projects.includes(from)) continue;
+    const f = await mine.getSnippet(sn.id);
+    if (!f) continue;
+    f.snippet.projects = f.snippet.projects.map(p => p === from ? to : p);
+    await mine.putSnippet(f.snippet, f.version, msg);
+  }
+  if (unitsStore()) {
+    const { me } = await sharing(req, res), key = req.sharedRepo || me + '/' + from;
+    await unitsDo(() => unitsStore().mutate(d => {
+      const r = curRace(d), rec = r && !r.endedAt && r.records[key];
+      if (!rec || rec.name !== from) return;
+      rec.name = to;
+      if (!req.sharedRepo) { r.records[me + '/' + to] = rec; delete r.records[key]; }
+      d.race.updatedAt = new Date().toISOString();
+    }, msg)).catch(() => {}); // the next race report puts it right
+  }
+  return board;
+}
 
 // The In-house project stays: it can't be removed, closed or moved through stages.
 function notInHouse(name) {
@@ -505,10 +553,20 @@ function sharedProjectOnly(req, b, project) {
   if (req.sharedRepo && !b.projects.includes(project)) throw new HttpError(400, 'That project isn’t on this shared board.');
 }
 
+// Agent items on a shared board: item.ag = the creator's login, stamped once when the item is created (never looked up
+// later, so a role change moves nothing). An Agent's items always are; an SE's or Admin's when they ask (forAgents).
+// Old items have no ag and count as the SE's. UI separation only: Agents can still read the shared repo.
+async function agentStamp(req, res, ask) {
+  if (!req.sharedRepo || !unitsStore()) return '';
+  const { me } = await sharing(req, res), role = roleOf(await unitsDo(() => unitsStore().read()), me);
+  return role === 'agent' || (ask === true && role) ? me : '';
+}
+
 app.post('/api/items', h(async (req, res) => {
   const body = req.body || {};
   if (!oneLine(body.title, 200)) throw new HttpError(400, 'Title required.');
   const item = sanitizeItem(body, null);
+  const ag = await agentStamp(req, res, body.forAgents);
   // Adding the same id twice (a retried add) keeps the one already saved.
   const saved = await req.store.mutateBoard(b => {
     sharedProjectOnly(req, b, item.project);
@@ -516,6 +574,7 @@ app.post('/api/items', h(async (req, res) => {
     if (existing) return existing;
     // New items start in their project's current stage.
     if (item.project && item.project !== IN_HOUSE && !item.stage) item.stage = projectStage(b, item.project);
+    if (ag) item.ag = ag;
     b.items.push(item);
     return item;
   }, 'Add item: ' + item.title);
@@ -532,12 +591,14 @@ app.post('/api/items/batch', h(async (req, res) => {
     if (!it.title || !raw || raw.id !== it.id) throw new HttpError(400, 'Every item needs a title and an id.');
     return it;
   });
+  const ag = await agentStamp(req, res, req.body.forAgents);
   const added = await req.store.mutateBoard(b => {
     const fresh = [];
     items.forEach(it => sharedProjectOnly(req, b, it.project));
     items.forEach(it => {
       if (b.items.some(x => x.id === it.id)) return;
       if (it.project && it.project !== IN_HOUSE && !it.stage) it.stage = projectStage(b, it.project);
+      if (ag) it.ag = ag;
       b.items.push(it);
       fresh.push(it);
     });
