@@ -720,17 +720,99 @@ test.describe('timesheet', () => {
     await page.click('#tsThis');
     ok(await page.locator('#tsBody .ts-table').count() === 1, 'This week brings it back');
 
-    // 8. dark theme and a phone: the table scrolls inside its own box, not the page
+    // 8. dark theme and a phone: the day strip and list replace the table, and the page doesn't scroll sideways
     await page.emulateMedia({ colorScheme: 'dark' });
     await page.setViewportSize({ width: 390, height: 800 });
     await page.waitForTimeout(200);
-    const dims = await page.evaluate(() => {
-      const sc = document.querySelector('.ts-scroll');
-      return { box: sc.scrollWidth > sc.clientWidth, pageW: document.documentElement.scrollWidth, innerW: window.innerWidth };
-    });
-    ok(dims.box, 'table scrolls sideways in its own container');
+    const dims = await page.evaluate(() => ({ table: getComputedStyle(document.querySelector('.ts-scroll')).display, strip: !!document.querySelector('.tsp-day'), pageW: document.documentElement.scrollWidth, innerW: window.innerWidth }));
+    ok(dims.table === 'none' && dims.strip, 'phone: the table gives way to the day strip');
     ok(dims.pageW <= dims.innerW, 'the page itself does not scroll sideways (' + dims.pageW + ' vs ' + dims.innerW + ')');
 
+    ok(errors.length === 0, 'no page errors ' + errors.join(' | '));
+    await ctx.close();
+    done();
+  });
+});
+
+/* ---------------------------------------------------------------- the timer pill, sticky header, Timesheet on a phone */
+
+const LONG = 'Fix the login bug that only happens on the customer portal after a password reset and a browser restart';
+const manyItems = [];
+for (let n = 0; n < 24; n++) {
+  manyItems.push(item('i-pp-' + String(n).padStart(3, '0'), n === 3 ? LONG : 'Task number ' + n, n % 2 ? 'Beta' : 'Alpha', { time: [
+    { id: 't-pp-a' + n, day: '2026-11-24', mins: 20 + n, cat: 'Build' },
+    { id: 't-pp-b' + n, day: '2026-11-25', mins: 40, cat: 'Research', note: 'Looked at the logs' }
+  ] }));
+}
+
+test.describe('pill and phone timesheet', () => {
+  test.use({ seed: { projects: ['Alpha', 'Beta'], projectColors: {}, items: manyItems,
+    timer: { item: 'i-pp-001', start: new Date(NOW.getTime() - 30 * MIN).toISOString(), id: 't-pp-run' } } });
+
+  test('floating timer, pinned header, day strip and list', async ({ browser, app }, testInfo) => {
+    const { ok, done } = checks(testInfo);
+    const ctx = await browser.newContext({ ...CTX, viewport: { width: 1300, height: 700 } });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    const { open } = helpers(page, app);
+    await open();
+    ok((await page.getAttribute('#sq', 'placeholder')) === 'Search', 'search placeholder');
+
+    // the timer is a pill at the bottom, over the page and not the side menu
+    const pill = () => page.locator('#timerBar').boundingBox();
+    let b = await pill();
+    ok(b.y + b.height > 700 - 40 && b.y + b.height <= 700 && b.x >= 252, 'pill at the bottom of the page area: ' + JSON.stringify(b));
+    ok(/Task number 1/.test(await page.locator('#timerBar').textContent()) && await page.locator('#timerBar .t-live').count() === 1, 'pill shows the item and the clock');
+
+    // Timesheet: the header stays while the rows scroll
+    await page.click('#navTimesheet');
+    await page.waitForSelector('#tsBody .ts-table');
+    await page.mouse.move(700, 300);
+    await page.mouse.wheel(0, 500);
+    await page.waitForTimeout(300);
+    const hb = await page.locator('.ts-stick .hero').boundingBox();
+    ok(await page.evaluate(() => window.scrollY) > 200 && hb.y >= 0 && hb.y < 30 && hb.height > 40, 'header pinned at the top after scrolling: ' + JSON.stringify(hb));
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await page.waitForTimeout(200);
+    const last = await page.locator('#tsBody tfoot tr').boundingBox();
+    b = await pill();
+    ok(last.y + last.height <= b.y, 'the last row is not hidden behind the pill');
+
+    // Stop opens the Stop window above the pill
+    await page.click('#timerBar .tb-stop');
+    ok(await page.locator('#stopBg.open').count() === 1 && await page.locator('#stLog').isVisible(), 'Stop opens the Stop window');
+    await page.keyboard.press('Escape');
+
+    // phone
+    await page.setViewportSize({ width: 390, height: 800 });
+    await page.waitForTimeout(300);
+    ok(await page.locator('.tsp-day').count() === 8 && await page.locator('.ts-scroll').isHidden(), 'day strip with Week; the table is hidden');
+    b = await pill();
+    ok(b.x >= 0 && b.x + b.width <= 390 && b.y + b.height <= 800 && b.y > 700, 'pill centred at the bottom on a phone: ' + JSON.stringify(b));
+    ok(await page.locator('.tsp-day[aria-pressed="true"] span').textContent() === 'Wed', 'opens on today');
+    const tf = (await page.locator('#tsBody tfoot td').allTextContents()).map(s => s.trim()); // Mon..Fri, Total
+    const chip = i => page.locator('.tsp-day').nth(i).locator('b').textContent();
+    ok((await chip(7)) === tf[tf.length - 1].replace(' ', '') && (await chip(1)) === tf[1].replace(' ', ''), 'chips match the table: ' + tf.join('|'));
+    const rowSum = async () => (await page.locator('.tsp-grp .tsp-gh b').allTextContents()).join('|');
+    await page.click('.tsp-day:has-text("Tue")');
+    ok(await page.locator('.tsp-day[aria-pressed="true"] span').textContent() === 'Tue', 'Tue selected');
+    ok(await page.locator('.tsp-row').count() === 24 && (await page.locator('.tsp-row b').first().textContent()) !== '', 'Tue lists the 24 items');
+    const row = page.locator('.tsp-row', { hasText: 'Fix the login bug' });
+    const th = await row.locator('.tsp-t').evaluate(e => ({ full: e.textContent, over: e.scrollHeight > e.clientHeight + 1, h: e.clientHeight }));
+    ok(th.full === LONG && !th.over && th.h > 40, 'long title shown in full, wrapped');
+    await row.click();
+    ok(await row.locator('xpath=following-sibling::*[1]').isVisible() && /Tue 24.*Build/.test(await row.locator('xpath=following-sibling::*[1]').textContent()), 'tapping a row shows its entries');
+    ok(await rowSum() !== '', 'group totals shown: ' + await rowSum());
+    await page.click('.tsp-day:has-text("Sat")');
+    ok(/Nothing logged on Saturday\./.test(await page.locator('.tsp-none').textContent()), 'empty day message');
+
+    // the ... menu holds Exact times
+    ok(await page.locator('#tsExact').isHidden() && await page.locator('#tsMore').isVisible(), 'Exact times is tucked away');
+    await page.click('#tsMore');
+    ok(await page.locator('#pop button', { hasText: 'Exact times' }).isVisible(), 'the ... menu has Exact times');
+    await page.click('#pop button:has-text("Exact times")');
+    ok((await page.getAttribute('#tsExact', 'aria-checked')) === 'true', 'it switches Exact times on');
     ok(errors.length === 0, 'no page errors ' + errors.join(' | '));
     await ctx.close();
     done();

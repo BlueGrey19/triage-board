@@ -65,6 +65,7 @@
     stop:  '<svg class="solid" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>',
     chevl: '<svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>',
     chevr: '<svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>',
+    dots:  '<svg viewBox="0 0 24 24" aria-hidden="true" style="fill:currentColor;stroke:none"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>',
     down:  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>',
     active:  '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg>',
     doing:   '<svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="7 4 19 12 7 20 7 4"/></svg>',
@@ -1869,12 +1870,13 @@
   function renderTimerBar() {
     var t = board.timer, it = t && itemById(t.item);
     // A shared item's timer shows (and can be stopped) even before its project loads, or if the item is gone.
-    if (!t || (!it && !t.shared)) { timerBarEl.hidden = true; timerBarEl.innerHTML = ''; return; }
+    if (!t || (!it && !t.shared)) { timerBarEl.hidden = true; timerBarEl.innerHTML = ''; document.body.classList.remove('timing'); return; }
     timerBarEl.innerHTML = '<span class="tb-dot" aria-hidden="true"></span>' +
       '<button type="button" class="tb-title" data-tb="open" title="Open this item">' + esc(it ? it.title : 'Shared item') + '</button>' +
       '<span class="tb-sep" aria-hidden="true">·</span><span class="t-live">' + clockNow() + '</span>' +
       '<button type="button" class="tb-stop" data-tb="stop" aria-label="Stop the timer" title="Stop the timer">' + ICON.stop + '<span>Stop</span></button>';
     timerBarEl.hidden = false;
+    document.body.classList.add('timing'); // room for the pill under the page, and the toasts lift above it
   }
   timerBarEl.addEventListener('click', function (e) {
     var b = e.target.closest('[data-tb]'); if (!b || !board.timer) return;
@@ -5033,10 +5035,16 @@
   var tsCsvBtn = document.getElementById('tsCsv');
   var tsThisBtn = document.getElementById('tsThis');
   var tsExactBtn = document.getElementById('tsExact');
+  var tsMoreBtn = document.getElementById('tsMore');
+  var tsPhTop = document.getElementById('tsPhTop');
+  var tsDay = null;      // phone: 0-6 = Mon..Sun, 7 = whole week, null = today (this week) or the week
+  var tsOpenRows = {};   // phone: item ids whose entries are open
   document.getElementById('tsPrev').innerHTML = ICON.chevl;
   document.getElementById('tsNext').innerHTML = ICON.chevr;
   tsCopyBtn.innerHTML = ICON.copy + '<span>Copy</span>';
   tsCsvBtn.innerHTML = ICON.down + '<span>Download CSV</span>';
+  tsMoreBtn.innerHTML = ICON.dots;
+  tsCopyBtn.setAttribute('aria-label', 'Copy'); tsCsvBtn.setAttribute('aria-label', 'Download CSV'); // names for the phone's icon-only buttons
 
   function tsVal(mins) { return tsExact ? mins : TU.roundUp15(mins); }
   function tsNoProj(p) { return p === '(no project)' ? '' : p; }
@@ -5163,6 +5171,14 @@
     coTick(day, project, cur && (inp.checked || (stored && stored !== cur)) ? cur : 0);
   });
 
+  // The company-system tick for a project on a day (table and phone list share it).
+  function tsTickHTML(g, di, day) {
+    var cur = g.r[di], t = ((board.coTicks || {})[day] || {})[g.project] || 0;
+    var stale = t && t !== cur; // a tick whose day now shows another total (even 0) stays, flagged
+    return cur || t ? '<label class="ts-tick' + (stale ? ' stale' : '') + '"' + (stale ? ' title="Logged ' + TU.fmtMins(t) + ', now ' + (cur ? TU.fmtMins(cur) : '0m') + ' — tick again to update"' : '') +
+      '><input type="checkbox" class="ts-tick-in" data-day="' + day + '" data-project="' + esc(g.project) + '"' + (t ? ' checked' : '') +
+      ' aria-label="' + esc(g.project) + ' ' + TU.dowFull(day) + ' logged in company system"></label>' : '';
+  }
   function tsCell(v) { return v ? TU.fmtMins(v) : '<span class="ts-nil" aria-label="nothing">–</span>'; }
 
   /* Hoot's patch fills the gap between the title and the bars when the header is wide (Crew.patchWide), else sits under the title at 200px.
@@ -5183,6 +5199,51 @@
     if (hootEl.parentNode.clientWidth && hootEl.innerHTML && (Crew.patchWide(hootEl.parentNode.clientWidth) !== hootEl.classList.contains('wide') || Crew.layout(hootEl.clientWidth).w !== hootW)) renderHoot();
   }).observe(document.getElementById('tsHoot').parentNode);
 
+  /* ---------- phone (<= 700px): the same data as a day strip and a list; CSS shows one or the other ---------- */
+  function tsMinsOr(v) { return v ? TU.fmtMins(v) : '–'; }
+  function tsPhTopHTML(d, today, sel) {
+    var cur = tsWeek === TU.weekStart(new Date());
+    var h = '<div class="tsp-week"><button type="button" class="tsp-ib" data-tsp="prev" aria-label="Previous week">' + ICON.chevl + '</button>' +
+      '<button type="button" class="tsp-wk" data-tsp="this"' + (cur ? ' disabled' : ' title="Go to this week"') + '><b>' + (cur ? 'This week' : 'Week of ' + TU.dayLabel(tsWeek)) + '</b><span>' +
+      esc(document.getElementById('tsRange').textContent) + ' · ' + tsMinsOr(d.week) + '</span></button>' +
+      '<button type="button" class="tsp-ib" data-tsp="next" aria-label="Next week">' + ICON.chevr + '</button></div>' +
+      '<div class="tsp-days" role="group" aria-label="Day">';
+    function chip(label, mins, i, isToday) {
+      return '<button type="button" class="tsp-day' + (isToday ? ' today' : '') + '" data-day="' + i + '" aria-pressed="' + (sel === i) + '"><span>' + label + '</span><b>' + tsMinsOr(mins).replace(' ', '') + '</b></button>';
+    }
+    d.days.forEach(function (day, i) { h += chip(TU.dowShort(day), d.dayTotals[i], i, day === today); });
+    return h + chip('Week', d.week, 7) + '</div>';
+  }
+  function tsPhListHTML(d, today, sel) {
+    var wk = sel === 7, day = d.days[sel], any = false;
+    var h = '<div class="tsp-list"><p class="tsp-head"><b>' + (wk ? 'Whole week' : (day === today ? 'Today · ' : '') + TU.dayLabel(day)) + '</b><span>' +
+      (tsExact ? 'Exact times' : 'Rounded up to 15 min') + '</span></p>';
+    d.groups.forEach(function (g) {
+      var gt = wk ? g.total : g.cells[sel]; if (!gt) return;
+      any = true;
+      var k = projColor(g.project);
+      h += '<div class="tsp-grp"><div class="tsp-gh"><span class="tsp-dot"' + (k ? ' style="--pc:' + pcVar(k) + '"' : '') + '></span><span class="tsp-gn">' + esc(g.project) + '</span>' +
+        (wk ? '' : tsTickHTML(g, sel, day)) + '<b>' + TU.fmtMins(gt) + '</b></div>';
+      g.rows.forEach(function (r) {
+        var v = wk ? r.total : r.cells[sel]; if (!v) return;
+        var open = !!tsOpenRows[r.it.id];
+        h += '<div class="tsp-item"><button type="button" class="tsp-row" data-id="' + esc(r.it.id) + '" aria-expanded="' + open + '"><span class="tsp-t">' + esc(r.it.title) +
+          (r.archived ? '<span class="uf-tag" title="This item is in the Archive">Archived</span>' : '') + '</span><b>' + TU.fmtMins(v) + '</b></button><div class="tsp-ents"' + (open ? '' : ' hidden') + '>';
+        r.ents.forEach(function (es, di) {
+          if (!wk && di !== sel) return;
+          es.slice().sort(function (a, b) { return String(a.start || '').localeCompare(String(b.start || '')); }).forEach(function (en) {
+            var shown = tsVal(en.mins);
+            h += '<div class="tsp-ent"><span class="tsp-ed">' + TU.dowShort(d.days[di]) + ' ' + (+d.days[di].slice(8)) + '</span><b>' + TU.fmtMins(en.mins) + '</b><span class="tsp-ec">' + esc(TU.catOf(en)) +
+              (en.note ? ' · ' + esc(en.note) : '') + (shown !== en.mins ? ' <i>counts as ' + TU.fmtMins(shown) + '</i>' : '') + '</span></div>';
+          });
+        });
+        h += '<button type="button" class="tsp-open" data-id="' + esc(r.it.id) + '" data-arch="' + (r.archived ? '1' : '') + '">Open item</button></div></div>';
+      });
+      h += '</div>';
+    });
+    return h + (any ? '' : '<p class="empty tsp-none">Nothing logged on ' + (wk ? 'this week' : TU.dowFull(day)) + '.</p>') + '</div>';
+  }
+
   function renderTimesheet() {
     var d = tsData(), today = todayStr();
     // project filter
@@ -5201,6 +5262,8 @@
     document.getElementById('tsHealth').innerHTML = Crew.enabled() ? tsHealthHTML(hl) : '';
     hootMood = Crew.timesheetMood(hl, longRun);
     renderHoot();
+    var sel = tsDay == null ? (d.days.indexOf(today) < 0 ? 7 : d.days.indexOf(today)) : tsDay;
+    tsPhTop.innerHTML = tsPhTopHTML(d, today, sel);
 
     if (!d.entries.length) {
       tsBodyEl.innerHTML = Crew.bubble('hoot', 'sleep', 52, 'Nothing logged this week.<br>Start a timer on a card, or add time from an item’s popup.');
@@ -5229,21 +5292,18 @@
       });
       h += '<tr class="ts-ptot"><th scope="row" class="ts-name"><span class="ts-pname"' + pc + '>' + esc(g.project) + ' total</span></th>';
       d.cols.forEach(function (di) {
-        var v = g.cells[di], day = d.days[di], cur = g.r[di], t = ((board.coTicks || {})[day] || {})[g.project] || 0;
-        var stale = t && t !== cur; // a tick whose day now shows another total (even 0) stays, flagged
-        h += '<td>' + (cur || t ? '<label class="ts-tick' + (stale ? ' stale' : '') + '"' + (stale ? ' title="Logged ' + TU.fmtMins(t) + ', now ' + (cur ? TU.fmtMins(cur) : '0m') + ' — tick again to update"' : '') +
-          '><input type="checkbox" class="ts-tick-in" data-day="' + day + '" data-project="' + esc(g.project) + '"' + (t ? ' checked' : '') +
-          ' aria-label="' + esc(g.project) + ' ' + TU.dowFull(day) + ' logged in company system"></label>' : '') + (v ? TU.fmtMins(v) : '') + '</td>';
+        var v = g.cells[di];
+        h += '<td>' + tsTickHTML(g, di, d.days[di]) + (v ? TU.fmtMins(v) : '') + '</td>';
       });
       h += '<td class="ts-tot">' + TU.fmtMins(g.total) + '</td></tr>';
     });
     h += '</tbody><tfoot><tr><th scope="row" class="ts-name">Total</th>';
     d.cols.forEach(function (di) { var v = d.dayTotals[di]; h += '<td>' + (v ? TU.fmtMins(v) : '') + '</td>'; });
     h += '<td class="ts-tot">' + TU.fmtMins(d.week) + '</td></tr></tfoot></table></div>';
-    tsBodyEl.innerHTML = h;
+    tsBodyEl.innerHTML = h + tsPhListHTML(d, today, sel);
   }
 
-  function tsSetWeek(monday) { tsWeek = monday; closePop(); renderTimesheet(); }
+  function tsSetWeek(monday) { tsWeek = monday; tsDay = null; closePop(); renderTimesheet(); }
   document.getElementById('tsPrev').addEventListener('click', function () { tsSetWeek(TU.addDays(tsWeek, -7)); });
   document.getElementById('tsNext').addEventListener('click', function () { tsSetWeek(TU.addDays(tsWeek, 7)); });
   tsThisBtn.addEventListener('click', function () { tsSetWeek(TU.weekStart(new Date())); });
@@ -5251,6 +5311,17 @@
   tsExactBtn.addEventListener('click', function () {
     tsExact = !tsExact; setPref('tb-ts-exact', tsExact ? '1' : '');
     closePop(); renderTimesheet();
+  });
+  tsMoreBtn.addEventListener('click', function () {
+    if (popAnchor === tsMoreBtn) return closePop(true);
+    openPop(tsMoreBtn, '<button role="menuitemcheckbox" aria-checked="' + tsExact + '" title="' + esc(tsExactBtn.title) + '">Exact times</button>', function () { tsExactBtn.click(); });
+  });
+  // phone: week nav and day chips
+  tsPhTop.addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b || b.disabled) return;
+    if (b.dataset.tsp) return tsSetWeek(b.dataset.tsp === 'this' ? TU.weekStart(new Date()) : TU.addDays(tsWeek, b.dataset.tsp === 'prev' ? -7 : 7));
+    tsDay = +b.dataset.day; renderTimesheet();
+    var on = tsPhTop.querySelector('[aria-pressed="true"]'); if (on) on.focus();
   });
 
   tsBodyEl.addEventListener('click', function (e) {
@@ -5270,7 +5341,13 @@
       openPop(cell, html, function () {});
       return;
     }
-    var open = e.target.closest('.ts-open');
+    var row = e.target.closest('.tsp-row');
+    if (row) {
+      var ents = row.nextElementSibling, shut = !ents.hidden;
+      ents.hidden = shut; row.setAttribute('aria-expanded', String(!shut)); tsOpenRows[row.dataset.id] = !shut;
+      return;
+    }
+    var open = e.target.closest('.ts-open, .tsp-open');
     if (open) {
       if (open.dataset.arch) openArchiveDetail(open.dataset.id); else openDetail(open.dataset.id);
     }

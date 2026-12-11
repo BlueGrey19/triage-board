@@ -104,6 +104,19 @@ body[data-page="snippets"] { --acc: var(--orange); --acc-2: var(--orange-2); }
 
 /* ---------- base ---------- */
 *, *::before, *::after { box-sizing: border-box; }
+/* thin scroll bars with a see-through track, in the theme's colours (Firefox/Edge/Chrome use the first pair, Safari the second) */
+:root { --sb: rgba(28, 34, 84, .24); --sb-h: rgba(28, 34, 84, .42); }
+:root[data-theme="dark"] { --sb: rgba(148, 160, 255, .24); --sb-h: rgba(148, 160, 255, .45); }
+* { scrollbar-width: thin; scrollbar-color: var(--sb) transparent; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--sb); border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background: var(--sb-h); background-clip: padding-box; }
+/* the side menu's bar only shows while the pointer or focus is in the menu */
+.side { scrollbar-color: transparent transparent; }
+.side:hover, .side:focus-within { scrollbar-color: var(--sb) transparent; }
+.side::-webkit-scrollbar-thumb { background: transparent; background-clip: padding-box; }
+.side:hover::-webkit-scrollbar-thumb, .side:focus-within::-webkit-scrollbar-thumb { background: var(--sb); background-clip: padding-box; }
 html, body { margin: 0; }
 body {
   font-family: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -1296,14 +1309,18 @@ svg.sp { display: block; overflow: visible; fill: none; stroke: none; shape-rend
  * ========================================================== */
 svg.solid { fill: currentColor; stroke: none; }
 
-/* running timer in the header, on every page */
+/* running timer: a floating pill at the bottom centre of the page area (under modals, toasts lift above it), on every page */
 .timerbar {
-  position: sticky; top: 10px; z-index: 45; display: flex; align-items: center; gap: 9px;
-  width: fit-content; max-width: 100%; margin: -8px 0 14px; padding: 5px 6px 5px 13px; border-radius: 99px;
+  position: fixed; left: calc(126px + 50%); bottom: calc(22px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 45;
+  display: flex; align-items: center; gap: 9px;
+  width: max-content; max-width: min(560px, calc(100vw - 292px)); margin: 0; padding: 7px 7px 7px 16px; border-radius: 99px;
   color: var(--text); background: color-mix(in srgb, var(--st-doing) 12%, var(--panel));
-  border: 1px solid color-mix(in srgb, var(--st-doing) 45%, var(--line-2)); box-shadow: var(--shadow);
+  border: 1px solid color-mix(in srgb, var(--st-doing) 45%, var(--line-2)); box-shadow: var(--shadow-lg);
   font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums;
 }
+body.timing .main { padding-bottom: calc(100px + env(safe-area-inset-bottom, 0px)); }
+body.timing .toast { bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
+body.timing .update-bar { bottom: calc(132px + env(safe-area-inset-bottom, 0px)); }
 .timerbar[hidden] { display: none; }
 .tb-dot, .trun-dot {
   flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--st-doing);
@@ -1544,17 +1561,71 @@ svg.solid { fill: currentColor; stroke: none; }
 .pop .ts-ent-c { font-size: 12px; font-weight: 600; color: var(--text-2); }
 .pop .ts-ent-n { flex: 1 1 100%; font-size: 12.5px; color: var(--text-2); word-break: break-word; }
 
-@media (max-width: 900px) {
-  .timerbar { top: 62px; margin: -6px 0 12px; }
+/* the Timesheet header stays put while the rows scroll under it; its holder paints the page background (same fixed glows as body) */
+.ts-stick {
+  position: sticky; top: 0; z-index: 40; padding: 14px 0;
+  background: radial-gradient(900px 420px at 85% -8%, var(--bg-glow-1), transparent 60%), radial-gradient(700px 360px at 30% 0%, var(--bg-glow-2), transparent 60%), var(--bg);
+  background-attachment: fixed;
 }
+@media (max-width: 900px) {
+  .timerbar { left: 50%; max-width: calc(100vw - 32px); }
+  .ts-stick { top: calc(61px + env(safe-area-inset-top, 0px)); padding: 6px 0 10px; }  /* under the top bar */
+}
+.tsp-top, .tsp-list, .ts-more { display: none; }
 @media (max-width: 700px) {
-  .ts-proj-sel { flex: 1 1 100%; max-width: none; }
-  .ts-tools .grow { display: none; }
-  .ts-table .ts-name { min-width: 150px; max-width: 170px; }
-  .ts-item .ts-name { padding-left: 14px; }
-  .ts-open { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+  /* Timesheet on a phone: a slim header, a day strip and a list instead of the table */
+  #timesheetView .hero { flex-wrap: nowrap; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 14px; }
+  #timesheetView .hero-main { order: 3; margin-left: auto; }
+  #timesheetView .live { white-space: nowrap; }
+  #timesheetView .hero-main .kicker, #timesheetView .hero-main h1 { display: none; }
+  #timesheetView .hoot-patch { transform: scale(.5); transform-origin: 0 50%; margin: -14px -100px -14px 0; align-self: center; }
+  #timesheetView .ts-health { flex: none; }
+  .ts-hbars { flex-direction: column; gap: 3px; }
+  .ts-bar-lab { display: none; }
+  .ts-bar-ico svg { width: 96px; height: 17px; }
+  .ts-scroll, .ts-note, .ts-week, .ts-toggle, .ts-tools .grow { display: none; }
+  .tsp-top { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+  .tsp-list { display: block; }
+  .ts-more { display: inline-flex; }
+  .ts-tools { flex-wrap: nowrap; gap: 8px; margin-top: 10px; }
+  .ts-tools .ts-proj-sel { flex: 1 1 0; min-width: 0; max-width: none; }
+  .ts-tools .btn { flex: none; width: 40px; height: 40px; padding: 0; justify-content: center; }
+  .ts-tools .btn span { display: none; }
+  .tsp-week { display: flex; align-items: center; gap: 8px; }
+  .tsp-ib { flex: none; width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--line-2); border-radius: 10px; background: var(--panel-2); cursor: pointer; }
+  .tsp-wk { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; padding: 0; border: 0; background: none; cursor: pointer; line-height: 1.3; }
+  .tsp-wk:disabled { cursor: default; }
+  .tsp-wk b { font-size: 14px; font-weight: 800; }
+  .tsp-wk span { font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+  .tsp-days { display: flex; gap: 2px; padding: 4px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); }
+  .tsp-day { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 0; border: 0; border-radius: 9px; background: none; cursor: pointer; }
+  .tsp-day:last-child { flex-grow: 1.35; }
+  .tsp-day span { font-size: 11px; font-weight: 700; color: var(--text-3); }
+  .tsp-day.today span { color: var(--acc); }
+  .tsp-day b { font-size: 10.5px; font-weight: 800; white-space: nowrap; }
+  .tsp-day[aria-pressed="true"] { background: var(--acc); }
+  .tsp-day[aria-pressed="true"] span, .tsp-day[aria-pressed="true"] b { color: var(--acc-ink, #fff); }
+  .tsp-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 0 2px 10px; font-size: 13px; }
+  .tsp-head span { font-size: 11.5px; color: var(--text-3); }
+  .tsp-grp { margin-bottom: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); box-shadow: var(--shadow); overflow: hidden; }
+  .tsp-gh { display: flex; align-items: center; gap: 8px; padding: 10px 14px; background: var(--panel-2); font-size: 13px; }
+  .tsp-gh .ts-tick { margin: -13px 0; padding: 13px 4px 13px 0; }
+  .tsp-gn { flex: 1; min-width: 0; font-weight: 800; color: var(--pc, var(--purple)); }
+  .tsp-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--pc, var(--purple)); }
+  .tsp-item { border-top: 1px solid var(--line); }
+  .tsp-row { width: 100%; display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; border: 0; background: none; cursor: pointer; text-align: left; font-size: 14px; line-height: 1.4; }
+  .tsp-t { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+  .tsp-row b { white-space: nowrap; }
+  .tsp-ents { display: flex; flex-direction: column; gap: 6px; padding: 0 14px 12px; font-size: 12.5px; color: var(--text-2); }
+  .tsp-ents[hidden] { display: none; }
+  .tsp-ent { display: flex; gap: 10px; }
+  .tsp-ed { flex: none; width: 52px; color: var(--text); font-weight: 700; }
+  .tsp-ent > b { flex: none; width: 46px; color: var(--text); }
+  .tsp-ec { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .tsp-ec i { font-style: normal; color: var(--text-3); }
+  .tsp-open { align-self: flex-start; margin-top: 2px; padding: 6px 0; border: 0; background: none; color: var(--acc); font-weight: 700; font-size: 12.5px; cursor: pointer; }
+  .tsp-none { border: 1px dashed var(--line-2); border-radius: 14px; padding: 24px; }
   .te-day { width: 76px; }
-  .ts-health { flex: 1 1 100%; }
   .ts-tick { padding: 13px 4px 13px 13px; margin: -13px 0 -13px -9px; } /* 44px touch target around the 18px box */
 }
 
@@ -1575,7 +1646,7 @@ svg.solid { fill: currentColor; stroke: none; }
   .stat { min-height: 36px; }
   .band-add { min-width: 36px; min-height: 36px; }
   .tb-stop { min-height: 36px; }
-  .tb-title { min-height: 36px; display: inline-flex; align-items: center; }
+  .tb-title { min-height: 36px; line-height: 32px; } /* block, so the ellipsis still works */
   .live { min-height: 32px; }
   .more, .sub-rm, .te-rm { min-width: 36px; min-height: 36px; }
   .toast { bottom: calc(24px + env(safe-area-inset-bottom, 0px)); }

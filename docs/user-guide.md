@@ -99,8 +99,8 @@ Track how long each item takes, then use the **Timesheet** page to report it.
   starts or stops it.
 - **One timer runs at a time.** Starting another stops the first and logs it, and the
   message says so, e.g. *Stopped “A” (25m) · started “B”*.
-- A running timer shows as `● 0:42` on its card and in a bar at the top of **every
-  page**, with a **Stop** button. Click the item's name in the bar to open it.
+- A running timer shows as `● 0:42` on its card and in a pill floating at the bottom
+  of **every page**, with a **Stop** button. Click the item's name in the pill to open it.
 - **Every stop opens the Stop window** (the Stop buttons, switching to another item, and
   archiving, closing or deleting an item that is being timed). It shows **Started** and
   **Stopped** and the **Time to log**. Forgot to stop for lunch? Click a box (it gets a
@@ -144,7 +144,12 @@ Track how long each item takes, then use the **Timesheet** page to report it.
   spreadsheet: date, project, item, hours (like `1.75`) and note. **Download CSV** saves
   the same with a header row and a minutes column, as `timesheet-<Monday's date>.csv`.
   Both follow the Exact times switch.
-- On a phone the table scrolls sideways inside its own box.
+- The header (Hoot and the two bars) stays at the top while you scroll the rows.
+- **On a phone** the table becomes a list. Pick a day from the strip (**Mon** to **Sun**,
+  each with its total, and **Week**; it opens on today) and the items below show that
+  day's time, grouped by project, with the full title. Tap an item to see its entries,
+  and **Open item** to open it. Copy and Download CSV are the icon buttons beside the project
+  filter, and **Exact times** is in the **···** menu. Copy and CSV still cover the whole week.
 
 ## Undo
 

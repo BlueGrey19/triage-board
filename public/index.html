@@ -43,7 +43,7 @@
     <nav class="nav" id="nav">
       <div class="search-wrap sq">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
-        <input class="search" id="sq" type="search" role="combobox" aria-expanded="false" aria-controls="sqList" aria-autocomplete="list" placeholder="Search everything" autocomplete="off" aria-label="Search items, projects, groups, snippets and the archive">
+        <input class="search" id="sq" type="search" role="combobox" aria-expanded="false" aria-controls="sqList" aria-autocomplete="list" placeholder="Search" autocomplete="off" aria-label="Search items, projects, groups, snippets and the archive">
         <kbd id="sqKbd">Ctrl K</kbd>
       </div>
 
@@ -191,7 +191,7 @@
       <span class="topbar-title" id="topTitle">Board</span>
     </header>
 
-    <!-- The running timer, on every page -->
+    <!-- The running timer: a floating pill, on every page -->
     <div class="timerbar" id="timerBar" hidden></div>
 
     <!-- Sign-in / first-run setup (GitHub mode) -->
@@ -277,17 +277,20 @@
 
     <!-- ---------- Timesheet ---------- -->
     <section id="timesheetView" class="view" hidden>
-      <div class="hero">
-        <div class="hero-main">
-          <p class="kicker">Time</p>
-          <div class="title-row">
-            <h1>Timesheet</h1>
-            <button type="button" class="live" data-sync data-state="ok"><i aria-hidden="true"></i><span class="sync-txt">Saved locally</span></button>
+      <div class="ts-stick">
+        <div class="hero">
+          <div class="hero-main">
+            <p class="kicker">Time</p>
+            <div class="title-row">
+              <h1>Timesheet</h1>
+              <button type="button" class="live" data-sync data-state="ok"><i aria-hidden="true"></i><span class="sync-txt">Saved locally</span></button>
+            </div>
           </div>
+          <span class="hoot-patch" id="tsHoot"></span>
+          <div id="tsHealth" class="ts-health"></div>
         </div>
-        <span class="hoot-patch" id="tsHoot"></span>
-        <div id="tsHealth" class="ts-health"></div>
       </div>
+      <div id="tsPhTop" class="tsp-top"></div>
       <div class="ts-tools">
         <div class="ts-week" role="group" aria-label="Week">
           <button type="button" class="btn sm icon" id="tsPrev" aria-label="Previous week" title="Previous week"></button>
@@ -302,6 +305,7 @@
         <span class="grow"></span>
         <button type="button" class="btn sm" id="tsCopy" title="Copy one line per entry, to paste into a spreadsheet"></button>
         <button type="button" class="btn sm" id="tsCsv" title="Download this week as a CSV file"></button>
+        <button type="button" class="btn sm icon ts-more" id="tsMore" aria-label="More options" aria-haspopup="true" aria-expanded="false" title="More options"></button>
       </div>
       <div id="tsBody" class="ts-body"><p class="empty">Loading…</p></div>
     </section>
