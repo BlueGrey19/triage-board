@@ -164,7 +164,7 @@ test.describe('in-house categories', () => {
     ok(names === 'Other (Admin)|Meetings|Training|Internal', 'category bands: ' + names);
     ok(await page.locator('.band .crew-slot').count() === 0, 'no crew on the bands');
     const who = await page.$$eval('#boardBlip svg', els => els.map(e => e.dataset.who).join(','));
-    ok(who === 'blip,hoot,blipo', 'Blip, Hoot and orange Blip in the header: ' + who);
+    ok(who === 'blipo,hoot', 'orange Blip and Hoot in the header (no unit): ' + who);
     ok((await txt(page.locator('#ihSum'))) === 'This week 45m · This month 1h 45m · This year 2h 30m', 'time summary: ' + await txt(page.locator('#ihSum')));
     ok(await card('Admin').locator('xpath=ancestor::section[@data-band]').getAttribute('data-band') === 'admin', 'no category means Other (Admin)');
     ok(await card('Team sync').locator('xpath=ancestor::section[@data-band]').getAttribute('data-band') === 'meetings', 'Team sync is under Meetings');

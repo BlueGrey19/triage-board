@@ -300,8 +300,10 @@ When units are set up, the **Race** page (below Timesheet) shows your unit racin
 
 Small pixel-art characters keep you company. They are decoration only and never change your data.
 
-- **Blip** (purple) sits next to the board title and reacts to the whole board you are looking at.
-  An **orange Blip** looks after the Code library, and **Hoot** the night owl looks after the
+- **Pilot Hoot** (the owl in goggles and a scarf, also the logo) sits next to the board title. On a project
+  board his scarf takes the project's colour and **Zip**, a little jet in the same colour, flies beside him.
+  On the In-house board you see an **orange Blip**, **Hoot** and, if you are in a unit, your unit's character.
+  Pilot Hoot and Zip only idle and blink; they don't change mood. The **orange Blip** looks after the Code library, and **Hoot** the night owl looks after the
   Timesheet: happy when the week has time logged, asleep on an empty week, worried while a timer has
   run more than 10 hours, and cheering when you copy or download the week. He lives on a small
   night-time grass patch in the Timesheet header and wanders across it now and then (slower when
@@ -310,12 +312,11 @@ Small pixel-art characters keep you company. They are decoration only and never 
 - **Siren** (Critical), **Ember** (High), **Mint** (Medium) and **Drift** (Low) live in their priority
   columns. Drift is usually asleep, because low priority can wait.
 - **Moods:** calm while work is in progress; happy once more than 75% is done; cheering when everything
-  is done; worried when something is **Blocked** (an open Critical item alone does not worry Blip).
+  is done; worried when something is **Blocked** (an open Critical item alone does not worry anyone).
   A column member cheers when its column is all done and worries when it has a Blocked item.
   The empty-state messages come with a speech bubble.
-- **Reactions:** when you mark an item done, its column member and Blip cheer. Setting an item to Blocked
-  makes its column member gasp. Adding items (one or Quick add) makes Blip happy, and copying a snippet
-  makes the orange Blip cheer. Undo, reloading and changes from another device don't trigger reactions.
+- **Reactions:** when you mark an item done, its column member cheers. Setting an item to Blocked
+  makes its column member gasp. Copying a snippet makes the orange Blip cheer. Undo, reloading and changes from another device don't trigger reactions.
 - **Animation:** the crew move for about 6 seconds when something changes, then hold still (calm and worried
   ones keep blinking now and then) until the next change.
 - **Show crew:** a switch at the bottom of the sidebar turns every character off, including the Timesheet's

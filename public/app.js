@@ -1195,11 +1195,14 @@
     document.getElementById('boardTitle').innerHTML = title;
     // One priority on screen: its own crew member leads the page; otherwise Blip does (In-house: the whole crew).
     var soloWho = prioF !== 'all' && Crew.BAND[prioF];
+    // A project board: pilot Hoot (scarf in the project colour) and Zip; All items: pilot Hoot, classic scarf; In-house: orange Blip, Hoot and my unit's character.
+    var pk = filters.project !== 'all' && !ih ? pcVar(projColor(filters.project)) : null;
     document.getElementById('boardBlip').innerHTML = ih
-      ? Crew.slotHTML('blip', 'blip', Crew.boardMood(scoped), 38) + Crew.slotHTML('ih-hoot', 'hoot', 'idle', 38) + Crew.slotHTML('ih-blipo', 'blipo', 'idle', 38)
+      ? Crew.slotHTML('ih-blipo', 'blipo', 'idle', 38) + Crew.slotHTML('ih-hoot', 'hoot', 'idle', 38) +
+        (Crew.enabled() && unitsOn && myUnit ? '<span class="crew-slot" data-unit-char>' + Crew.unitSvg(myUnit.char, 38, false) + '</span>' : '')
       : soloWho
       ? Crew.slotHTML(prioF, soloWho, Crew.bandMood(scoped.filter(function (i) { return (i.prio || 'medium') === prioF; }), soloWho), 38)
-      : Crew.slotHTML('blip', 'blip', Crew.boardMood(scoped), 38);
+      : Crew.slotHTML('pilot', 'pilot', 'idle', 42, false, pk) + (pk ? Crew.slotHTML('zip', 'zip', 'idle', 32, false, pk) : '');
     var sumEl = document.getElementById('ihSum');
     sumEl.hidden = !ih; sumEl.innerHTML = ih ? ihSummaryHTML() : '';
     var af = activeFiltersHTML(), afEl = document.getElementById('activeFilters');
@@ -1231,7 +1234,7 @@
     });
 
     if (!board.items.length) {
-      boardEl.innerHTML = lostBanner() + Crew.bubble('blip', 'happy', 52, 'No items yet. Click <b>Add item</b> to create your first one.');
+      boardEl.innerHTML = lostBanner() + (filters.project !== 'all' && !ih ? Crew.bubble('pilot', 'idle', 52, 'No items yet. Click <b>Add item</b> to create your first one.', pcVar(projColor(filters.project))) : Crew.bubble('blip', 'happy', 52, 'No items yet. Click <b>Add item</b> to create your first one.'));
     } else {
       boardEl.innerHTML = lostBanner() + bands.map(function (p) { return bandHTML(p, showProject, !!soloWho, ih); }).join('') +
         (!ih && filters.q.trim() ? ihHitsHTML() : '');
@@ -1551,6 +1554,7 @@
 
   /* ---------- crew ---------- */
   var crewSw = document.getElementById('crewSw');
+  document.getElementById('brandOwl').innerHTML = Crew.pilotSvg(null, 36, true, true); // the logo shows even with the crew off
   function applyCrew() { crewSw.setAttribute('aria-pressed', String(Crew.enabled())); }
   crewSw.addEventListener('click', function () {
     Crew.setEnabled(!Crew.enabled()); applyCrew();
@@ -3885,7 +3889,11 @@
       myRole = role; showUnitCard(); unitChanged(); render(); toast('You’re an ' + ROLE_NAME[role] + '.', true);
     }, function (e) { refreshMyUnit().then(unitChanged); toast(unitsErr(e)); });
   }
-  function setUnit(u) { var was = JSON.stringify(myUnit && myUnit.char); myUnit = u || null; showUnitCard(); if (page === 'timesheet' && was !== JSON.stringify(myUnit && myUnit.char)) renderHoot(); }
+  function setUnit(u) {
+    var was = JSON.stringify(myUnit && myUnit.char); myUnit = u || null; showUnitCard();
+    if (was === JSON.stringify(myUnit && myUnit.char)) return;
+    if (page === 'timesheet') renderHoot(); else if (page === 'board' && filters.project === IN_HOUSE) render(); // the In-house header shows my unit's character
+  }
   function unitsErr(e) { return e.code === 'units-off' ? 'Units aren’t set up on this server yet.' : sharingErr(e); }
   // Re-read the unit list; true when my unit changed.
   function refreshMyUnit() {
@@ -5630,7 +5638,7 @@
     setGated(true);
     gateEl.innerHTML =
       '<div class="gate-card"><div class="lineup">' + Crew.sprite('siren', 'idle', 44) + Crew.sprite('ember', 'happy', 44) +
-      Crew.sprite('blip', 'happy', 68) + Crew.sprite('mint', 'idle', 44) + Crew.sprite('drift', 'sleep', 44) + '</div><h2>Sign in</h2>' +
+      Crew.sprite('pilot', 'idle', 68) + Crew.sprite('mint', 'idle', 44) + Crew.sprite('drift', 'sleep', 44) + '</div><h2>Sign in</h2>' +
       '<p>Your board and snippet library live in a private GitHub repo that only you can see. ' +
       'Every change is a commit, so you get full history for free.</p>' +
       '<a class="btn primary" href="/auth/login">Sign in with GitHub</a></div>';
@@ -5642,7 +5650,7 @@
       ? '<a href="' + esc(s.installUrl) + '" target="_blank" rel="noopener">Install the app</a> and choose <b>Only select repositories</b> → <code>' + esc(s.repo) + '</code>.'
       : 'Install this board’s GitHub App on <b>only</b> that repo (ask whoever runs this board for the install link).';
     gateEl.innerHTML =
-      '<div class="gate-card"><div class="lineup">' + Crew.sprite('blip', 'worried', 56) + '</div><h2>One-time setup</h2>' +
+      '<div class="gate-card"><div class="lineup">' + Crew.sprite('pilot', 'idle', 56) + '</div><h2>One-time setup</h2>' +
       '<p>Signed in as <b>@' + esc(s.user.login) + '</b>, but the board can’t reach <code>' + esc(s.repo) + '</code> yet.</p>' +
       '<ol>' +
       '<li><a href="' + esc(s.newRepoUrl) + '" target="_blank" rel="noopener">Create a private repo</a> named <code>' + esc(s.repo.split('/')[1]) + '</code>. Leave it empty.</li>' +
