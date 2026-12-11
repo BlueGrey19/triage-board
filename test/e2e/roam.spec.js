@@ -99,7 +99,7 @@ test.describe('roam', () => {
     const you = { x: Math.round(band.x + band.width / 2), y: Math.round(band.y - 12) };
     await page.mouse.move(you.x, you.y);
     await page.evaluate(() => Roam.play('hide'));
-    await actIs(page, ['peek']);
+    await actIs(page, ['peek'], 60000); // its hiding place can be a long scurry away
     ok((await page.locator('.roamer').evaluate(e => e.style.clipPath)).startsWith('inset('), 'peeking: partly hidden behind the edge');
     await actIs(page, ['found'], 60000);
     ok(await page.locator('.roamer .roam-heart').count() === 1, 'a heart when it finds you');

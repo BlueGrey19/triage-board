@@ -337,7 +337,7 @@
           });
         });
       });
-    });
+    }, true); // scurries off
   }
 
   function seek() {
