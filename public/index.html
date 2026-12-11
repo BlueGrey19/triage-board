@@ -41,6 +41,12 @@
     </div>
 
     <nav class="nav" id="nav">
+      <div class="search-wrap sq">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+        <input class="search" id="sq" type="search" role="combobox" aria-expanded="false" aria-controls="sqList" aria-autocomplete="list" placeholder="Search everything" autocomplete="off" aria-label="Search items, projects, groups, snippets and the archive">
+        <kbd id="sqKbd">Ctrl K</kbd>
+      </div>
+
       <div class="nav-group board-acc">
         <div class="nav-row">
           <button class="nav-item" data-nav="board" id="navBoard">
@@ -48,22 +54,28 @@
             <span>Board</span>
             <span class="nav-count" id="navBoardCount"></span>
           </button>
-          <button class="nav-caret" id="navCaret" aria-expanded="true" aria-controls="navSub" title="Show filters">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+        </div>
+      </div>
+
+      <div class="nav-group board-acc">
+        <div class="nav-row">
+          <button class="nav-item" id="navProjHead" aria-expanded="true" aria-controls="navProjects">
+            <svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>
+            <span>Projects</span>
+            <svg class="nav-chev" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
           </button>
+          <button class="nav-caret" id="newProj" aria-label="New project" title="New project"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
         </div>
-        <div class="nav-sub" id="navSub">
-          <p class="nav-label">Projects <button class="nav-add" id="newProj" aria-label="New project" title="New project"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></p>
-          <div id="navProjects"></div>
-          <p class="nav-label">Priority</p>
-          <div id="navPrios"></div>
-          <p class="nav-label" id="navGroupsLabel" hidden>
-            <button class="nav-fold" id="navGroupsToggle" aria-expanded="false" aria-controls="navGroups">
-              Groups <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
-            </button>
-          </p>
-          <div id="navGroups" hidden></div>
-        </div>
+        <div class="nav-sub" id="navProjects"></div>
+      </div>
+
+      <div class="nav-group board-acc">
+        <button class="nav-item" id="navPrioHead" aria-expanded="true" aria-controls="navPrios">
+          <svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h11M4 18h6"/></svg>
+          <span>Priority</span>
+          <svg class="nav-chev" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+        </button>
+        <div class="nav-sub" id="navPrios"></div>
       </div>
 
       <div class="nav-group board-acc">
@@ -164,6 +176,10 @@
       </div>
     </div>
   </aside>
+  <div class="sq-pop" id="sqPop" hidden>
+    <div class="sq-list" id="sqList" role="listbox" aria-label="Search results"></div>
+    <p class="sq-keys"><span>↑ ↓ move</span><span>Enter open</span><span>Esc close</span></p>
+  </div>
   <div class="scrim" id="scrim"></div>
 
   <!-- ================= Main ================= -->

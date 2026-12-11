@@ -1391,15 +1391,6 @@
         '</span><span class="nav-count">' + (n || '') + '</span>' + projectDot(p) + '</button>';
     }).join('') : '<p class="nav-empty">No projects yet</p>';
 
-    var groups = allGroups();
-    document.getElementById('navGroupsLabel').hidden = !groups.length;
-    document.getElementById('navGroups').innerHTML = groups.map(function (g) {
-      var n = rest.filter(function (i) { return groupsOf(i).some(function (x) { return sameText(x, g); }); }).length;
-      var cur = page === 'board' && filters.group !== 'all' && sameText(filters.group, g);
-      return '<button class="nav-item" data-nav="group" data-v="' + esc(g) + '"' + (cur ? ' aria-current="page"' : '') + '>' +
-        '<span class="nav-hash" aria-hidden="true">#</span><span>' + esc(g) + '</span><span class="nav-count">' + (n || '') + '</span></button>';
-    }).join('');
-
     var allBoard = page === 'board' && filters.prio === 'all' && filters.project === 'all' && filters.group === 'all';
     setCurrent(document.getElementById('navBoard'), allBoard);
     setCurrent(document.getElementById('navSnips'), page === 'snippets');
@@ -1422,31 +1413,21 @@
       if (k === 'project') visitProject(b.dataset.v);
       filters.prio = k === 'prio' ? b.dataset.v : 'all';
       filters.project = k === 'project' ? b.dataset.v : 'all';
-      filters.group = k === 'group' ? b.dataset.v : 'all';
+      filters.group = 'all';
       showPage('board');
       render();
     }
     closeMenu();
   });
 
-  var navCaret = document.getElementById('navCaret');
-  function setNavOpen(on) {
-    navCaret.setAttribute('aria-expanded', String(on));
-    document.getElementById('navSub').classList.toggle('closed', !on);
-    setPref('tb-nav', on ? 'open' : 'closed');
+  // Projects and Priority fold open and shut, and remember it on this device.
+  function navFold(head, list, key) {
+    function set(on) { head.setAttribute('aria-expanded', String(on)); list.hidden = !on; setPref(key, on ? 'open' : 'closed'); }
+    set(pref(key, 'open') === 'open');
+    head.addEventListener('click', function () { set(head.getAttribute('aria-expanded') !== 'true'); });
   }
-  setNavOpen(pref('tb-nav', 'open') === 'open');
-  navCaret.addEventListener('click', function () { setNavOpen(navCaret.getAttribute('aria-expanded') !== 'true'); });
-
-  // Groups list in the sidebar: collapsed by default, remembers its state.
-  var navGroupsToggle = document.getElementById('navGroupsToggle');
-  function setGroupsOpen(on) {
-    navGroupsToggle.setAttribute('aria-expanded', String(on));
-    document.getElementById('navGroups').hidden = !on;
-    setPref('tb-nav-groups', on ? 'open' : 'closed');
-  }
-  setGroupsOpen(pref('tb-nav-groups', 'closed') === 'open');
-  navGroupsToggle.addEventListener('click', function () { setGroupsOpen(navGroupsToggle.getAttribute('aria-expanded') !== 'true'); });
+  navFold(document.getElementById('navProjHead'), document.getElementById('navProjects'), 'tb-nav-projects');
+  navFold(document.getElementById('navPrioHead'), document.getElementById('navPrios'), 'tb-nav-prios');
 
   // mobile drawer
   var menuBtn = document.getElementById('menuBtn');
@@ -1456,6 +1437,96 @@
     appEl.classList.toggle('menu-open', on); menuBtn.setAttribute('aria-expanded', String(on));
   });
   document.getElementById('scrim').addEventListener('click', closeMenu);
+
+  /* ---------- sidebar search ---------- */
+  var sq = document.getElementById('sq'), sqPop = document.getElementById('sqPop'), sqList = document.getElementById('sqList');
+  var sqRows = [], sqAt = 0, SQ_MAX = 6;
+  if (/Mac/.test(navigator.platform)) document.getElementById('sqKbd').textContent = '\u2318 K';
+  function sqHas(q, a) { return a.some(function (x) { return String(x || '').toLowerCase().indexOf(q) >= 0; }); }
+  function sqToBoard(prio, project, group) {
+    filters.prio = prio; filters.project = project; filters.group = group;
+    showPage('board'); render();
+  }
+  function sqSections(q) {
+    var secs = [];
+    function add(label, rows) { if (rows.length) secs.push({ label: label, rows: rows.slice(0, SQ_MAX) }); }
+    add('Items', board.items.filter(function (i) { return sqHas(q, [i.title, i.note, i.group]); }).map(function (i) {
+      return { c: pcVar(projColor(i.project)), t: i.title, m: (i.project || 'No project') + ' \u00b7 ' + SLAB[i.status || 'open'],
+        go: function () { showPage('board'); openDetail(i.id); } };
+    }));
+    add('Projects', projectOrder().filter(function (p) { return sqHas(q, [p]); }).map(function (p) {
+      return { c: pcVar(projColor(p)), t: p, m: staged(p) && board.projects.indexOf(p) >= 0 ? stageName(projStage(p)) : '',
+        go: function () { if (p !== '(no project)') visitProject(p); sqToBoard('all', p, 'all'); } };
+    }));
+    add('Groups', allGroups().filter(function (g) { return sqHas(q, [g]); }).map(function (g) {
+      var n = board.items.filter(function (i) { return i.project !== IN_HOUSE && groupsOf(i).some(function (x) { return sameText(x, g); }); }).length;
+      return { ring: 1, t: g, m: plural(n, 'item', 'items'), go: function () { sqToBoard('all', 'all', g); } };
+    }));
+    add('Snippets', (snippets || []).filter(function (x) { return sqHas(q, [x.title].concat(x.tags || [])); }).map(function (x) {
+      return { c: 'var(--orange)', t: x.title, m: LANG_LABEL[x.language] || x.language, go: function () { openSnippetPage(x.id); } };
+    }));
+    // the archive loads on demand: nothing shows here until it has arrived
+    add('Archived', (archive ? archive.items : []).filter(function (i) { return sqHas(q, [i.title, i.note]); }).map(function (i) {
+      return { c: 'var(--text-3)', t: i.title, m: archProjName(i) + (fmtDate(i.archivedAt) ? ' \u00b7 Archived ' + fmtDate(i.archivedAt) : ''),
+        go: function () { showPage('archive'); openArchiveDetail(i.id); } };
+    }));
+    return secs;
+  }
+  function sqOpen() { return !sqPop.hidden; }
+  function sqClose() { sqPop.hidden = true; sq.setAttribute('aria-expanded', 'false'); sq.removeAttribute('aria-activedescendant'); }
+  function sqShow() {
+    var raw = sq.value.trim(), secs = raw ? sqSections(raw.toLowerCase()) : [], h = '';
+    sqRows = []; sqAt = 0;
+    secs.forEach(function (sec) {
+      h += '<div role="group" aria-label="' + sec.label + '"><span class="sq-lab" aria-hidden="true">' + sec.label + '</span>';
+      sec.rows.forEach(function (r) {
+        h += '<div class="sq-row" role="option" id="sqo' + sqRows.length + '" data-i="' + sqRows.length + '"><span class="nav-dot' + (r.ring ? ' ring' : '') + '"' +
+          (r.c ? ' style="--c:' + r.c + '"' : '') + '></span><span class="sq-t">' + esc(r.t) + '</span><span class="sq-m">' + esc(r.m) + '</span></div>';
+        sqRows.push(r);
+      });
+      h += '</div>';
+    });
+    if (!sqRows.length) h = '<p class="sq-msg">' + (raw ? 'Nothing matches \u201c' + esc(raw) + '\u201d.' : 'Search items, projects, groups, snippets and the archive.') + '</p>';
+    sqList.innerHTML = h;
+    var r = sq.getBoundingClientRect(), phone = window.innerWidth <= 900;
+    sqPop.style.top = (phone ? r.bottom + 6 : r.top) + 'px';
+    sqPop.style.maxHeight = Math.min(640, window.innerHeight - (phone ? r.bottom + 6 : r.top) - 16) + 'px';
+    sqPop.hidden = false; sq.setAttribute('aria-expanded', 'true');
+    sqMark(sqRows.length ? 0 : -1);
+  }
+  function sqMark(i) {
+    sqAt = i;
+    Array.prototype.forEach.call(sqList.querySelectorAll('.sq-row'), function (el, j) { el.classList.toggle('on', j === i); el.setAttribute('aria-selected', String(j === i)); });
+    if (i < 0) return sq.removeAttribute('aria-activedescendant');
+    sq.setAttribute('aria-activedescendant', 'sqo' + i);
+    document.getElementById('sqo' + i).scrollIntoView({ block: 'nearest' });
+  }
+  function sqPick(i) {
+    var r = sqRows[i]; if (!r) return;
+    sqClose(); sq.value = ''; sq.blur(); closeMenu();
+    r.go();
+  }
+  function sqType() {
+    if (!archLoaded) loadArchive().then(function () { if (sqOpen()) sqShow(); });
+    sqShow();
+  }
+  sq.addEventListener('input', sqType);
+  sq.addEventListener('focus', sqType);
+  sq.addEventListener('blur', sqClose);
+  window.addEventListener('resize', function () { if (sqOpen()) sqShow(); });
+  sq.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (sqOpen()) sqClose(); else sq.blur(); return; }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (!sqOpen()) return sqShow();
+      if (sqRows.length) sqMark(Math.max(0, Math.min(sqRows.length - 1, sqAt + (e.key === 'ArrowDown' ? 1 : -1))));
+    } else if (e.key === 'Enter' && sqOpen()) { e.preventDefault(); sqPick(sqAt); }
+  });
+  // mousedown (not click) so the box keeps focus and doesn't blur first
+  sqPop.addEventListener('mousedown', function (e) {
+    e.preventDefault();
+    var el = e.target.closest('.sq-row'); if (el) sqPick(+el.dataset.i);
+  });
 
   /* ---------- theme ---------- */
   var themePref = pref('tb-theme', 'system');
@@ -5252,6 +5323,11 @@
       if (npBg.classList.contains('open')) return closeNewProject();
       if (detailBg.classList.contains('open')) return closeDetail();
       if (appEl.classList.contains('menu-open')) return closeMenu();
+    }
+    // Ctrl/Cmd+K jumps to the menu's search, even from a text field (opens the drawer on a phone).
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === 'k' || e.key === 'K') &&
+        !document.querySelector('.modal-bg.open') && !appEl.classList.contains('gated')) {
+      e.preventDefault(); appEl.classList.add('menu-open'); menuBtn.setAttribute('aria-expanded', 'true'); sq.focus(); return;
     }
     // Shortcuts: "/" focuses the page's search, "N" adds a board item.
     // Ignored while typing, with a window open, or with Ctrl/Cmd/Alt held.

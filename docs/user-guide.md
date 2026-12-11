@@ -29,14 +29,21 @@ signing in with GitHub, see [GitHub setup](github-setup.md).
   card to change it. Done items fold away under "✓ N done" in each column, and the item
   remembers the date it was marked done.
 - **Cards or Compact view.** Compact shows one line per item. Your choice is remembered.
-- **Sidebar filters** for priority, project and group, plus a **group filter** and
-  **search** on the board itself. They combine (e.g. Project: Milltrans + Group: Books),
+- **Side menu:** **Board** shows every item; **Projects** and **Priority** each fold open
+  and shut (remembered on this device) and filter the board when you click an entry.
+  The board itself has a **group filter** and **search**. They combine (e.g. Project: Milltrans + Group: Books),
   and every active filter shows as a removable chip under the title.
 - **Status pills** in the header show counts and work as filters too, next to a
   progress bar with the done percentage.
 - **Groups:** give an item several, separated by commas (`Books, Reporting tags`). Each
   shows as its own chip; click one to filter by it.
-- **Projects:** click **+** next to Projects in the sidebar to add one (a name and a
+- **Search everything:** the box at the top of the side menu (`Ctrl+K`, or `Cmd+K` on a
+  Mac) searches items, projects, groups, snippets and the archive at once. Results open
+  beside the menu, grouped under Items, Projects, Groups, Snippets and Archived. Use
+  `↑` `↓` and `Enter`, or click one: an item opens its popup, a project or group filters
+  the board, a snippet opens in Snippets, and an archived item opens on the Archive page.
+  `Esc` closes the results. On a phone it sits in the slide-out menu.
+- **Projects:** click **+** on the Projects row in the sidebar in the sidebar to add one (a name and a
   colour). On a project's page, **Settings** (next to Snippets) holds its **accent
   colour**, sharing, **Close project** and **Remove project**. The project's view takes
   on its colour, and its chip shows in that colour on every card. In-house has no
@@ -342,7 +349,8 @@ a new version has been deployed, a **New version available** bar appears; tap
 
 | Key | Does |
 |---|---|
-| `/` | Jump to search (board or snippets) |
+| `/` | Jump to search (board, archive or snippets) |
+| `Ctrl+K` | Jump to the side menu's Search everything (`Cmd+K` on a Mac) |
 | `N` | Add a new board item |
 | `T` | Start or stop the timer on the item open in its popup |
 | `Q` | Quick add: paste a list of items |
