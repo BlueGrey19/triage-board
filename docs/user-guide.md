@@ -44,7 +44,7 @@ signing in with GitHub, see [GitHub setup](github-setup.md).
   the board, a snippet opens in Snippets, and an archived item opens on the Archive page.
   `Esc` closes the results. On a phone it sits in the slide-out menu.
 - **Projects:** click **+** on the Projects row in the sidebar in the sidebar to add one (a name and a
-  colour). On a project's page, **Settings** (next to Snippets) holds its **accent
+  colour). On a project's page, **Settings** (next to Snippets) holds its **name** (rename it here while online; on a shared project only SEs and Admins can, and the GitHub repo name stays the same), its **accent
   colour**, sharing, **Close project** and **Remove project**. The project's view takes
   on its colour, and its chip shows in that colour on every card. In-house has no
   Settings.
@@ -230,6 +230,7 @@ Work on one project together with another person. Sharing needs GitHub sign-in.
   project. Inviting someone new afterwards isn't possible yet.
 - **Not yet possible:** moving an item between a private and a shared project, turning
   a shared project back into a private one, and more than two people.
+- **Agent items:** when units are set up, items an Agent adds to a shared project are **Agent items**, and an SE or Admin can tick **Add for agents** when adding one. Agents see only Agent items on a shared project (anyone's). SEs and Admins see their own items by default and switch with **Mine / Agents / Both** at the end of the project title row; in **Both** each Agent item shows who made it. It works the same on All items and the Priority pages, and the counts follow what is shown. Items added before this count as the SE's. This only keeps boards tidy, it isn't secrecy: Agents can still read the shared GitHub repo itself.
 - **Change dots:** a small dot in the side menu appears on a shared project when someone else changed it since you last opened it: an item added, edited, moved, finished, archived, restored or deleted, or the project's stage, closing or reopening. Your own changes never light it, and neither does time (that stays private). Opening the project clears the dot, and for that visit the items changed since your last visit have a small dot by the title (hover it to see who). There are no notifications, and private projects have no dots. Which projects you have seen is saved with your own board, so it follows you between devices.
 
 ## Roles
