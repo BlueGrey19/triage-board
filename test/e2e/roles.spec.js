@@ -30,7 +30,7 @@ const settings = async (page, name) => {
 const mkShared = app => {
   const dir = path.join(app.dataDir, 'shared', 'matt', 'triage-shared-old');
   fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, 'board.json'), JSON.stringify({ projectColors: {}, projects: ['Old'], items: [item('i-ro-o1', 'Old task', 'Old')], members: ['matt', 'me'] }));
+  fs.writeFileSync(path.join(dir, 'board.json'), JSON.stringify({ projectColors: {}, projects: ['Old'], items: [{ ...item('i-ro-o1', 'Old task', 'Old'), ag: 'matt' }], members: ['matt', 'me'] }));
   fs.writeFileSync(path.join(dir, 'meta.json'), JSON.stringify({ description: 'Old', owner: 'matt', collaborators: ['me'] }));
   const own = path.join(app.dataDir, 'board.json');
   const b = readJ(own); b.shared = [{ name: 'Old', repo: 'matt/triage-shared-old' }]; fs.writeFileSync(own, JSON.stringify(b));
