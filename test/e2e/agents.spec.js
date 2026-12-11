@@ -10,20 +10,20 @@ const readJ = f => JSON.parse(fs.readFileSync(f, 'utf8'));
 const plain = { body: 0, color: 0, eyes: 'dots', hat: 'none', hatColor: null };
 const crew = [{ id: 'u-e2e00001', name: 'Code Red', members: ['me', 'sam'], createdBy: 'me', createdAt: '2026-12-01T00:00:00.000Z', char: plain },
   { id: 'u-e2e00002', name: 'Blue Crew', members: ['matt'], createdBy: 'matt', createdAt: '2026-12-01T00:00:00.000Z', char: { body: 3, color: 4, eyes: 'happy', hat: 'crown', hatColor: null } }];
-const SR = path.join('shared', 'sam', 'triage-shared-mill');
+const SR = path.join('shared', 'sam', 'triage-shared-acme');
 const sharedBoard = path.join(SR, 'board.json');
 const setup = (app, people) => {
   fs.writeFileSync(path.join(app.dataDir, 'units.json'), JSON.stringify({ units: crew, people }));
   fs.mkdirSync(path.join(app.dataDir, SR), { recursive: true });
-  fs.writeFileSync(path.join(app.dataDir, sharedBoard), JSON.stringify({ projectColors: {}, projects: ['Mill'], members: ['sam', 'me', 'matt'], items: [
-    item('i-ag-s1', 'Fix invoice sync', 'Mill', { prio: 'high', status: 'doing' }),
-    item('i-ag-s2', 'Configure payment gateway', 'Mill'),
-    item('i-ag-s3', 'Books tax settings', 'Mill', { prio: 'low', status: 'testing' }),
-    item('i-ag-a1', 'Customer cannot log in', 'Mill', { prio: 'critical', ag: 'matt' }),
-    item('i-ag-a2', 'Check stock report with client', 'Mill', { prio: 'high', ag: 'sam' })] }));
-  fs.writeFileSync(path.join(app.dataDir, SR, 'meta.json'), JSON.stringify({ description: 'Mill', owner: 'sam', collaborators: ['me', 'matt'] }));
+  fs.writeFileSync(path.join(app.dataDir, sharedBoard), JSON.stringify({ projectColors: {}, projects: ['Acme'], members: ['sam', 'me', 'matt'], items: [
+    item('i-ag-s1', 'Fix invoice sync', 'Acme', { prio: 'high', status: 'doing' }),
+    item('i-ag-s2', 'Configure payment gateway', 'Acme'),
+    item('i-ag-s3', 'Books tax settings', 'Acme', { prio: 'low', status: 'testing' }),
+    item('i-ag-a1', 'Customer cannot log in', 'Acme', { prio: 'critical', ag: 'matt' }),
+    item('i-ag-a2', 'Check stock report with client', 'Acme', { prio: 'high', ag: 'sam' })] }));
+  fs.writeFileSync(path.join(app.dataDir, SR, 'meta.json'), JSON.stringify({ description: 'Acme', owner: 'sam', collaborators: ['me', 'matt'] }));
   const own = path.join(app.dataDir, 'board.json'), b = readJ(own);
-  b.shared = [{ name: 'Mill', repo: 'sam/triage-shared-mill' }]; fs.writeFileSync(own, JSON.stringify(b));
+  b.shared = [{ name: 'Acme', repo: 'sam/triage-shared-acme' }]; fs.writeFileSync(own, JSON.stringify(b));
 };
 const open = async (browser, ok, app, width, scheme) => {
   const ctx = await browser.newContext({ viewport: { width: width || 1300, height: 900 }, colorScheme: scheme || 'light' });
@@ -36,7 +36,7 @@ const open = async (browser, ok, app, width, scheme) => {
 };
 const titles = page => page.locator('#board .card .ct').allTextContents().then(l => l.map(t => t.trim()).sort());
 const goto = (page, name) => page.evaluate(n => document.querySelector('[data-nav="project"][data-v="' + n + '"]').click(), name); // works with the phone menu closed
-const mill = page => goto(page, 'Mill');
+const acme = page => goto(page, 'Acme');
 const shot = async (page, name, width, scheme) => {
   if (!process.env.AG_SHOTS) return;
   fs.mkdirSync(process.env.AG_SHOTS, { recursive: true });
@@ -57,7 +57,7 @@ test.describe('agent items: SE / Admin', () => {
     ok(await page.locator('#agSw').isVisible(), 'toggle shows on All items (shared items in view)');
     ok(await page.locator('#agSw [aria-pressed="true"]').textContent() === 'Mine 3', 'Mine by default, with its count');
     ok(!(await titles(page)).includes('Customer cannot log in'), 'All items: Mine hides Agent items');
-    await mill(page);
+    await acme(page);
     ok(JSON.stringify(await titles(page)) === JSON.stringify(MINE), 'project: Mine shows my items only');
     ok(await page.textContent('#totN') === '3', 'progress counts match what is shown');
     ok(await page.evaluate(() => document.getElementById('agSw').getBoundingClientRect().right >= document.querySelector('.title-row').getBoundingClientRect().right - 4), 'toggle sits at the right end of the title row');
@@ -77,7 +77,7 @@ test.describe('agent items: SE / Admin', () => {
     await page.click('#agSw [data-ag="mine"]');
     await page.click('[data-nav="project"][data-v="Plan"]');
     ok(await page.locator('#agSw').isHidden(), 'no toggle on a private project');
-    await mill(page);
+    await acme(page);
     done();
   });
 
@@ -85,7 +85,7 @@ test.describe('agent items: SE / Admin', () => {
     const { ok, done } = checks(testInfo);
     setup(app, SE_PEOPLE);
     const page = await open(browser, ok, app);
-    await mill(page);
+    await acme(page);
     await page.click('#addBtn');
     ok(await page.locator('#mAgFld').isVisible(), 'tick box on a shared project');
     await page.fill('#mTitleIn', 'Call the client');
@@ -115,7 +115,7 @@ test.describe('agent items: SE / Admin', () => {
     for (const scheme of ['light', 'dark']) {
       for (const width of [1300, 390]) {
         const page = await open(browser, ok, app, width, scheme);
-        await mill(page);
+        await acme(page);
         await page.click('#agSw [data-ag="mine"]'); await shot(page, 'se-mine', width, scheme);
         await page.click('#agSw [data-ag="both"]'); await shot(page, 'se-both', width, scheme);
         await goto(page, 'Plan');
@@ -136,10 +136,10 @@ test.describe('agent items: Agent', () => {
     setup(app, { me: 'agent', sam: 'se' });
     const page = await open(browser, ok, app);
     ok(await page.locator('#agSw').isHidden(), 'no toggle');
-    await mill(page);
+    await acme(page);
     ok(JSON.stringify(await titles(page)) === JSON.stringify(AGENTS), 'only Agent items (anyone’s)');
     ok(await page.textContent('#totN') === '2' && await page.locator('.agchip').count() === 0, 'counts match, no chips');
-    ok(await page.locator('#navProjects [data-v="Mill"] .nav-count').textContent() === '2', 'sidebar count matches');
+    ok(await page.locator('#navProjects [data-v="Acme"] .nav-count').textContent() === '2', 'sidebar count matches');
     await page.click('#addBtn');
     ok(await page.locator('#mAgFld').isHidden(), 'no tick box');
     await page.fill('#mTitleIn', 'Agent adds this');
@@ -159,7 +159,7 @@ test.describe('agent items: Agent', () => {
     for (const scheme of ['light', 'dark']) {
       for (const width of [1300, 390]) {
         const page = await open(browser, ok, app, width, scheme);
-        await mill(page);
+        await acme(page);
         await shot(page, 'agent', width, scheme);
         await page.context().close();
       }
@@ -204,14 +204,14 @@ test.describe('rename project', () => {
     const { ok, done } = checks(testInfo);
     setup(app, SE_PEOPLE);
     const page = await open(browser, ok, app);
-    await mill(page);
+    await acme(page);
     await page.click('[data-settings]');
-    await page.fill('#psNameIn', 'Mill 2');
+    await page.fill('#psNameIn', 'Acme 2');
     await page.click('#psNameSave');
-    await page.waitForFunction(() => document.getElementById('boardTitle').textContent === 'Mill 2');
-    ok(JSON.stringify(readJ(path.join(app.dataDir, sharedBoard)).projects) === '["Mill 2"]', 'saved on the shared board');
-    ok(readJ(path.join(app.dataDir, 'board.json')).shared[0].repo === 'sam/triage-shared-mill', 'same repo');
-    ok(await page.locator('#navProjects [data-v="Mill 2"] .sbadge').count() === 1, 'still shared in the sidebar');
+    await page.waitForFunction(() => document.getElementById('boardTitle').textContent === 'Acme 2');
+    ok(JSON.stringify(readJ(path.join(app.dataDir, sharedBoard)).projects) === '["Acme 2"]', 'saved on the shared board');
+    ok(readJ(path.join(app.dataDir, 'board.json')).shared[0].repo === 'sam/triage-shared-acme', 'same repo');
+    ok(await page.locator('#navProjects [data-v="Acme 2"] .sbadge').count() === 1, 'still shared in the sidebar');
     ok(await page.locator('.card').count() === 3, 'items still there (Mine)');
     done();
   });
@@ -223,7 +223,7 @@ test.describe('rename project: Agent', () => {
     const { ok, done } = checks(testInfo);
     setup(app, { me: 'agent', sam: 'se' });
     const page = await open(browser, ok, app);
-    await mill(page);
+    await acme(page);
     await page.click('[data-settings]');
     ok(await page.locator('#psNameIn').count() === 0, 'no Name field on a shared project');
     await page.click('#psDone');

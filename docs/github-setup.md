@@ -43,7 +43,7 @@ Sign in with GitHub and keep your data in your own private repo. Back to the
   code block. Links from items to snippets are stored on the items in `board.json`.
 
 - Each change is a commit (`Add item: …`, `Tick step: …`, `Link snippet: …`,
-  `Move Milltrans to Go Live`), so you can view history, diff and roll back on
+  `Move Acme to Go Live`), so you can view history, diff and roll back on
   github.com. Archiving writes `archive.json` first and then `board.json` (two
   commits), so an interrupted move can never lose an item. You can also hand-edit
   snippet files there; the app picks them up.
