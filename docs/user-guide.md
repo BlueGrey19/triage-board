@@ -31,7 +31,7 @@ signing in with GitHub, see [GitHub setup](github-setup.md).
 - **Cards or Compact view.** Compact shows one line per item. Your choice is remembered.
 - **Side menu:** **Board** shows every item; **Projects** and **Priority** each fold open
   and shut (remembered on this device) and filter the board when you click an entry.
-  The board itself has a **group filter** and **search**. They combine (e.g. Project: Milltrans + Group: Books),
+  The board itself has a **group filter** and **search**. They combine (e.g. Project: Acme + Group: Books),
   and every active filter shows as a removable chip under the title.
 - **Status pills** in the header show counts and work as filters too, next to a
   progress bar with the done percentage.
@@ -192,7 +192,7 @@ Every project except In-house can hold documents, usually the SOW. Click **Docum
 ## Archive
 
 - **Archive done** (next to the search box) archives the done items the current filters
-  show, e.g. everything done in Project: Milltrans + Group: Development.
+  show, e.g. everything done in Project: Acme + Group: Development.
 - **Archive one item** from its `⋯` menu or popup, with Undo.
 - **Close project** (from the stage track on Hypercare, or **Settings** on the project's page)
   moves all of a project's items to the archive and takes the project off the board.

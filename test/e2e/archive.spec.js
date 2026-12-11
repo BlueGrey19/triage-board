@@ -62,15 +62,15 @@ test('archive', async ({ browser, app }, testInfo) => {
   await page.click('#navBoard');
 
   /* ---------- seed ---------- */
-  await api('POST', '/api/projects', { name: 'Milltrans', color: 'teal' });
+  await api('POST', '/api/projects', { name: 'Acme', color: 'teal' });
   const mk = (id, title, project, status, group, extra) => api('POST', '/api/items', Object.assign({ id, title, project, status, group, prio: 'medium' }, extra));
-  await mk(GH.M1, 'Build login', 'Milltrans', 'done', 'Main build', { prio: 'high' });
+  await mk(GH.M1, 'Build login', 'Acme', 'done', 'Main build', { prio: 'high' });
   await api('POST', '/api/items/' + GH.M1 + '/subtasks', { id: 's-tt-1', text: 'Write tests' });
   await api('POST', '/api/items/' + GH.M1 + '/subtasks', { id: 's-tt-2', text: 'Ship it' });
   await api('PATCH', '/api/items/' + GH.M1 + '/subtasks/s-tt-1', { done: true });
-  await mk(GH.M2, 'Tidy docs', 'Milltrans', 'done', 'Docs');
-  await mk(GH.M3, 'Open task', 'Milltrans', 'doing', 'Main build');
-  await mk(GH.M4, 'Zebra rollout', 'Milltrans', 'done', 'Main build', { note: 'zebra stripes' });
+  await mk(GH.M2, 'Tidy docs', 'Acme', 'done', 'Docs');
+  await mk(GH.M3, 'Open task', 'Acme', 'doing', 'Main build');
+  await mk(GH.M4, 'Zebra rollout', 'Acme', 'done', 'Main build', { note: 'zebra stripes' });
   await mk(GH.A1, 'Alpha done', 'Alpha', 'done', 'Docs');
   await mk(GH.A2, 'Alpha open', 'Alpha', 'open', '');
   const m1Orig = JSON.parse(JSON.stringify(bItem(GH.M1)));
@@ -98,7 +98,7 @@ test('archive', async ({ browser, app }, testInfo) => {
   /* ---------- 2. Archive done, with filters ---------- */
   const lab = () => page.locator('#archDone').innerText();
   ok(/Archive 4 done/.test(await lab()), 'button counts all done items: ' + await lab());
-  await page.click('[data-nav="project"][data-v="Milltrans"]');
+  await page.click('[data-nav="project"][data-v="Acme"]');
   ok(/Archive 3 done/.test(await lab()), 'respects project filter: ' + await lab());
   await card(GH.M3).locator('[data-act="group"]').click();
   ok(/Archive 2 done/.test(await lab()), 'respects group filter: ' + await lab());
@@ -106,13 +106,13 @@ test('archive', async ({ browser, app }, testInfo) => {
   ok(/Archive 1 done/.test(await lab()), 'respects search: ' + await lab());
   await page.click('#archDone');
   ok(await cTitle() === 'Archive 1 done item?', 'confirm title (1): ' + await cTitle());
-  ok(/Done items in Milltrans · Main build · “zebra” will move to the Archive/.test(await cMsg()), 'confirm names project, group and search: ' + await cMsg());
+  ok(/Done items in Acme · Main build · “zebra” will move to the Archive/.test(await cMsg()), 'confirm names project, group and search: ' + await cMsg());
   await page.click('#cCancel');
   ok(!!bItem(GH.M4) && !aItem(GH.M4), 'Cancel changes nothing');
   await page.fill('#boardSearch', '');
   await page.click('#archDone');
   ok(await cTitle() === 'Archive 2 done items?', 'confirm title: ' + await cTitle());
-  ok(await cMsg() === 'Done items in Milltrans · Main build will move to the Archive, where you can restore them.', 'confirm message: ' + await cMsg());
+  ok(await cMsg() === 'Done items in Acme · Main build will move to the Archive, where you can restore them.', 'confirm message: ' + await cMsg());
   ok(await page.locator('#cOk').textContent() === 'Archive' && !(await page.locator('#cOk').getAttribute('class')).includes('danger'), 'confirm button is plain "Archive"');
   await page.click('#cOk');
   await st();
@@ -170,16 +170,16 @@ test('archive', async ({ browser, app }, testInfo) => {
   await page.fill('#archSearch', 'qqqq');
   ok(/No matches/.test(await page.textContent('#archList')), 'No matches state');
   await page.fill('#archSearch', '');
-  ok(JSON.stringify(await optVals('archProj')) === JSON.stringify(['all', 'Alpha', 'Milltrans']), 'project options: ' + (await optVals('archProj')).join());
+  ok(JSON.stringify(await optVals('archProj')) === JSON.stringify(['all', 'Acme', 'Alpha']), 'project options: ' + (await optVals('archProj')).join());
   await setSel('archProj', 'Alpha');
   ok(await rows().count() === 2, 'project filter');
   ok(JSON.stringify(await optVals('archGrp')) === JSON.stringify(['all', 'Docs']), 'group options narrowed by project: ' + (await optVals('archGrp')).join());
   await setSel('archGrp', 'Docs');
   ok((await rowTitles()).join() === 'Alpha done', 'group filter');
-  await setSel('archProj', 'Milltrans');
-  ok(JSON.stringify(await optVals('archGrp')) === JSON.stringify(['all', 'Docs', 'Main build']), 'group options for Milltrans: ' + (await optVals('archGrp')).join());
+  await setSel('archProj', 'Acme');
+  ok(JSON.stringify(await optVals('archGrp')) === JSON.stringify(['all', 'Docs', 'Main build']), 'group options for Acme: ' + (await optVals('archGrp')).join());
   await setSel('archGrp', 'Main build');
-  ok(await rows().count() === 2, 'Milltrans + Main build = 2');
+  ok(await rows().count() === 2, 'Acme + Main build = 2');
   await setSel('archProj', 'Alpha');
   ok(await page.locator('#archGrp').inputValue() === 'all' && await rows().count() === 2, 'stale group resets when project changes');
   await page.click('#archProjBtn'); await popClick('[data-v="all"]');
@@ -201,7 +201,7 @@ test('archive', async ({ browser, app }, testInfo) => {
   ok(/line-through/.test(await page.locator('#detail li.sub.done .sub-ro').evaluate(e => getComputedStyle(e).textDecorationLine)), 'ticked step is struck through');
   ok(await page.locator('#detail .sub-add, #detail [data-ds], #detail [data-dact="edit"], #detail [data-dact="del"], #detail .sub-rm').count() === 0, 'no editing controls');
   ok(await page.locator('#detail input.sub-cb:not([disabled])').count() === 0, 'checkboxes are disabled');
-  ok(/Created .* · Done .* · Archived /.test(await page.textContent('#detail .d-dates')) && /Milltrans/.test(await page.textContent('#detail .d-crumbs')) && /Main build/.test(await page.textContent('#detail .d-crumbs')), 'popup: project, group and all three dates');
+  ok(/Created .* · Done .* · Archived /.test(await page.textContent('#detail .d-dates')) && /Acme/.test(await page.textContent('#detail .d-crumbs')) && /Main build/.test(await page.textContent('#detail .d-crumbs')), 'popup: project, group and all three dates');
   ok(await page.locator('#detail [data-dact]').allTextContents().then(a => a.join() === 'Close,Restore'), 'footer: Close, Restore');
   await page.click('#detail [data-dact="restore"]');
   ok(!(await page.locator('#detailBg').getAttribute('class')).includes('open'), 'Restore in the popup closes it');
@@ -215,37 +215,37 @@ test('archive', async ({ browser, app }, testInfo) => {
 
   /* ---------- 6. close project ---------- */
   await page.click('#navBoard');
-  await page.click('[data-nav="project"][data-v="Milltrans"]');
+  await page.click('[data-nav="project"][data-v="Acme"]');
   await page.click('[data-nav="project"][data-v="Beta"]');
   await page.click('[data-settings]');
   await page.click('#psClose');
   ok(await cMsg() === 'The project leaves the board and is kept in the Archive, where you can reopen it.', '0 items message: ' + await cMsg());
   await page.click('#cCancel');
   await page.click('#psDone');
-  await page.click('[data-nav="project"][data-v="Milltrans"]');
+  await page.click('[data-nav="project"][data-v="Acme"]');
   await page.click('[data-settings]');
   await page.click('#psClose');
-  ok(await cTitle() === 'Close Milltrans?', 'close title: ' + await cTitle());
+  ok(await cTitle() === 'Close Acme?', 'close title: ' + await cTitle());
   ok(/^All 3 items move to the Archive \(1 isn’t done yet\)\. The project leaves the board and is kept in the Archive, where you can reopen it\.$/.test(await cMsg()), 'close message mentions not-done count: ' + await cMsg());
   await page.click('#cOk');
   await st();
-  ok(!disk().projects.includes('Milltrans') && !('Milltrans' in disk().projectColors), 'project gone from board.json (list + colour)');
+  ok(!disk().projects.includes('Acme') && !('Acme' in disk().projectColors), 'project gone from board.json (list + colour)');
   ok(disk().items.length === 0, 'its items left board.json (any status)');
-  ok(arc().items.filter(i => i.project === 'Milltrans').length === 4 && unique(arc().items.map(i => i.id)), 'items in archive.json (+ M2 from before), no dups');
-  const rec = arc().projects.find(p => p.name === 'Milltrans');
+  ok(arc().items.filter(i => i.project === 'Acme').length === 4 && unique(arc().items.map(i => i.id)), 'items in archive.json (+ M2 from before), no dups');
+  const rec = arc().projects.find(p => p.name === 'Acme');
   ok(rec && rec.color === 'teal' && /^\d{4}-/.test(rec.closedAt), 'closed record with colour: ' + JSON.stringify(rec));
-  ok(await page.locator('[data-nav="project"][data-v="Milltrans"]').count() === 0, 'project gone from the sidebar');
+  ok(await page.locator('[data-nav="project"][data-v="Acme"]').count() === 0, 'project gone from the sidebar');
   ok(await page.textContent('#boardTitle') === 'All items', 'board filter reset to all');
 
   /* ---------- 7. archive page: closed project ---------- */
   await page.click('#navArchive');
   await page.waitForSelector('.arch-row');
   ok(await rows().count() === 6, 'archive now 6 rows');
-  ok((await optTexts('archProj')).some(x => /^Milltrans · closed \d{1,2} \w{3} \d{4}$|^Milltrans · closed .*\d{4}$/.test(x)), 'closed label in project select: ' + (await optTexts('archProj')).join(' / '));
-  await setSel('archProj', 'Milltrans');
+  ok((await optTexts('archProj')).some(x => /^Acme · closed \d{1,2} \w{3} \d{4}$|^Acme · closed .*\d{4}$/.test(x)), 'closed label in project select: ' + (await optTexts('archProj')).join(' / '));
+  await setSel('archProj', 'Acme');
   ok(await rows().count() === 4, 'closed project shows its 4 items');
   const banner = (await page.textContent('#archBanner')).trim();
-  ok(/Milltrans was closed on .*\d{4} · 4 items/.test(banner) && await page.locator('#archBanner [data-act="reopen"]').textContent() === 'Reopen project', 'banner: ' + banner);
+  ok(/Acme was closed on .*\d{4} · 4 items/.test(banner) && await page.locator('#archBanner [data-act="reopen"]').textContent() === 'Reopen project', 'banner: ' + banner);
   await page.click('[data-theme-pref="light"]');
   await page.click('[data-theme-pref="dark"]');
   await page.setViewportSize({ width: 390, height: 844 });
@@ -260,30 +260,30 @@ test('archive', async ({ browser, app }, testInfo) => {
   /* ---------- 8. restoring one item brings the project back ---------- */
   await row(GH.M3).locator('[data-act="restore"]').click();
   await st();
-  ok(disk().projects.includes('Milltrans') && disk().projectColors.Milltrans === 'teal' && !!bItem(GH.M3), 'project + colour back on the board with the item');
-  ok(!arc().projects.some(p => p.name === 'Milltrans') && !aItem(GH.M3), 'closed record and item removed from archive.json');
+  ok(disk().projects.includes('Acme') && disk().projectColors.Acme === 'teal' && !!bItem(GH.M3), 'project + colour back on the board with the item');
+  ok(!arc().projects.some(p => p.name === 'Acme') && !aItem(GH.M3), 'closed record and item removed from archive.json');
   ok((await page.textContent('#archBanner')).trim() === '', 'banner gone');
-  ok((await optTexts('archProj')).includes('Milltrans'), 'select label no longer says closed');
-  ok(await page.locator('[data-nav="project"][data-v="Milltrans"]').count() === 1, 'project back in the sidebar');
+  ok((await optTexts('archProj')).includes('Acme'), 'select label no longer says closed');
+  ok(await page.locator('[data-nav="project"][data-v="Acme"]').count() === 1, 'project back in the sidebar');
 
   /* ---------- 9. reopen project ---------- */
   await page.click('#navBoard');
-  await page.click('[data-nav="project"][data-v="Milltrans"]');
+  await page.click('[data-nav="project"][data-v="Acme"]');
   await page.click('[data-settings]');
   await page.click('#psClose');
   ok(/^The item moves to the Archive \(it isn’t done yet\)\./.test(await cMsg()), '1-item message: ' + await cMsg());
   await page.click('#cOk');
   await st();
   await page.click('#navArchive');
-  await setSel('archProj', 'Milltrans');
+  await setSel('archProj', 'Acme');
   await page.click('#archBanner [data-act="reopen"]');
-  ok(await cTitle() === 'Reopen Milltrans?' && await cMsg() === 'The project and its 4 items go back on the board.', 'reopen confirm: ' + await cTitle() + ' / ' + await cMsg());
+  ok(await cTitle() === 'Reopen Acme?' && await cMsg() === 'The project and its 4 items go back on the board.', 'reopen confirm: ' + await cTitle() + ' / ' + await cMsg());
   await page.click('#cOk');
   await st();
-  ok(/Milltrans reopened/.test(await toastTxt()), 'toast: ' + await toastTxt());
-  ok(disk().projects.includes('Milltrans') && disk().projectColors.Milltrans === 'teal', 'project back with its colour');
-  ok(disk().items.filter(i => i.project === 'Milltrans').length === 4, 'all 4 items back on the board');
-  ok(!arc().projects.some(p => p.name === 'Milltrans') && arc().items.every(i => i.project !== 'Milltrans'), 'archive has no Milltrans left');
+  ok(/Acme reopened/.test(await toastTxt()), 'toast: ' + await toastTxt());
+  ok(disk().projects.includes('Acme') && disk().projectColors.Acme === 'teal', 'project back with its colour');
+  ok(disk().items.filter(i => i.project === 'Acme').length === 4, 'all 4 items back on the board');
+  ok(!arc().projects.some(p => p.name === 'Acme') && arc().items.every(i => i.project !== 'Acme'), 'archive has no Acme left');
   ok(await page.locator('#archProj').inputValue() === 'all', 'project filter reset');
   ok(JSON.stringify(bItem(GH.M1)) === JSON.stringify(m1Orig), 'M1 still identical after the round trip');
 
@@ -300,15 +300,15 @@ test('archive', async ({ browser, app }, testInfo) => {
   const many = Array.from({ length: 1001 }, (_, i) => 'i-x-' + i);
   ok((await api('POST', '/api/archive', { ids: many })).s === 400, '1001 ids -> 400');
   ok((await api('POST', '/api/archive', { ids: ['i-zz-zz'] })).s === 200 && !fs.statSync(archFile).isDirectory(), 'unknown ids ignored');
-  r1 = await api('POST', '/api/projects/Milltrans/close');
+  r1 = await api('POST', '/api/projects/Acme/close');
   const m0 = fs.statSync(archFile).mtimeMs, mb = fs.statSync(boardFile).mtimeMs;
   await wait(30);
-  r2 = await api('POST', '/api/projects/Milltrans/close');
+  r2 = await api('POST', '/api/projects/Acme/close');
   ok(r1.s === 200 && r2.s === 200, 'close twice: both 200');
   ok(fs.statSync(archFile).mtimeMs === m0 && fs.statSync(boardFile).mtimeMs === mb, 'second close wrote nothing');
-  ok(arc().projects.filter(p => p.name === 'Milltrans').length === 1 && unique(arc().items.map(i => i.id)), 'close twice: one record, no duplicate items');
-  r1 = await api('POST', '/api/projects/Milltrans/reopen'); r2 = await api('POST', '/api/projects/Milltrans/reopen');
-  ok(r1.s === 200 && r2.s === 200 && disk().projects.filter(p => p === 'Milltrans').length === 1 && unique(disk().items.map(i => i.id)), 'reopen twice: both 200, no duplicates');
+  ok(arc().projects.filter(p => p.name === 'Acme').length === 1 && unique(arc().items.map(i => i.id)), 'close twice: one record, no duplicate items');
+  r1 = await api('POST', '/api/projects/Acme/reopen'); r2 = await api('POST', '/api/projects/Acme/reopen');
+  ok(r1.s === 200 && r2.s === 200 && disk().projects.filter(p => p === 'Acme').length === 1 && unique(disk().items.map(i => i.id)), 'reopen twice: both 200, no duplicates');
   ok((await api('POST', '/api/projects/Nope/close')).s === 404 && (await api('POST', '/api/projects/Nope/reopen')).s === 404, 'unknown project -> 404');
   await api('POST', '/api/projects', { name: 'Empty', color: 'rose' });
   await api('POST', '/api/projects/Empty/close');

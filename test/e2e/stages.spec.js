@@ -55,7 +55,7 @@ test('stages', async ({ browser, app }, testInfo) => {
   ok(!('projectStages' in disk()), 'start: board.json has no projectStages');
   await page.goto(BASE);
   await page.waitForSelector('#board .card');
-  for (const p of ['Milltrans', 'Alpha', 'Beta']) {
+  for (const p of ['Acme', 'Alpha', 'Beta']) {
     ok(/·\s*Implementation/.test(await navText(p)), 'old board: sidebar shows ' + p + ' at Implementation');
   }
   ok(await page.locator('#stageBar').isHidden(), 'stage track hidden on All items');
@@ -67,7 +67,7 @@ test('stages', async ({ browser, app }, testInfo) => {
   ok(await page.locator('#navProjects [data-v="(no project)"] .nav-stage').count() === 0, 'no stage text on the (no project) row');
 
   /* ---------- 1. the track only shows for a project ---------- */
-  await goProject('Milltrans');
+  await goProject('Acme');
   ok(await page.locator('#stageBar').isVisible(), 'stage track visible on a project');
   ok(same(await segTexts(), ['Discovery', 'Implementation', 'Go Live', 'Acceptance', 'Hypercare']), 'track has the five stages in order');
   ok(await curSeg() === 'Implementation (current stage)', 'current segment has aria-current + label');
@@ -78,7 +78,7 @@ test('stages', async ({ browser, app }, testInfo) => {
   ok(await page.locator('#stageBar').isVisible(), 'track shows for Alpha too');
   await page.click('#navBoard');
   ok(await page.locator('#stageBar').isHidden(), 'track hidden again on All items');
-  await goProject('Milltrans');
+  await goProject('Acme');
 
   /* ---------- 2. a new item takes the project's stage ---------- */
   await page.click('#addBtn'); await wait(150);
@@ -86,7 +86,7 @@ test('stages', async ({ browser, app }, testInfo) => {
   ok(await page.locator('#mStage').inputValue() === 'implementation', 'Stage defaults to the project stage');
   await setSel('mProj', '');
   ok(await page.locator('#mStageFld').isHidden(), 'Stage field hidden with no project');
-  await setSel('mProj', 'Milltrans');
+  await setSel('mProj', 'Acme');
   ok(await page.locator('#mStageFld').isVisible() && await page.locator('#mStage').inputValue() === 'implementation', 'Stage field back after choosing a project');
   await page.fill('#mTitleIn', 'New C1');
   await page.click('#mSave'); await st();
@@ -96,20 +96,20 @@ test('stages', async ({ browser, app }, testInfo) => {
   ok(byTitle('Loose 2').project === '' && byTitle('Loose 2').stage === undefined, 'item with no project has no stage on disk');
 
   /* ---------- 3. move forward: Implementation -> Go Live ---------- */
-  await goProject('Milltrans');
+  await goProject('Acme');
   await page.click('.stage-next');
   await page.waitForSelector('#confirmBg.open');
-  ok(await cTitle() === 'Move Milltrans to Go Live?', 'confirm title');
+  ok(await cTitle() === 'Move Acme to Go Live?', 'confirm title');
   ok(await cMsg() === '2 done items move to the Archive. 3 unfinished items stay on the board.', 'confirm counts: ' + (await cMsg()));
   await page.click('#cOk'); await wait(100);
-  ok(await toastTxt() === 'Milltrans moved to Go Live', 'toast says Milltrans moved to Go Live: ' + await toastTxt());
+  ok(await toastTxt() === 'Acme moved to Go Live', 'toast says Acme moved to Go Live: ' + await toastTxt());
   ok(await card('i-st-d1').count() === 0 && await card('i-st-d2').count() === 0, 'done items leave the board straight away');
   ok(await curSeg() === 'Go Live (current stage)', 'track now at Go Live');
   ok((await nextBtn()).trim() === 'Move to Acceptance', 'button now Move to Acceptance');
   ok(await page.locator('.stage-seg.done').count() === 2 && await page.locator('.stage-seg.done svg').count() === 2, 'earlier stages styled complete with a check');
   await st();
   let bd = disk(), ar = arc();
-  ok(bd.projectStages.Milltrans === 'golive', 'board.projectStages.Milltrans = golive');
+  ok(bd.projectStages.Acme === 'golive', 'board.projectStages.Acme = golive');
   ok(!bd.projectStages.Alpha, 'Alpha untouched');
   ok(!bItem('i-st-d1') && !bItem('i-st-d2'), 'done items removed from board.json');
   ok(aItem('i-st-d1') && aItem('i-st-d1').stage === 'implementation' && aItem('i-st-d2').stage === 'implementation', 'done items in archive.json with stage implementation');
@@ -118,7 +118,7 @@ test('stages', async ({ browser, app }, testInfo) => {
   ok(bItem('i-st-a1').stage === undefined, 'items of other projects not stamped');
   ok(await card('i-st-o1').locator('.stagechip').textContent() === 'Implementation', 'earlier-stage chip on an unfinished card');
   ok(await card('i-st-o1').locator('.stagechip').getAttribute('title') === 'From an earlier stage: Implementation', 'chip title');
-  ok(/Milltrans\s*·\s*Go Live/.test(await navText('Milltrans')) && /Alpha\s*·\s*Implementation/.test(await navText('Alpha')), 'sidebar: Milltrans · Go Live, Alpha · Implementation');
+  ok(/Acme\s*·\s*Go Live/.test(await navText('Acme')) && /Alpha\s*·\s*Implementation/.test(await navText('Alpha')), 'sidebar: Acme · Go Live, Alpha · Implementation');
   ok(arc().projects.length === 0, 'moving a stage does not close the project');
 
   /* ---------- 4. new items at Go Live, group suggestions ---------- */
@@ -147,12 +147,12 @@ test('stages', async ({ browser, app }, testInfo) => {
   await goProject('Alpha');
   await openEditFor('i-st-a1');
   ok(await page.locator('#mStageFld').isVisible() && await page.locator('#mStage').inputValue() === 'implementation', 'edit: stage-less item shows its effective stage');
-  await pick('mProjBtn', 'Milltrans');
+  await pick('mProjBtn', 'Acme');
   ok(await page.locator('#mStage').inputValue() === 'golive', 'changing the project resets the stage to that project\'s current stage');
   await pick('mProjBtn', 'Alpha');
   ok(await page.locator('#mStage').inputValue() === 'implementation', 'and back to the other project\'s stage');
   await page.click('#mCancel');
-  await goProject('Milltrans');
+  await goProject('Acme');
   await openEditFor('i-st-o1');
   ok(await page.locator('#mStage').inputValue() === 'implementation', 'edit: own stage shown');
   await pick('mStageBtn', 'acceptance');
@@ -175,25 +175,25 @@ test('stages', async ({ browser, app }, testInfo) => {
   ok(bItem('i-st-a1').stage === undefined, 'Undo takes it back to stage-less');
   await closeToast();
   // popup
-  await goProject('Milltrans');
+  await goProject('Acme');
   await openPopup('i-st-o1');
   ok(await page.locator('#detail .d-crumbs .stagechip, .modal.detail .d-crumbs .stagechip').first().textContent() === 'Implementation', 'popup crumbs show the item\'s stage');
   await page.keyboard.press('Escape'); await wait(100);
 
   /* ---------- 6. jump two stages: archives done items from all earlier stages ---------- */
-  await mkApi('i-st-g2', 'Done G2', 'Milltrans', 'done', { stage: 'golive' });
+  await mkApi('i-st-g2', 'Done G2', 'Acme', 'done', { stage: 'golive' });
   await api('PATCH', '/api/items/i-st-o2', { status: 'done' });
   await page.reload(); await page.waitForSelector('#board .card');
-  await goProject('Milltrans');
+  await goProject('Acme');
   await page.click('.stage-seg[data-stage="hypercare"]');
   await page.waitForSelector('#confirmBg.open');
-  const exp = disk().items.filter(i => i.project === 'Milltrans');
+  const exp = disk().items.filter(i => i.project === 'Acme');
   const nDone = exp.filter(i => i.status === 'done').length, nOpen = exp.filter(i => i.status !== 'done').length;
-  ok(await cTitle() === 'Move Milltrans to Hypercare?' && await cMsg() === nDone + ' done items move to the Archive. ' + nOpen + ' unfinished items stay on the board.' && nDone === 2, 'two-stage confirm: ' + (await cMsg()));
+  ok(await cTitle() === 'Move Acme to Hypercare?' && await cMsg() === nDone + ' done items move to the Archive. ' + nOpen + ' unfinished items stay on the board.' && nDone === 2, 'two-stage confirm: ' + (await cMsg()));
   await confirmOk(); await st();
   ok(!bItem('i-st-o2') && !bItem('i-st-g2'), 'done items from both earlier stages left the board');
   ok(aItem('i-st-o2').stage === 'implementation' && aItem('i-st-g2').stage === 'golive', 'archived with their own stages');
-  ok(disk().projectStages.Milltrans === 'hypercare', 'stage is hypercare');
+  ok(disk().projectStages.Acme === 'hypercare', 'stage is hypercare');
   ok(['i-st-o1'].every(id => bItem(id).stage === 'implementation') && byTitle('New G1').stage === 'golive', 'unfinished keep their stages');
   ok((await nextBtn()).trim() === 'Close project', 'at Hypercare the button reads Close project');
   ok(await page.locator('.stage-seg.done').count() === 4, 'four completed stages');
@@ -203,20 +203,20 @@ test('stages', async ({ browser, app }, testInfo) => {
   const archCount = arc().items.length;
   await page.click('.stage-seg[data-stage="acceptance"]');
   await page.waitForSelector('#confirmBg.open');
-  ok(await cTitle() === 'Move Milltrans back to Acceptance?' && await cMsg() === 'Nothing is archived. New items will go into Acceptance.', 'step-back confirm text');
+  ok(await cTitle() === 'Move Acme back to Acceptance?' && await cMsg() === 'Nothing is archived. New items will go into Acceptance.', 'step-back confirm text');
   await page.click('#cCancel'); await wait(150);
-  ok(disk().projectStages.Milltrans === 'hypercare', 'cancel changes nothing');
+  ok(disk().projectStages.Acme === 'hypercare', 'cancel changes nothing');
   await page.click('.stage-seg[aria-current="step"]'); await wait(150);
   ok(await cOpen() === 0, 'clicking the current segment does nothing');
   await page.click('.stage-seg[data-stage="golive"]');
   await confirmOk(); await st();
-  ok(disk().projectStages.Milltrans === 'golive' && arc().items.length === archCount, 'stepped back to Go Live, nothing archived');
-  ok(await toastTxt() === 'Milltrans moved to Go Live', 'toast after stepping back');
+  ok(disk().projectStages.Acme === 'golive' && arc().items.length === archCount, 'stepped back to Go Live, nothing archived');
+  ok(await toastTxt() === 'Acme moved to Go Live', 'toast after stepping back');
   await addItem('Back1');
   ok(byTitle('Back1').stage === 'golive', 'item added after stepping back gets Go Live');
   await page.click('.stage-seg[data-stage="implementation"]');
   await confirmOk(); await st();
-  ok(disk().projectStages.Milltrans === undefined, 'back at Implementation: no projectStages entry');
+  ok(disk().projectStages.Acme === undefined, 'back at Implementation: no projectStages entry');
   await addItem('Back2');
   ok(byTitle('Back2').stage === 'implementation', 'item added at Implementation gets implementation');
   ok(await card(byTitle('Back1').id).locator('.stagechip').count() === 0, 'items from a later stage show no chip');
@@ -229,12 +229,12 @@ test('stages', async ({ browser, app }, testInfo) => {
   await confirmOk(); await st();
   await page.click('.stage-next');
   await page.waitForSelector('#confirmBg.open');
-  ok(await cTitle() === 'Close Milltrans?', 'Close project runs the existing close confirm');
+  ok(await cTitle() === 'Close Acme?', 'Close project runs the existing close confirm');
   await confirmOk(); await st();
   ok(await page.locator('#stageBar').isHidden(), 'closed project leaves the board (filter reset)');
   bd = disk(); ar = arc();
-  ok(!bd.projects.includes('Milltrans') && bd.projectStages.Milltrans === undefined, 'project and its stage entry gone from the board');
-  const rec = ar.projects.find(p => p.name === 'Milltrans');
+  ok(!bd.projects.includes('Acme') && bd.projectStages.Acme === undefined, 'project and its stage entry gone from the board');
+  const rec = ar.projects.find(p => p.name === 'Acme');
   ok(rec && rec.stage === 'hypercare' && rec.color === 'teal', 'closed record stores the stage: ' + JSON.stringify(rec));
   // archive page
   await page.click('#navArchive'); await page.waitForSelector('#archList .arch-row');
@@ -261,13 +261,13 @@ test('stages', async ({ browser, app }, testInfo) => {
   ok(await page.locator('.modal.detail .d-crumbs .stagechip').count() === 1, 'archived item popup shows its stage');
   await page.keyboard.press('Escape'); await wait(100);
   // reopen
-  await setSel('archProj', 'Milltrans'); await wait(100);
+  await setSel('archProj', 'Acme'); await wait(100);
   await page.click('#archBanner [data-act="reopen"]');
   await confirmOk(); await st();
-  ok(disk().projects.includes('Milltrans') && disk().projectStages.Milltrans === 'hypercare', 'reopen restores the stage');
-  ok(!arc().projects.some(p => p.name === 'Milltrans'), 'closed record removed on reopen');
+  ok(disk().projects.includes('Acme') && disk().projectStages.Acme === 'hypercare', 'reopen restores the stage');
+  ok(!arc().projects.some(p => p.name === 'Acme'), 'closed record removed on reopen');
   await page.click('#navBoard');
-  ok(/Milltrans\s*·\s*Hypercare/.test(await navText('Milltrans')), 'sidebar shows Hypercare after reopen');
+  ok(/Acme\s*·\s*Hypercare/.test(await navText('Acme')), 'sidebar shows Hypercare after reopen');
 
   /* ---------- 9. stage-less archived items use the closed project's stage ---------- */
   const raw = disk();
@@ -295,9 +295,9 @@ test('stages', async ({ browser, app }, testInfo) => {
   /* ---------- 10. API rules ---------- */
   r = await mkApi('i-st-x1', 'Api stage-less', 'Alpha', 'open');
   ok(r.j.stage === 'implementation' && bItem('i-st-x1').stage === 'implementation', 'POST /api/items: project item gets the project stage');
-  r = await mkApi('i-st-x2', 'Api bogus', 'Milltrans', 'open', { stage: 'bogus' });
+  r = await mkApi('i-st-x2', 'Api bogus', 'Acme', 'open', { stage: 'bogus' });
   ok(r.j.stage === 'hypercare', 'bogus stage replaced by the project stage');
-  r = await mkApi('i-st-x3', 'Api own', 'Milltrans', 'open', { stage: 'golive' });
+  r = await mkApi('i-st-x3', 'Api own', 'Acme', 'open', { stage: 'golive' });
   ok(r.j.stage === 'golive', 'valid stage kept on create');
   r = await mkApi('i-st-x4', 'Api none', '', 'open', { stage: 'golive' });
   ok(r.j.stage === undefined, 'item with no project never has a stage');
@@ -317,7 +317,7 @@ test('stages', async ({ browser, app }, testInfo) => {
   await api('DELETE', '/api/projects/Temp');
   ok(!('Temp' in disk().projectStages), 'deleting a project removes its stage entry');
   r = await api('PATCH', '/api/projects/Alpha', { color: 'rose' });
-  ok(disk().projectStages.Milltrans === 'hypercare', 'unrelated writes keep projectStages');
+  ok(disk().projectStages.Acme === 'hypercare', 'unrelated writes keep projectStages');
 
   /* ---------- 11. zero-count confirm text and singular text ---------- */
   await api('POST', '/api/projects', { name: 'Empty' });
